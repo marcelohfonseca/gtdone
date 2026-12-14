@@ -36,6 +36,10 @@
 		const f = form;
 		baseline = untrack(() => snapshot(f));
 	});
+	// O clique que abre a edição borbulha até o window após o mount síncrono do Svelte 5;
+	// só fecha por clique externo quando o pointerdown também ocorreu fora (o de abertura
+	// acontece antes do mount) e é um clique real (detail > 0).
+	let outsideArmed = false;
 	function tryClose() {
 		if (!editing || !form) return;
 		if (snapshot(form) === baseline) editing = false;
@@ -67,7 +71,8 @@
 </script>
 
 <svelte:window
-	onclick={(e) => { if (editing && form && !form.contains(e.target as Node)) tryClose(); }}
+	onpointerdown={(e) => { outsideArmed = editing && form != null && !form.contains(e.target as Node); }}
+	onclick={(e) => { const armed = outsideArmed && e.detail > 0; outsideArmed = false; if (armed) tryClose(); }}
 	onkeydown={(e) => { if (e.key === 'Escape') tryClose(); }}
 />
 

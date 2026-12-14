@@ -111,11 +111,20 @@
 	function tryClose() {
 		if (form && snapshot(form) === baseline) onclose();
 	}
+	// O clique que ABRE o editor borbulha até o window após o mount síncrono do Svelte 5;
+	// só fecha por clique externo quando o pointerdown também ocorreu fora do form (o
+	// pointerdown de abertura acontece antes do mount) e é um clique real (detail > 0).
+	let outsideArmed = false;
+	function onWindowPointerDown(e: PointerEvent) {
+		outsideArmed = form != null && !form.contains(e.target as Node);
+	}
 	function onWindowClick(e: MouseEvent) {
+		const armed = outsideArmed && e.detail > 0;
+		outsideArmed = false;
 		if (!form) return;
 		if (!form.contains(e.target as Node)) {
 			if (menuOpen) menuOpen = false;
-			tryClose();
+			if (armed) tryClose();
 		} else if (menuOpen && wrap && !wrap.contains(e.target as Node)) {
 			menuOpen = false;
 		}
@@ -194,7 +203,7 @@
 	}
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
+<svelte:window onpointerdown={onWindowPointerDown} onclick={onWindowClick} onkeydown={onWindowKeydown} />
 
 <form class="editor" bind:this={form} onsubmit={submit}>
 	<div class="cols">
