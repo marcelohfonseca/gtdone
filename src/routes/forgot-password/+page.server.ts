@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { dev } from '$app/env';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
 import { createPasswordReset, deleteExpiredPasswordResets } from '#lib/auth/reset.ts';
@@ -24,7 +25,8 @@ export const actions: Actions = {
 				email
 			});
 		}
-		if (!mailerConfigured()) {
+		const smtpReady = mailerConfigured();
+		if (!smtpReady && !dev) {
 			log('warn', 'forgot.smtp-missing', { ip });
 			return fail(400, {
 				error: 'SMTP não configurado (GTDONE_SMTP_URL e GTDONE_MAIL_FROM)',
@@ -37,6 +39,13 @@ export const actions: Actions = {
 			keys.forEach((k) => recordFailure(k));
 			log('warn', 'forgot.not-found', { ip });
 			return { enviado: true };
+		}
+		if (!smtpReady) {
+			// Dev sem SMTP: entrega o link na resposta para o fluxo poder ser testado localmente.
+			keys.forEach(recordSuccess);
+			deleteExpiredPasswordResets(getDb());
+			log('info', 'forgot.dev-link', { ip });
+			return { enviado: true, devLink: `${url.origin}/reset-password?token=${result.token}` };
 		}
 		try {
 			await sendMail({

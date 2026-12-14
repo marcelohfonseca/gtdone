@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	let { form }: { form: { error?: string; email?: string; enviado?: boolean } } = $props();
+	let {
+		form
+	}: { form: { error?: string; email?: string; enviado?: boolean; devLink?: string } } = $props();
 </script>
 
 <main>
@@ -10,6 +12,11 @@
 			Se o email estiver cadastrado, você receberá um link para redefinir sua senha. O link expira
 			em 1 hora.
 		</p>
+		{#if form?.devLink}
+			<p class="dev">
+				Dev (SMTP ausente): <a href={form.devLink}>abrir link de redefinição</a>
+			</p>
+		{/if}
 		<p class="hint"><a href="/login">voltar para o login</a></p>
 	{:else}
 		<p class="subtitle">Esqueci a senha</p>
@@ -87,5 +94,9 @@
 	.error {
 		color: #b3261e;
 		margin: 0;
+	}
+	.dev {
+		margin: 0;
+		font-size: 0.875rem;
 	}
 </style>
