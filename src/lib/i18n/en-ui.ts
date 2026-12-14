@@ -244,20 +244,51 @@ export const EN_UI: Record<string, string> = {
 	// review
 	'Revisão semanal': 'Weekly review',
 	'Revisão semanal · passo {n} de {total}': 'Weekly review · step {n} of {total}',
-	'Esclareça cada item: faça (se levar menos de 2 minutos), delegue, agende ou mova para a lista certa. Meta: caixa vazia.':
-		'Clarify each item: do it (if it takes under 2 minutes), delegate, schedule or move it to the right list. Goal: empty inbox.',
+	'Esvazie a mente: esclareça cada item e decida a próxima ação, o destino ou se pode ser descartado.':
+		'Clear your mind: clarify each item and decide the next action, destination, or whether it can be discarded.',
 	'Caixa vazia — ótimo!': 'Inbox empty — great!',
-	'Todo projeto ativo precisa de uma próxima ação. Revise os destacados.':
-		'Every active project needs a next action. Review the highlighted ones.',
-	'Ainda faz sentido? Conclua, exclua ou mova o que estiver velho.':
-		'Still makes sense? Complete, delete or move whatever is stale.',
-	'Há algo para cobrar ou que já chegou?': 'Is there something to chase or that has already arrived?',
+	'Calendário': 'Calendar',
+	'Revise a semana passada em busca de pendências e olhe as próximas semanas para antecipar preparações.':
+		'Review last week for loose ends and look ahead to prepare for the coming weeks.',
+	'Nenhum item com data neste período.': 'No dated items in this period.',
+	'Projetos ativos': 'Active projects',
+	'O resultado desejado ainda faz sentido? Cada projeto ativo tem uma próxima ação física e clara?':
+		'Does the desired outcome still make sense? Does every active project have a clear, physical next action?',
+	'Nenhum projeto ativo neste escopo.': 'No active projects in this scope.',
+	'As ações ainda são relevantes, claras e executáveis? Atualize ou descarte o que ficou obsoleto.':
+		'Are these actions still relevant, clear, and doable? Update or discard anything stale.',
+	'Confira quem ficou responsável, se algo chegou e se é hora de fazer acompanhamento.':
+		'Check who is responsible, whether anything arrived, and whether it is time to follow up.',
+	'Confira datas de início e se algo precisa de preparação antes de ficar disponível.':
+		'Check start dates and whether anything needs preparation before it becomes available.',
 	'Nada aguardando.': 'Nothing waiting.',
-	'Confira datas de início e se algo precisa de preparação.': 'Check start dates and whether anything needs preparation.',
 	'Nada agendado.': 'Nothing scheduled.',
-	'Algo merece sair daqui e virar ação? Algo pode ser descartado?':
-		'Does anything deserve to leave here and become an action? Can anything be discarded?',
+	'Algum dia / Talvez': 'Someday / Maybe',
+	'Faça uma varredura: alguma ideia merece virar projeto ou ação? Algo já pode ser descartado? Não precisa decidir tudo hoje.':
+		'Scan for ideas worth turning into projects or actions, or anything to discard. You do not have to decide everything today.',
 	'Nada guardado.': 'Nothing saved.',
+	'Esvaziar a mente': 'Get clear',
+	'Ficar em dia': 'Get current',
+	'Ficar criativo': 'Get creative',
+	'Fechamento': 'Wrap-up',
+	'Escopo': 'Scope',
+	'Revisar todas as áreas': 'Review all areas',
+	'Usar área atual': 'Use current area',
+	'Sem área': 'No area',
+	'{n} ações abertas': '{n} open actions',
+	'Últimos 7 dias': 'Last 7 days',
+	'Próximos 28 dias': 'Next 28 days',
+	'Revisão em dia': 'Review up to date',
+	'Seu sistema está atualizado o suficiente para confiar nele. Não é preciso mudar um item só para marcar a revisão como concluída.':
+		'Your system is current enough to trust. You do not need to change an item just to mark the review complete.',
+	'Antes de encerrar': 'Before you finish',
+	'A caixa de entrada foi esclarecida e as novas pendências foram capturadas?':
+		'Is the inbox clarified, and have new loose ends been captured?',
+	'O calendário passado e futuro foi revisado?': 'Have you reviewed the past and upcoming calendar?',
+	'Cada projeto ativo tem uma próxima ação clara?': 'Does every active project have a clear next action?',
+	'Há algo para cobrar ou alguma ideia para incubar?': 'Is there anything to follow up on or incubate?',
+	'Você pode concluir mesmo sem alterar nada. A revisão serve para recuperar confiança no sistema, não para atingir uma lista perfeita.':
+		'You can finish without changing anything. The review is about trusting your system, not achieving a perfect list.',
 	'← Anterior': '← Previous',
 	'Concluir revisão': 'Finish review',
 	'Próximo →': 'Next →',
