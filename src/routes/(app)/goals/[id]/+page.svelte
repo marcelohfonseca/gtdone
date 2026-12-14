@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
 	import TagInput from '#lib/components/TagInput.svelte';
@@ -19,6 +20,26 @@
 		if (editing) areaText = area ? `!${area.name}, ` : '';
 	});
 	const pct = $derived(g.linkCount ? Math.round((g.doneCount / g.linkCount) * 100) : 0);
+
+	// Fechar sem salvar: Esc ou clique fora fecham a edição quando nada foi alterado;
+	// com alterações pendentes, continua exigindo Salvar/Cancelar explícitos.
+	let form = $state<HTMLFormElement>();
+	let baseline = '';
+	function snapshot(f: HTMLFormElement): string {
+		const data: Record<string, string> = {};
+		new FormData(f).forEach((v, k) => (data[k] = String(v)));
+		data.tags = areaText;
+		return JSON.stringify(data);
+	}
+	$effect(() => {
+		if (!editing || !form) return;
+		const f = form;
+		baseline = untrack(() => snapshot(f));
+	});
+	function tryClose() {
+		if (!editing || !form) return;
+		if (snapshot(form) === baseline) editing = false;
+	}
 
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
@@ -45,6 +66,11 @@
 	}
 </script>
 
+<svelte:window
+	onclick={(e) => { if (editing && form && !form.contains(e.target as Node)) tryClose(); }}
+	onkeydown={(e) => { if (e.key === 'Escape') tryClose(); }}
+/>
+
 <svelte:head><title>{g.name} · GTDone</title></svelte:head>
 
 {#if !editing}
@@ -56,7 +82,7 @@
 	</div>
 	{#if g.description}<p class="muted">{g.description}</p>{/if}
 {:else}
-	<form class="card edit" onsubmit={save}>
+		<form class="card edit" bind:this={form} onsubmit={save}>
 		<!-- svelte-ignore a11y_autofocus -->
 		<input name="name" value={g.name} required autofocus aria-label={t('Nome')} />
 		<textarea name="description" rows="4" placeholder={t('Descrição')}>{g.description}</textarea>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { toDateInput, parseDateInput, parseRecurrence, serializeRecurrence, LIST_META, STATE_LISTS, type RecurrenceUnit } from '#lib/gtd/core.ts';
 	import { TIME_OPTIONS, extractLinks, minutesLabel, recurrenceLabel } from '#lib/format.ts';
@@ -90,6 +91,43 @@
 	let menuOpen = $state(false);
 	let sub = $state<'' | 'start' | 'repeat' | 'waiting' | 'scheduled'>('');
 	let wrap = $state<HTMLElement>();
+
+	// Fechar sem salvar: Esc ou clique fora fecham o editor quando nada foi alterado;
+	// com alterações pendentes, continua exigindo Salvar/Cancelar explícitos.
+	let form = $state<HTMLFormElement>();
+	let baseline = '';
+	function snapshot(f: HTMLFormElement): string {
+		const data: Record<string, string> = {};
+		new FormData(f).forEach((v, k) => (data[k] = String(v)));
+		data.tags = tagText;
+		data.recurrence = recValue;
+		return JSON.stringify(data);
+	}
+	$effect(() => {
+		if (!form) return;
+		const f = form;
+		baseline = untrack(() => snapshot(f));
+	});
+	function tryClose() {
+		if (form && snapshot(form) === baseline) onclose();
+	}
+	function onWindowClick(e: MouseEvent) {
+		if (!form) return;
+		if (!form.contains(e.target as Node)) {
+			if (menuOpen) menuOpen = false;
+			tryClose();
+		} else if (menuOpen && wrap && !wrap.contains(e.target as Node)) {
+			menuOpen = false;
+		}
+	}
+	function onWindowKeydown(e: KeyboardEvent) {
+		if (e.key !== 'Escape') return;
+		if (menuOpen) {
+			menuOpen = false;
+			return;
+		}
+		tryClose();
+	}
 	const todayStr = new Date().toISOString().slice(0, 10);
 	const MENU_STATES = STATE_LISTS.filter((l) => l !== 'waiting' && l !== 'scheduled');
 	const contactName = $derived(contacts.find((c) => String(c.id) === contactId)?.name);
@@ -156,9 +194,9 @@
 	}
 </script>
 
-<svelte:window onclick={(e) => { if (menuOpen && wrap && !wrap.contains(e.target as Node)) menuOpen = false; }} />
+<svelte:window onclick={onWindowClick} onkeydown={onWindowKeydown} />
 
-<form class="editor" onsubmit={submit}>
+<form class="editor" bind:this={form} onsubmit={submit}>
 	<div class="cols">
 	<div class="main">
 	<input name="title" value={item.title} required aria-label={t('Título')} disabled={readOnly} />

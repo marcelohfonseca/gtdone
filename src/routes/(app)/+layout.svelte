@@ -548,7 +548,7 @@
 
 {#if manageTags}
 	<div class="overlay" role="presentation" onclick={() => (manageTags = false)}>
-		<div class="help manage" role="dialog" aria-label={t('Gerenciar tags…')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape') manageTags = false; }}>
+		<div class="help manage" role="dialog" aria-label={t('Gerenciar tags…')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); manageTags = false; } }}>
 			<h3>{t('Gerenciar tags…')}</h3>
 			<ManageTags areas={data.areas} contacts={data.contacts} tags={data.tags} onclose={() => (manageTags = false)} />
 		</div>

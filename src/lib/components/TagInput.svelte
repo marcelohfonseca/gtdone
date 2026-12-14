@@ -116,6 +116,7 @@
 			pick(options[active]);
 		} else if (e.key === 'Escape') {
 			focused = false;
+			e.stopPropagation();
 		}
 	}
 </script>

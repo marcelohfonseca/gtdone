@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
 	import TagInput from '#lib/components/TagInput.svelte';
 	import GoalPicker from '#lib/components/GoalPicker.svelte';
@@ -22,6 +23,26 @@
 		if (editing) tagText = [...(areaName ? [`!${areaName}`] : []), ...p.tags.map((x) => `#${x}`)].join(', ') + (areaName || p.tags.length ? ', ' : '');
 	});
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
+
+	// Fechar sem salvar: Esc ou clique fora fecham a edição quando nada foi alterado;
+	// com alterações pendentes, continua exigindo Salvar/Cancelar explícitos.
+	let form = $state<HTMLFormElement>();
+	let baseline = '';
+	function snapshot(f: HTMLFormElement): string {
+		const data: Record<string, string> = {};
+		new FormData(f).forEach((v, k) => (data[k] = String(v)));
+		data.tags = tagText;
+		return JSON.stringify(data);
+	}
+	$effect(() => {
+		if (!editing || !form) return;
+		const f = form;
+		baseline = untrack(() => snapshot(f));
+	});
+	function tryClose() {
+		if (!editing || !form) return;
+		if (snapshot(form) === baseline) cancel();
+	}
 
 	const STATES = [
 		['active', 'Ativo'],
@@ -69,6 +90,11 @@
 	}
 </script>
 
+<svelte:window
+	onclick={(e) => { if (editing && form && !form.contains(e.target as Node)) tryClose(); }}
+	onkeydown={(e) => { if (e.key === 'Escape') tryClose(); }}
+/>
+
 <svelte:head><title>{p.name} · GTDone</title></svelte:head>
 
 {#if !closed}
@@ -81,7 +107,7 @@
 		</div>
 		{#if p.desiredOutcome}<p class="outcome">🎯 {p.desiredOutcome}</p>{/if}
 	{:else}
-		<form class="card edit" onsubmit={save}>
+		<form class="card edit" bind:this={form} onsubmit={save}>
 			<div class="main">
 				<!-- svelte-ignore a11y_autofocus -->
 				<input name="name" value={p.name} required autofocus aria-label={t('Nome')} />
