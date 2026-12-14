@@ -57,6 +57,8 @@ Semântica GTD essencial: Inbox = captura sem classificação; Next = ação dis
 
 - Exibir o tipo da tag (Pessoa, Contexto, Área) junto às tags nas linhas dos itens.
 - Bug de densidade relatado, ainda não reproduzido/resolvido.
+- Editor de item/projeto: fechar com `Esc` ou clique fora quando nada foi alterado (hoje exige "Cancelar"); com alterações pendentes, continuar exigindo salvar/cancelar explícito.
+- Capa de projeto: imagem opcional de cabeçalho/fundo na página do projeto, com uma capa padrão embutida quando nenhuma for escolhida.
 - Implantação na máquina real: serviço systemd, VPN/HTTPS e backup externo conforme `docs/OPERACAO.md`, com restauração validada em instalação limpa.
 - IA/MCP: avaliado e adiado; só entram com consentimento explícito por recurso, escopo de leitura/escrita declarado e aviso do que é enviado ao provedor.
 
