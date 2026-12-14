@@ -329,6 +329,22 @@ const MIGRATIONS: Migration[] = [
 				END;
 			`);
 		}
+	},
+	{
+		version: 11,
+		name: 'password-resets',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE password_resets (
+					id INTEGER PRIMARY KEY,
+					user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+					token_hash TEXT NOT NULL UNIQUE,
+					expires_at INTEGER NOT NULL,
+					created_at INTEGER NOT NULL
+				);
+				CREATE INDEX idx_password_resets_user ON password_resets(user_id);
+			`);
+		}
 	}
 ];
 

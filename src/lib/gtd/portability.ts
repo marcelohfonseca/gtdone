@@ -5,8 +5,8 @@ import { GtdError } from './core.ts';
 export const EXPORT_FORMAT = 'gtdone-export';
 export const EXPORT_VERSION = 1;
 
-// Contas, sessões e controle de migração nunca entram no arquivo; segredos de integração também não.
-const EXCLUDED_TABLES = new Set(['users', 'sessions', 'schema_migrations']);
+// Contas, sessões, tokens de redefinição e controle de migração nunca entram no arquivo; segredos de integração também não.
+const EXCLUDED_TABLES = new Set(['users', 'sessions', 'password_resets', 'schema_migrations']);
 const PRIVATE_SETTINGS_PREFIX = 'integration.';
 const MAX_ROWS = 500_000;
 

@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	let { form }: { form: { error?: string; email?: string } } = $props();
+	let {
+		data,
+		form
+	}: { data: { redefinida: boolean }; form: { error?: string; email?: string } } = $props();
 </script>
 
 <main>
@@ -18,7 +21,11 @@
 		{#if form?.error}
 			<p class="error">{form.error}</p>
 		{/if}
+		{#if data.redefinida}
+			<p class="info">senha redefinida; entre com sua nova senha</p>
+		{/if}
 	</form>
+	<p class="hint"><a href="/forgot-password">esqueci a senha</a></p>
 </main>
 
 <style>
@@ -63,5 +70,16 @@
 	.error {
 		color: #b3261e;
 		margin: 0;
+	}
+	.info {
+		color: #1b7f5c;
+		margin: 0;
+	}
+	.hint {
+		margin: 0;
+		font-size: 0.875rem;
+	}
+	a {
+		color: #1b7f5c;
 	}
 </style>
