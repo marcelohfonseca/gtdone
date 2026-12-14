@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
 	import TagInput from '#lib/components/TagInput.svelte';
+	import Cover from '#lib/components/Cover.svelte';
 	import { toDateInput } from '#lib/gtd/core.ts';
 	import { useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -45,6 +46,17 @@
 		if (snapshot(form) === baseline) editing = false;
 	}
 
+	// Capa do objetivo: mesma mecânica dos projetos (actions com kind=goal).
+	const coverUrl = $derived(
+		data.cover ? `/api/cover/${g.id}?v=${data.cover.updatedAt}&kind=goal` : '/cover-default.svg'
+	);
+	async function uploadCover(file: File) {
+		error = (await postAction('coverUpload', { id: g.id, kind: 'goal', cover: file })) ?? '';
+	}
+	async function removeCover() {
+		error = (await postAction('coverRemove', { id: g.id, kind: 'goal' })) ?? '';
+	}
+
 	async function save(e: SubmitEvent) {
 		e.preventDefault();
 		const body: Record<string, string> = { id: String(g.id) };
@@ -77,6 +89,8 @@
 />
 
 <svelte:head><title>{g.name} · GTDone</title></svelte:head>
+
+<Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
 	<div class="card">

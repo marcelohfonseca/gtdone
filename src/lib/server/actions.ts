@@ -32,6 +32,7 @@ import {
 	restoreProject,
 	deleteProjectPermanently
 } from '#lib/gtd/projects.ts';
+import { removeCover, setCover, type CoverKind } from '#lib/gtd/covers.ts';
 import {
 	createGoal,
 	deleteGoal,
@@ -306,6 +307,20 @@ export const appActions = {
 		);
 	}),
 	moveProject: act((db, fd, _ev, today) => updateProject(db, reqId(fd), { state: fd.get('state') }, today)),
+	coverUpload: async (ev: RequestEvent) => {
+		try {
+			const fd = await ev.request.formData();
+			const kind: CoverKind = fd.get('kind') === 'goal' ? 'goal' : 'project';
+			const file = fd.get('cover');
+			if (!(file instanceof File) || file.size === 0) throw new GtdError('envie um arquivo de imagem');
+			setCover(getDb(), kind, reqId(fd), file.type, Buffer.from(await file.arrayBuffer()));
+			return { ok: true };
+		} catch (e) {
+			if (e instanceof GtdError) return fail(e.status, { error: e.message });
+			throw e;
+		}
+	},
+	coverRemove: act((db, fd) => removeCover(db, fd.get('kind') === 'goal' ? 'goal' : 'project', reqId(fd))),
 	createGoal: async (ev: RequestEvent) => {
 		let id: number;
 		try {

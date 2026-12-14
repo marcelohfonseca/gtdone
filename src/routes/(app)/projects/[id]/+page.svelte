@@ -4,6 +4,7 @@
 	import TagInput from '#lib/components/TagInput.svelte';
 	import GoalPicker from '#lib/components/GoalPicker.svelte';
 	import RapidEntry from '#lib/components/RapidEntry.svelte';
+	import Cover from '#lib/components/Cover.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { goto } from '$app/navigation';
 	import { toDateInput } from '#lib/gtd/core.ts';
@@ -46,6 +47,17 @@
 	function tryClose() {
 		if (!editing || !form) return;
 		if (snapshot(form) === baseline) cancel();
+	}
+
+	// Capa do projeto: upload/remoção via actions; a banda usa a capa salva ou a padrão embutida.
+	const coverUrl = $derived(
+		data.cover ? `/api/cover/${p.id}?v=${data.cover.updatedAt}` : '/cover-default.svg'
+	);
+	async function uploadCover(file: File) {
+		error = (await postAction('coverUpload', { id: p.id, cover: file })) ?? '';
+	}
+	async function removeCover() {
+		error = (await postAction('coverRemove', { id: p.id })) ?? '';
 	}
 
 	const STATES = [
@@ -103,6 +115,7 @@
 <svelte:head><title>{p.name} · GTDone</title></svelte:head>
 
 {#if !closed}
+	<Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 	{#if !editing}
 		<div class="card">
 			<input type="checkbox" aria-label={t('Concluir projeto')} onchange={complete} />

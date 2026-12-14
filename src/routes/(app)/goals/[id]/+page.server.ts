@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { GtdError } from '#lib/gtd/core.ts';
 import { getGoal, goalLinks } from '#lib/gtd/goals.ts';
+import { getCoverMeta } from '#lib/gtd/covers.ts';
 import { appActions } from '#lib/server/actions.ts';
 import { getDb } from '#lib/server/db.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -22,7 +23,7 @@ export const load: PageServerLoad = ({ params }) => {
 			.all()
 			.map((r) => ({ id: Number(r.id), name: String(r.name) }))
 			.filter((p) => !linkedProjects.has(p.id));
-		return { goal, links, candidateItems, candidateProjects };
+		return { goal, links, candidateItems, candidateProjects, cover: getCoverMeta(db, 'goal', goal.id) };
 	} catch (e) {
 		if (e instanceof GtdError) error(e.status, e.message);
 		throw e;

@@ -43,7 +43,8 @@ Semântica GTD essencial: Inbox = captura sem classificação; Next = ação dis
 - **Agendadas e Calendário:** `/scheduled` lista só itens `state='scheduled'`, agrupados por `scheduleBucket` (Esta semana / Próxima semana / Datas futuras, `ItemList` `groupBy='schedule'`). `/calendar` renderiza `Calendar.svelte` (`?view=deadlines|3days|next7|week|month|gantt&mode=both|planned|deadlines&date=AAAA-MM-DD`); lógica pura em `src/lib/calendar.ts`; consultas via `listCalendarItems(..., mode)` usando `idx_items_due`/`idx_items_starts`; `gantt` usa `listGanttItems` (início e prazo cruzando o mês) e ignora `mode`.
 - **Editor de item:** `ItemEditor.svelte` — coluna direita com Tempo, Energia, Prazo e um menu único "Estado" (Reagendar: Data de início…/Repetir…; Estado: Caixa de entrada, Próximas, Depois, Algum dia, Aguardando, Agendadas). O menu escreve em campos ocultos (`state`, `startsAt`, `contactId`) e em `recUnit`/`recEvery`; o servidor resolve o estado final via `resolveState`.
 - **Visualizações e cor de área:** a sidebar agrupa Calendário e Kanban em "Visualizações" (preferências `calendar`/`kanban` em `off` escondem; dados preservados). `areas.color` (migração 7) é editada em `/manage/areas` (`setAreaColor`); aparece como faixa em `ItemRow` e bolinha no seletor de área; com área selecionada, a cor dela sobrepõe o destaque (`--accent-pick` em `(app)/+layout.svelte`).
-- **Migrações notáveis:** 5 = goals/goal_links; 6 = kanban (boards/columns/cards); 7 = `areas.color`; 8 = cor em tags/contatos; 9 = área em objetivos; 10 = busca FTS5 com tokenizador trigram.
+- **Capa de projeto e objetivo:** `covers`/`goal_covers` (1:1 com o dono; bytes em base64/TEXT para acompanhar backup e portability — `src/lib/gtd/covers.ts`, migrações 12 e 13, funções com `kind`). Actions `coverUpload`/`coverRemove` (campo `kind`: `project` (padrão) ou `goal`) validam mime/tamanho (JPG, PNG, WebP ou GIF, até 2 MB; SVG é rejeitado); servidas por `/api/cover/[id]` atrás de sessão, com `?v=<updated_at>` para cache-bust e `?kind=goal` para objetivos. Componente `Cover.svelte` (banda + menu "…": atualizar/capa padrão), usado nas páginas de projeto e objetivo; capa padrão embutida em `static/cover-default.svg`.
+- **Migrações notáveis:** 5 = goals/goal_links; 6 = kanban (boards/columns/cards); 7 = `areas.color`; 8 = cor em tags/contatos; 9 = área em objetivos; 10 = busca FTS5 com tokenizador trigram; 12 = `covers` (capa de projeto); 13 = `goal_covers` (capa de objetivo).
 
 ## Regras do projeto
 
@@ -57,7 +58,6 @@ Semântica GTD essencial: Inbox = captura sem classificação; Next = ação dis
 
 - Exibir o tipo da tag (Pessoa, Contexto, Área) junto às tags nas linhas dos itens.
 - Bug de densidade relatado, ainda não reproduzido/resolvido.
-- Capa de projeto: imagem opcional de cabeçalho/fundo na página do projeto, com uma capa padrão embutida quando nenhuma for escolhida.
 - Implantação na máquina real: serviço systemd, VPN/HTTPS e backup externo conforme `docs/OPERACAO.md`, com restauração validada em instalação limpa.
 - IA/MCP: avaliado e adiado; só entram com consentimento explícito por recurso, escopo de leitura/escrita declarado e aviso do que é enviado ao provedor.
 

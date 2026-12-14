@@ -345,6 +345,34 @@ const MIGRATIONS: Migration[] = [
 				CREATE INDEX idx_password_resets_user ON password_resets(user_id);
 			`);
 		}
+	},
+	{
+		version: 12,
+		name: 'project-covers',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE covers (
+					project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+					mime TEXT NOT NULL,
+					data TEXT NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+			`);
+		}
+	},
+	{
+		version: 13,
+		name: 'goal-covers',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE goal_covers (
+					goal_id INTEGER PRIMARY KEY REFERENCES goals(id) ON DELETE CASCADE,
+					mime TEXT NOT NULL,
+					data TEXT NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+			`);
+		}
 	}
 ];
 
