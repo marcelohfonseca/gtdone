@@ -3,7 +3,12 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { useT } from '#lib/prefs-context.ts';
 
-	let { kind, id, disabled = false }: { kind: 'item' | 'project'; id: number; disabled?: boolean } = $props();
+	let {
+		kind,
+		id,
+		disabled = false,
+		label = true
+	}: { kind: 'item' | 'project'; id: number; disabled?: boolean; label?: boolean } = $props();
 	const t = useT();
 	let error = $state('');
 
@@ -18,8 +23,8 @@
 </script>
 
 <label>
-	{t('Objetivo')}
-	<select {disabled} onchange={(e) => change(e.currentTarget.value)}>
+	{#if label}{t('Objetivo')}{/if}
+	<select {disabled} aria-label={t('Objetivo')} onchange={(e) => change(e.currentTarget.value)}>
 		<option value="">{t('Nenhum')}</option>
 		{#each goals as g (g.id)}
 			<option value={String(g.id)} selected={current === g.id}>{g.name}</option>
