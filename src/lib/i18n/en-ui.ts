@@ -25,6 +25,7 @@ export const EN_UI: Record<string, string> = {
 	Imprimir: 'Print',
 	'Cancelar seleção': 'Cancel selection',
 	Selecionar: 'Select',
+	'Ações da lista': 'List actions',
 	Todos: 'All',
 	'{n} selecionado(s)': '{n} selected',
 	'Operação em lote': 'Bulk operation',

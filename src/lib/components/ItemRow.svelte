@@ -18,6 +18,7 @@
 		tags,
 		showProject = true,
 		showArea = true,
+		selecting = false,
 		onmove
 	}: {
 		item: Item;
@@ -28,6 +29,7 @@
 		tags: Named[];
 		showProject?: boolean;
 		showArea?: boolean;
+		selecting?: boolean;
 		onmove?: (id: number, dir: -1 | 1) => void;
 	} = $props();
 
@@ -89,7 +91,7 @@
 	data-id={item.id}
 >
 	<span class="handle" title={t('Arrastar para reordenar')}><Grip /></span>
-	{#if item.kind === 'task' && item.state !== 'trash'}
+	{#if item.kind === 'task' && item.state !== 'trash' && !selecting}
 		<input
 			type="checkbox"
 			checked={item.state === 'completed'}

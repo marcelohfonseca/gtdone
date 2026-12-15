@@ -4,6 +4,7 @@
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
 	import ItemRow from './ItemRow.svelte';
+	import Icon from './Icon.svelte';
 	import { ENERGY_LABEL, TIME_OPTIONS, copyText, itemsAsText, minutesLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
@@ -128,6 +129,7 @@
 	const prefs = usePrefs();
 	const t = useT();
 	let copied = $state('');
+	let copyOk = $state(false);
 	let error = $state('');
 	let selecting = $state(false);
 	let selected = $state<number[]>([]);
@@ -151,6 +153,7 @@
 	async function copy() {
 		const chosen = selecting && selected.length ? items.filter((i) => selected.includes(i.id)) : items;
 		const ok = await copyText(itemsAsText(chosen, prefs().dateFormat));
+		copyOk = ok;
 		copied = ok ? t('{n} item(ns) copiado(s)', { n: chosen.length }) : t('não foi possível copiar');
 		setTimeout(() => (copied = ''), 3000);
 	}
@@ -191,16 +194,26 @@
 
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 {#if items.length > 0}
-	<div class="bulkbar">
-		<button class="ghost" onclick={copy}>{t('Copiar')}</button>
-		<button class="ghost" onclick={() => window.print()}>{t('Imprimir')}</button>
-		{#if copied}<span class="muted" role="status">{copied}</span>{/if}
-		<button class="ghost" onclick={() => ((selecting = !selecting), (selected = []))}>
-			{selecting ? t('Cancelar seleção') : t('Selecionar')}
-		</button>
-		{#if selecting}
-			<button class="ghost" onclick={() => (selected = items.map((i) => i.id))}>{t('Todos')}</button>
-			<span class="muted">{t('{n} selecionado(s)', { n: selected.length })}</span>
+	<div class="bulkbar" class:selecting role="toolbar" aria-label={t('Ações da lista')}>
+		{#if !selecting}
+			<span class="status muted" role="status">{copied}</span>
+			<button class="tool" title={t('Selecionar')} aria-label={t('Selecionar')} onclick={() => (selecting = true)}>
+				<Icon name="select" size={16} />
+			</button>
+			<button class="tool" title={t('Copiar')} aria-label={t('Copiar')} onclick={copy}>
+				<Icon name={copied && copyOk ? 'check' : 'copy'} size={16} />
+			</button>
+			<button class="tool" title={t('Imprimir')} aria-label={t('Imprimir')} onclick={() => window.print()}>
+				<Icon name="print" size={16} />
+			</button>
+		{:else}
+			<button class="tool" title={t('Cancelar seleção')} aria-label={t('Cancelar seleção')} onclick={() => ((selecting = false), (selected = []))}>
+				<Icon name="close" size={16} />
+			</button>
+			<span class="count" role="status">{t('{n} selecionado(s)', { n: selected.length })}</span>
+			<button class="ghost small" onclick={() => (selected = selected.length === items.length ? [] : items.map((i) => i.id))}>
+				{selected.length === items.length ? t('Nenhum') : t('Todos')}
+			</button>
 			<select bind:value={op} onchange={() => (arg = op === 'move' ? 'next' : '')} aria-label={t('Operação em lote')}>
 				<option value="complete">{t('Concluir')}</option>
 				<option value="move">{t('Mover para…')}</option>
@@ -238,7 +251,7 @@
 			{:else if op === 'tag'}
 				<input bind:value={arg} placeholder={t('tag')} aria-label={t('Tag')} />
 			{/if}
-			<button disabled={selected.length === 0} onclick={applyBulk}>{t('Aplicar')}</button>
+			<button class="primary small" disabled={selected.length === 0} onclick={applyBulk}>{t('Aplicar')}</button>
 		{/if}
 	</div>
 {/if}
@@ -269,6 +282,7 @@
 				{#if selecting}
 					<input
 						type="checkbox"
+						class="pick"
 						checked={selected.includes(item.id)}
 						onchange={() => toggle(item.id)}
 						aria-label={t('Selecionar item')}
@@ -284,6 +298,7 @@
 					{tags}
 					showProject={groupBy !== 'project'}
 					showArea={showArea}
+					{selecting}
 					onmove={(id, dir) => step(group, id, dir)}
 				/>
 				</div>
@@ -309,18 +324,76 @@
 	.bulkbar {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.6rem;
+		gap: 0.25rem;
 		align-items: center;
-		margin-bottom: 0.75rem;
-		font-size: 0.9rem;
+		justify-content: flex-end;
+		margin-bottom: 0.5rem;
+		font-size: 0.85rem;
+	}
+	.status {
+		margin-right: 0.35rem;
+	}
+	.tool {
+		display: inline-grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		background: none;
+		border: 0;
+		border-radius: 0.4rem;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.tool:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.tool:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	/* Modo de seleção: barra contextual com as ações em lote, em destaque suave. */
+	.bulkbar.selecting {
+		justify-content: flex-start;
+		gap: 0.5rem;
+		padding: 0.35rem 0.5rem;
+		background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+		border-radius: 0.5rem;
+	}
+	.count {
+		font-weight: 600;
+	}
+	.small {
+		padding: 0.25rem 0.65rem;
+		font-size: 0.85rem;
+	}
+	.bulkbar select,
+	.bulkbar input {
+		padding: 0.25rem 0.45rem;
+		font-size: 0.85rem;
+	}
+	.bulkbar :global(button.primary:disabled) {
+		opacity: 0.5;
+		cursor: default;
 	}
 	.muted {
 		color: var(--muted);
 	}
 	.sel {
 		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	/* Com o editor aberto o cartão é alto: a caixa fica no topo em vez de flutuar no meio. */
+	.sel:has(:global(.row.open)) {
 		align-items: flex-start;
-		gap: 0.4rem;
+		padding-top: 0.9rem;
+	}
+	/* Borda mais clara que a do concluir: é seleção em lote, não a conclusão da ação. */
+	.sel input.pick:not(:checked):not(:hover) {
+		border-color: color-mix(in srgb, var(--muted) 38%, transparent);
 	}
 	.rowbox {
 		flex: 1;
