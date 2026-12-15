@@ -39,6 +39,7 @@
 	areas={data.areas}
 	contacts={data.contacts}
 	tags={data.tags}
+	showArea={data.filter.area == null}
 	emptyText={t('Nenhuma referência.')}
 />
 

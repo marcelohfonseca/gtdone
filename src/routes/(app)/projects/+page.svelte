@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
+	import Grip from '#lib/components/Grip.svelte';
 	import type { PageProps } from './$types';
 	import { useT } from '#lib/prefs-context.ts';
 
@@ -51,7 +52,7 @@
 					ondragstart={(e) => dragProject(e, p.id)}
 					ondragend={() => (draggingId = null)}
 				>
-					<span class="handle" aria-hidden="true">⋮⋮</span>
+					<span class="handle" aria-hidden="true"><Grip /></span>
 					<a href={`/projects/${p.id}`}>{p.name}</a>
 					{#if p.executionMode === 'sequential'}<span class="chip">{t('sequencial')}</span>{/if}
 					{#if p.stalled}<span class="chip warn">{t('sem próxima ação')}</span>{/if}
@@ -96,9 +97,14 @@
 		opacity: 0.5;
 	}
 	.handle {
+		display: flex;
 		color: var(--muted);
-		font-size: 0.85rem;
 		user-select: none;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	li:hover .handle {
+		opacity: 1;
 	}
 	li .muted {
 		margin-left: auto;

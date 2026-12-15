@@ -17,6 +17,7 @@
 		tags,
 		groupBy = 'none',
 		limitPerGroup = 0,
+		showArea = true,
 		emptyText
 	}: {
 		items: Item[];
@@ -28,6 +29,7 @@
 		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy';
 		// Em grupos de projeto, estado, contexto, tempo ou energia, limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
+		showArea?: boolean;
 		emptyText: string;
 	} = $props();
 
@@ -281,6 +283,7 @@
 					{contacts}
 					{tags}
 					showProject={groupBy !== 'project'}
+					showArea={showArea}
 					onmove={(id, dir) => step(group, id, dir)}
 				/>
 				</div>

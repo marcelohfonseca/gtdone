@@ -189,9 +189,7 @@
 			e.preventDefault();
 			const opened = row.nextElementSibling?.matches('form.editor') ?? false;
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
-			void tick().then(() =>
-				document.querySelector<HTMLInputElement>('form.editor input[name="tags"]')?.focus()
-			);
+			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
 		} else if (key === 'c') void postAction('complete', { id });
 		else if (key === 'd') void postAction('duplicate', { id });
 		else if (e.key === '*') {
@@ -707,6 +705,53 @@
 		border-radius: 0.4rem;
 		padding: 0.45rem 0.6rem;
 		font: inherit;
+	}
+	:global(input[type='checkbox']) {
+		appearance: none;
+		-webkit-appearance: none;
+		flex: none;
+		display: inline-grid;
+		place-content: center;
+		box-sizing: border-box;
+		width: 1.1rem;
+		height: 1.1rem;
+		margin: 0;
+		padding: 0;
+		vertical-align: middle;
+		background: transparent;
+		border: 1.5px solid color-mix(in srgb, var(--muted) 75%, transparent);
+		border-radius: 0.32rem;
+		cursor: pointer;
+		transition:
+			background 0.12s ease,
+			border-color 0.12s ease;
+	}
+	:global(input[type='checkbox']::before) {
+		content: '';
+		width: 0.6rem;
+		height: 0.32rem;
+		border-left: 2px solid #fff;
+		border-bottom: 2px solid #fff;
+		transform: translateY(-1px) rotate(-45deg) scale(0);
+		transition: transform 0.12s ease;
+	}
+	:global(input[type='checkbox']:checked) {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	:global(input[type='checkbox']:checked::before) {
+		transform: translateY(-1px) rotate(-45deg) scale(1);
+	}
+	:global(input[type='checkbox']:hover:not(:disabled)) {
+		border-color: var(--accent);
+	}
+	:global(input[type='checkbox']:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	:global(input[type='checkbox']:disabled) {
+		opacity: 0.5;
+		cursor: default;
 	}
 	:global(button) {
 		font: inherit;

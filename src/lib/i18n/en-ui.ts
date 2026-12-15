@@ -8,6 +8,8 @@ export const EN_UI: Record<string, string> = {
 	'Data de início': 'Start date',
 	Criar: 'Create',
 	Cancelar: 'Cancel',
+	'Descartar as alterações?': 'Discard your changes?',
+	'Mais propriedades': 'More properties',
 	'Adicionar item… (Enter para criar)': 'Add item… (Enter to create)',
 	'Novo item': 'New item',
 	// ItemList
@@ -39,7 +41,7 @@ export const EN_UI: Record<string, string> = {
 	'Sem responsável': 'No assignee',
 	'Sem projeto': 'No project',
 	// ItemRow
-	'Data de início (AAAA-MM-DD):': 'Start date (YYYY-MM-DD):',
+	'Data de início ({hint}):': 'Start date ({hint}):',
 	'Arrastar para reordenar': 'Drag to reorder',
 	'Arraste para mover o projeto': 'Drag to move the project',
 	Referência: 'Reference',

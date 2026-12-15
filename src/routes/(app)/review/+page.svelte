@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
 	import ItemList from '#lib/components/ItemList.svelte';
+	import { formatDay } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
@@ -55,7 +56,7 @@
 	}
 
 	function formatDate(day: number) {
-		return new Intl.DateTimeFormat(prefs().lang, { dateStyle: 'medium', timeZone: 'UTC' }).format(day);
+		return formatDay(day, prefs().dateFormat);
 	}
 </script>
 
@@ -116,6 +117,7 @@
 			areas={data.areas}
 			contacts={data.contacts}
 			tags={data.tags}
+			showArea={data.areaScope === 'all' || data.filter.area == null}
 			emptyText={t('Nenhum item com data neste período.')}
 		/>
 		<h2>{t('Próximos 28 dias')} · {formatDate(data.today + 86_400_000)} – {formatDate(data.today + 28 * 86_400_000)}</h2>
@@ -126,6 +128,7 @@
 			areas={data.areas}
 			contacts={data.contacts}
 			tags={data.tags}
+			showArea={data.areaScope === 'all' || data.filter.area == null}
 			emptyText={t('Nenhum item com data neste período.')}
 		/>
 	</section>
@@ -148,6 +151,7 @@
 		areas={data.areas}
 		contacts={data.contacts}
 		tags={data.tags}
+		showArea={data.areaScope === 'all' || data.filter.area == null}
 		emptyText={t(copy[2])}
 	/>
 {/if}

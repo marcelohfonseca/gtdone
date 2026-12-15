@@ -13,6 +13,7 @@
 		type CalMode,
 		type CalView
 	} from '#lib/calendar.ts';
+	import { formatDay } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import ItemRow from './ItemRow.svelte';
 
@@ -124,7 +125,7 @@
 	});
 
 	const MAX_CHIPS = 3;
-	const rowProps = $derived({ today, projects, areas, contacts, tags });
+	const rowProps = $derived({ today, projects, areas, contacts, tags, showArea: page.data.filter?.area == null });
 </script>
 
 {#snippet chip(e: CalEvent<Item>)}
@@ -207,7 +208,7 @@
 							class:late={b.item.dueAt! < today}
 							class:active={selected != null && 'id' in selected && selected.id === b.item.id}
 							style:grid-column="{b.col - 1} / span {b.span}"
-							title="{b.item.title} · {dayKey(b.item.startsAt!)} → {dayKey(b.item.dueAt!)}"
+							title="{b.item.title} · {formatDay(b.item.startsAt!, prefs().dateFormat)} → {formatDay(b.item.dueAt!, prefs().dateFormat)}"
 						></div>
 					</div>
 				{/each}

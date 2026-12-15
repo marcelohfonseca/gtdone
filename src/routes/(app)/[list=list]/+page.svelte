@@ -145,6 +145,7 @@
 	areas={data.areas}
 	contacts={data.contacts}
 	tags={data.tags}
+	showArea={data.filter.area == null}
 	{groupBy}
 	limitPerGroup={data.list === 'next' || data.list === 'later' ? 3 : 0}
 	emptyText={data.meta.empty}

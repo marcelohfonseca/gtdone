@@ -8,6 +8,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { goto } from '$app/navigation';
 	import { toDateInput } from '#lib/gtd/core.ts';
+	import { formatDay } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -120,7 +121,7 @@
 		<div class="card">
 			<input type="checkbox" aria-label={t('Concluir projeto')} onchange={complete} />
 			<button class="title" onclick={() => (editing = true)}>{p.name}{#if p.notes}<span class="muted" title={t('Tem notas')}> ✎</span>{/if}</button>
-			{#if p.dueAt}<span class="muted small">{t('Prazo')}: {toDateInput(p.dueAt)}</span>{/if}
+			{#if p.dueAt}<span class="muted small">{t('Prazo')}: {formatDay(p.dueAt, prefs().dateFormat)}</span>{/if}
 			<button class="ghost" aria-label={t('Editar projeto')} aria-expanded="false" onclick={() => (editing = true)}>▾</button>
 		</div>
 		{#if p.desiredOutcome}<p class="outcome">🎯 {p.desiredOutcome}</p>{/if}
@@ -189,6 +190,7 @@
 	areas={data.areas}
 	contacts={data.contacts}
 	tags={data.tags}
+	showArea={false}
 	emptyText={t('Nenhuma ação neste projeto.')}
 	groupBy="state"
 	limitPerGroup={10}

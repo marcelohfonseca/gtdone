@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
-	import { dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel } from '#lib/format.ts';
+	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { Item } from '#lib/gtd/items.ts';
+	import Grip from './Grip.svelte';
 	import ItemEditor from './ItemEditor.svelte';
 
 	type Named = { id: number; name: string; color?: string | null };
@@ -15,6 +16,7 @@
 		contacts,
 		tags,
 		showProject = true,
+		showArea = true,
 		onmove
 	}: {
 		item: Item;
@@ -24,6 +26,7 @@
 		contacts: Named[];
 		tags: Named[];
 		showProject?: boolean;
+		showArea?: boolean;
 		onmove?: (id: number, dir: -1 | 1) => void;
 	} = $props();
 
@@ -42,17 +45,22 @@
 	);
 	const startLabel = $derived.by(() => {
 		if (item.state !== 'scheduled' || item.startsAt == null) return '';
+		const fmt = prefs().dateFormat;
+		if (fmt === 'ymd') return formatDay(item.startsAt, 'ymd');
 		const sameYear = new Date(item.startsAt).getUTCFullYear() === new Date(today).getUTCFullYear();
 		const month = new Intl.DateTimeFormat(prefs().lang, { timeZone: 'UTC', month: 'short' })
 			.format(item.startsAt)
 			.replace('.', '');
 		const day = new Date(item.startsAt).getUTCDate();
 		const year = sameYear ? '' : ` ${new Date(item.startsAt).getUTCFullYear()}`;
-		return `${day} ${month.charAt(0).toUpperCase()}${month.slice(1)}${year}`;
+		const label = fmt === 'mdy' ? `${month} ${day}` : `${day} ${month}`;
+		return `${label.charAt(0).toUpperCase()}${label.slice(1)}${year}`;
 	});
 	const tagColor = (name: string) => tags.find((x) => x.name === name)?.color ?? null;
 	const contactColor = $derived(contacts.find((c) => c.id === item.contactId)?.color ?? null);
-	const areaColor = $derived(item.areaId == null ? null : (areas.find((a) => a.id === item.areaId)?.color ?? null));
+	const area = $derived(item.displayAreaId == null ? null : (areas.find((a) => a.id === item.displayAreaId) ?? null));
+	const areaColor = $derived(area?.color ?? null);
+	const areaName = $derived(area?.name ?? null);
 	const checkDone = $derived(item.checklist.filter((c) => c.done).length);
 
 	async function run(name: string, data: Record<string, string | number> = {}) {
@@ -61,19 +69,25 @@
 	}
 
 	async function schedule() {
-		const date = prompt(t('Data de início (AAAA-MM-DD):'));
-		if (date) await run('move', { state: 'scheduled', startsAt: date });
+		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
+		if (!date) return;
+		const iso = dayTextToIso(date, prefs().dateFormat);
+		if (!iso) {
+			error = 'data inválida';
+			return;
+		}
+		await run('move', { state: 'scheduled', startsAt: iso });
 	}
 </script>
 
 <div
 	class="row"
 	class:done={item.state === 'completed'}
-	class:colored={areaColor}
+	class:open
 	style:--area={areaColor}
 	data-id={item.id}
 >
-	<span class="handle" title={t('Arrastar para reordenar')}>⋮⋮</span>
+	<span class="handle" title={t('Arrastar para reordenar')}><Grip /></span>
 	{#if item.kind === 'task' && item.state !== 'trash'}
 		<input
 			type="checkbox"
@@ -86,7 +100,6 @@
 	{/if}
 	<button class="title" onclick={() => (open = !open)}>
 		{#if startLabel}<span class="startdate" title={t('Data de início')}>{startLabel}</span>{/if}
-		{#if item.contactName}<span class="startdate" class:tinted={contactColor} style:--tint={contactColor} title={t('Contato')}>{item.contactName}</span>{/if}
 		{item.title}
 		{#if item.notes}<span class="muted" title={t('Tem notas')}> ✎</span>{/if}
 	</button>
@@ -96,11 +109,13 @@
 	{#if item.checklist.length}
 		<span class="muted small" title={t('Checklist')}>☑ {checkDone}/{item.checklist.length}</span>
 	{/if}
-	{#if item.recurrence}<span class="muted small" title={recurrenceLabel(item.recurrence, prefs().lang)}>🔁</span>{/if}
+	{#if item.recurrence}<span class="muted small" title={recurrenceLabel(item.recurrence, prefs().lang, prefs().dateFormat)}>🔁</span>{/if}
 	{#if showProject && item.projectName}
 		<a class="chip" href={`/projects/${item.projectId}`}>{item.projectName}</a>
 	{/if}
-	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)}>#{tag}</span>{/each}
+	{#if showArea && areaName}<span class="chip tag" class:tinted={areaColor} style:--tint={areaColor} title={t('Área')}>!{areaName}</span>{/if}
+	{#if item.contactName}<span class="chip tag" class:tinted={contactColor} style:--tint={contactColor} title={t('Pessoa')}>@{item.contactName}</span>{/if}
+	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)} title={t('Contexto')}>#{tag}</span>{/each}
 	{#if item.minutes}<span class="muted small">{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
 	{#if due}<span class="due" class:late={due.late}>{due.text}</span>{/if}
 	{#if !archived}
@@ -153,8 +168,7 @@
 {/if}
 
 <style>
-	.chip.tinted,
-	.startdate.tinted {
+	.chip.tinted {
 		background: color-mix(in srgb, var(--tint) 22%, transparent);
 		color: var(--tint);
 	}
@@ -171,23 +185,36 @@
 		display: flex;
 		align-items: center;
 		gap: var(--row-gap);
-		padding: var(--row-pad) 0.5rem;
+		padding: var(--row-pad) 0.5rem var(--row-pad) 1.15rem;
 		font-size: var(--row-font);
 		border-bottom: 1px solid var(--border);
 		position: relative;
+		box-shadow: inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent));
 	}
-	.row.colored {
-		box-shadow: inset 3px 0 0 var(--area);
+	/* Aberto, o editor assume o lugar da linha; ela segue no DOM para os atalhos de teclado. */
+	.row.open {
+		display: none;
 	}
 	.row.done .title {
 		text-decoration: line-through;
 		color: var(--muted);
 	}
+	/* Fora do fluxo: ocupa só o recuo à esquerda, então não afasta o checkbox da faixa de área. */
 	.handle {
+		position: absolute;
+		left: 0.3rem;
+		top: 50%;
+		transform: translateY(-50%);
+		display: flex;
+		padding: 0.35rem 0.2rem;
 		cursor: grab;
 		color: var(--muted);
 		user-select: none;
-		font-size: 0.85rem;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	.row:hover .handle {
+		opacity: 1;
 	}
 	.title {
 		flex: 1;
