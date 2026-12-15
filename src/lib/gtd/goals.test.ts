@@ -27,6 +27,7 @@ describe('goals', () => {
 		linkGoal(db, goal, { itemId: other });
 		linkGoal(db, goal, { projectId: project });
 		expect(getGoal(db, goal).linkCount).toBe(3);
+		expect(getGoal(db, goal)).toMatchObject({ projectCount: 1, itemCount: 2 });
 		completeItem(db, item, TODAY);
 		expect(getGoal(db, goal).doneCount).toBe(1);
 		expect(goalLinks(db, goal).projects[0].name).toBe('Maratona');

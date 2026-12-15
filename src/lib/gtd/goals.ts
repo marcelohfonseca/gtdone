@@ -13,6 +13,8 @@ export type Goal = {
 	areaId: number | null;
 	completedAt: number | null;
 	linkCount: number;
+	projectCount: number;
+	itemCount: number;
 	// Vínculos já concluídos (ações concluídas e projetos concluídos).
 	doneCount: number;
 };
@@ -27,6 +29,8 @@ export type GoalInput = { name?: unknown; description?: unknown; dueAt?: number 
 const SELECT = `
 	SELECT g.*,
 		(SELECT COUNT(*) FROM goal_links l WHERE l.goal_id = g.id) AS link_count,
+		(SELECT COUNT(*) FROM goal_links l WHERE l.goal_id = g.id AND l.project_id IS NOT NULL) AS project_count,
+		(SELECT COUNT(*) FROM goal_links l WHERE l.goal_id = g.id AND l.item_id IS NOT NULL) AS item_count,
 		(SELECT COUNT(*) FROM goal_links l LEFT JOIN items i ON i.id = l.item_id
 			LEFT JOIN projects p ON p.id = l.project_id
 			WHERE l.goal_id = g.id AND (i.state = 'completed' OR p.state = 'completed')) AS done_count
@@ -42,6 +46,8 @@ function map(r: Record<string, unknown>): Goal {
 		areaId: r.area_id == null ? null : Number(r.area_id),
 		completedAt: r.completed_at == null ? null : Number(r.completed_at),
 		linkCount: Number(r.link_count),
+		projectCount: Number(r.project_count),
+		itemCount: Number(r.item_count),
 		doneCount: Number(r.done_count)
 	};
 }

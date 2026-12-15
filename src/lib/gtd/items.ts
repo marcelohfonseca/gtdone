@@ -16,7 +16,8 @@ import { ensureTagIds, parseTagNames } from './organize.ts';
 
 export type ViewFilter = {
 	area: number | 'none' | null;
-	tagId: number | null;
+	// 'none' = itens sem nenhuma tag (contexto).
+	tagId: number | 'none' | null;
 	energy?: 'low' | 'medium' | 'high' | null;
 	// Tempo disponível: itens sem estimativa continuam visíveis.
 	maxMinutes?: number | null;
@@ -554,8 +555,7 @@ export function bulkApply(
 			} else {
 				const names = parseTagNames(arg);
 				if (names.length === 0) throw new GtdError('informe a tag');
-				const cur = getItem(db, id);
-				setTags(db, id, [...cur.tags, ...names]);
+				setTags(db, id, names.slice(0, 1));
 			}
 		}
 	});
@@ -610,7 +610,8 @@ function filterSql(filter: ViewFilter, params: SQLInputValue[], today: number): 
 			: ' AND COALESCE(i.area_id, p.area_id) = ?';
 		params.push(filter.area);
 	}
-	if (filter.tagId != null) {
+	if (filter.tagId === 'none') sql += ' AND NOT EXISTS (SELECT 1 FROM item_tags x WHERE x.item_id = i.id)';
+	else if (filter.tagId != null) {
 		sql += ' AND EXISTS (SELECT 1 FROM item_tags x WHERE x.item_id = i.id AND x.tag_id = ?)';
 		params.push(filter.tagId);
 	}
@@ -665,6 +666,16 @@ export function listItems(
 	}
 	return db
 		.prepare(`${SELECT} WHERE ${where} ORDER BY ${order}`)
+		.all(...params)
+		.map(mapItem);
+}
+
+// Ações abertas em qualquer lista (Entrada, Próximas, Aguardando…), para páginas de tag/pessoa/área.
+export function listOpenItems(db: DatabaseSync, filter: ViewFilter = NO_FILTER, today = startOfTodayUtc()): Item[] {
+	const params: SQLInputValue[] = [];
+	const where = `i.kind = 'task' AND i.state NOT IN ('completed', 'trash')${filterSql(filter, params, today)}`;
+	return db
+		.prepare(`${SELECT} WHERE ${where} ORDER BY i.position, i.id`)
 		.all(...params)
 		.map(mapItem);
 }

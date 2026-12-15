@@ -5,6 +5,7 @@ import { activateScheduledProjects, listProjects } from '#lib/gtd/projects.ts';
 import { goalIdsByTarget, listGoals } from '#lib/gtd/goals.ts';
 import { listBoards } from '#lib/gtd/kanban.ts';
 import { loadPreferences } from '#lib/gtd/preferences.ts';
+import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '#lib/sidebar.ts';
 import { loadViewFilter } from '#lib/server/actions.ts';
 import { getDb } from '#lib/server/db.ts';
 import type { LayoutServerLoad } from './$types';
@@ -26,6 +27,7 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 	return {
 		today,
 		prefs,
+		sidebarCollapsed: cookies.get(SIDEBAR_COOKIE) === SIDEBAR_COLLAPSED,
 		areas,
 		tags: listNamed(db, 'tags'),
 		contacts: listNamed(db, 'contacts'),

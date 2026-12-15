@@ -118,6 +118,7 @@ export type TagField = { areaId: number | null; contactId: number | null; tags: 
 
 // Campo único de tags: "!área", "@pessoa", "#contexto"; sem prefixo vale o cadastro existente
 // (área, pessoa, contexto) ou cria um contexto. Nomes que não existem são criados.
+// Área, pessoa e contexto são únicos por item: vale o primeiro de cada tipo.
 export function resolveTagField(db: DatabaseSync, csv: unknown, allowContacts = true): TagField {
 	const out: TagField = { areaId: null, contactId: null, tags: '' };
 	const contexts: string[] = [];
@@ -134,7 +135,7 @@ export function resolveTagField(db: DatabaseSync, csv: unknown, allowContacts = 
 		if (kind === 'areas') out.areaId ??= ensure('areas', name);
 		else if (kind === 'contacts') {
 			if (allowContacts) out.contactId ??= ensure('contacts', name);
-		} else if (!contexts.some((c) => c.toLowerCase() === name.toLowerCase())) contexts.push(name);
+		} else if (contexts.length === 0) contexts.push(name);
 	}
 	out.tags = contexts.join(',');
 	return out;

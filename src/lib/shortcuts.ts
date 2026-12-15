@@ -18,6 +18,7 @@ export const SHORTCUTS: { keys: string; label: string }[] = [
 	{ keys: 'P', label: 'Criar projeto' },
 	{ keys: 'G', label: 'Criar tag' },
 	{ keys: '/', label: 'Buscar' },
+	{ keys: '[', label: 'Recolher ou expandir a barra lateral' },
 	{ keys: 'J / K', label: 'Selecionar o próximo / anterior item da lista' },
 	{ keys: 'Enter', label: 'Abrir ou fechar o editor do item selecionado' },
 	{ keys: 'C', label: 'Concluir o item selecionado' },

@@ -88,7 +88,7 @@ export function loadViewFilter(
 	const due = q.get('due');
 	return {
 		area,
-		tagId: positiveInt(q.get('tag')),
+		tagId: q.get('tag') === 'none' ? 'none' : positiveInt(q.get('tag')),
 		energy: energy === 'low' || energy === 'medium' || energy === 'high' ? energy : null,
 		maxMinutes: positiveInt(q.get('time')),
 		contactId: positiveInt(q.get('contact')),
@@ -149,7 +149,7 @@ function applyQuickAdd(db: DatabaseSync, input: ItemInput, today: number) {
 	});
 	input.title = r.title;
 	if (r.area && input.areaId === undefined) input.areaId = areas.find((a) => a.name === r.area)?.id;
-	if (r.contexts.length && input.tags === undefined) input.tags = r.contexts;
+	if (r.contexts.length && input.tags === undefined) input.tags = r.contexts.slice(0, 1);
 	if (r.contacts.length && input.contactId === undefined) {
 		const name = r.contacts[0];
 		input.contactId = resolveTagField(db, `@${name}`).contactId;

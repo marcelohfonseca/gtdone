@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel } from '#lib/format.ts';
@@ -96,20 +97,20 @@
 			onchange={() => run(item.state === 'completed' ? 'restore' : 'complete')}
 		/>
 	{:else if item.kind === 'reference'}
-		<span class="badge" title={t('Referência')}>📎</span>
+		<span class="badge" title={t('Referência')}><Icon name="reference" size={16} /></span>
 	{/if}
 	<button class="title" onclick={() => (open = !open)}>
 		{#if startLabel}<span class="startdate" title={t('Data de início')}>{startLabel}</span>{/if}
 		{item.title}
-		{#if item.notes}<span class="muted" title={t('Tem notas')}> ✎</span>{/if}
+		{#if item.notes}<span class="muted note-ico" title={t('Tem notas')}><Icon name="edit" size={13} /></span>{/if}
 	</button>
 	{#each extractLinks(item.notes).slice(0, 3) as url (url)}
-		<a class="muted small" href={url} target="_blank" rel="noopener noreferrer" title={url}>🔗 {linkHost(url)}</a>
+		<a class="muted small ico" href={url} target="_blank" rel="noopener noreferrer" title={url}><Icon name="link" size={13} />{linkHost(url)}</a>
 	{/each}
 	{#if item.checklist.length}
-		<span class="muted small" title={t('Checklist')}>☑ {checkDone}/{item.checklist.length}</span>
+		<span class="muted small ico" title={t('Checklist')}><Icon name="checklist" size={14} />{checkDone}/{item.checklist.length}</span>
 	{/if}
-	{#if item.recurrence}<span class="muted small" title={recurrenceLabel(item.recurrence, prefs().lang, prefs().dateFormat)}>🔁</span>{/if}
+	{#if item.recurrence}<span class="muted small ico" title={recurrenceLabel(item.recurrence, prefs().lang, prefs().dateFormat)}><Icon name="repeat" size={14} /></span>{/if}
 	{#if showProject && item.projectName}
 		<a class="chip" href={`/projects/${item.projectId}`}>{item.projectName}</a>
 	{/if}
@@ -123,11 +124,11 @@
 			class="star"
 			class:on={item.starred}
 			aria-label={item.starred ? t('Remover do Foco') : t('Adicionar ao Foco')}
-			onclick={() => run('star', { starred: item.starred ? 0 : 1 })}>★</button
+			onclick={() => run('star', { starred: item.starred ? 0 : 1 })}><Icon name="focus" size={17} fill={item.starred} /></button
 		>
 	{/if}
 	<div class="menu-wrap">
-		<button class="ghost" aria-label={t('Mais ações')} onclick={() => (menu = !menu)}>▾</button>
+		<button class="ghost" aria-label={t('Mais ações')} onclick={() => (menu = !menu)}><Icon name="chevron-down" size={15} /></button>
 		{#if menu}
 			<div class="menu" role="menu">
 				<button role="menuitem" onclick={() => run('duplicate')}>{t('Duplicar')}</button>
@@ -236,6 +237,20 @@
 	}
 	.small {
 		font-size: 0.8rem;
+	}
+	.ico,
+	.note-ico {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.note-ico {
+		vertical-align: middle;
+		margin-left: 0.35rem;
+	}
+	.badge {
+		display: inline-flex;
+		color: var(--muted);
 	}
 	.due {
 		font-size: 0.8rem;

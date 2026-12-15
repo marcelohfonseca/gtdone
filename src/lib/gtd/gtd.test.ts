@@ -229,6 +229,18 @@ describe('projetos e encerramento', () => {
 		expect(() => updateProject(db, p, { executionMode: 'x' }, TODAY)).toThrow(GtdError);
 	});
 
+	it('expõe a próxima ação e o progresso do projeto', () => {
+		const db = memDb();
+		const p = createProject(db, { name: 'P' }, TODAY);
+		expect(getProject(db, p)).toMatchObject({ nextAction: null, doneCount: 0, openCount: 0 });
+		const a = captureItem(db, { title: 'primeira', state: 'next', projectId: p }, TODAY);
+		captureItem(db, { title: 'segunda', state: 'next', projectId: p }, TODAY);
+		captureItem(db, { title: 'depois', state: 'later', projectId: p }, TODAY);
+		expect(getProject(db, p)).toMatchObject({ nextAction: 'primeira', doneCount: 0, openCount: 3 });
+		completeItem(db, a);
+		expect(getProject(db, p)).toMatchObject({ nextAction: 'segunda', doneCount: 1, openCount: 2 });
+	});
+
 	it('conclui e reabre projeto sem perder ações', () => {
 		const db = memDb();
 		const p = createProject(db, { name: 'P' }, TODAY);
@@ -270,7 +282,7 @@ describe('projetos e encerramento', () => {
 		const b = captureItem(db, { title: 'b', tags: 'x' }, TODAY);
 		bulkApply(db, [a, b], 'move', TODAY, 'next');
 		bulkApply(db, [a, b], 'tag', TODAY, 'novo');
-		expect(getItem(db, b)).toMatchObject({ state: 'next', tags: ['novo', 'x'] });
+		expect(getItem(db, b)).toMatchObject({ state: 'next', tags: ['novo'] });
 		expect(() => bulkApply(db, [a, b], 'move', TODAY, 'scheduled')).toThrow(GtdError);
 		expect(() => bulkApply(db, [], 'complete', TODAY)).toThrow(GtdError);
 		bulkApply(db, [a, b], 'complete', TODAY);
@@ -412,7 +424,8 @@ describe('cor da área', () => {
 		setNamedColor(db, 'contacts', contact, '#e5484d');
 		expect(listNamed(db, 'contacts')[0].color).toBe('#e5484d');
 		const area = createNamed(db, 'areas', 'Trabalho');
-		expect(resolveTagField(db, 'casa, trabalho, #pc')).toEqual({ areaId: area, contactId: null, tags: 'casa,pc' });
+		expect(resolveTagField(db, 'casa, trabalho, #pc')).toEqual({ areaId: area, contactId: null, tags: 'casa' });
+		expect(resolveTagField(db, '@Ana, @Bia, !Trabalho, #a, #b')).toEqual({ areaId: area, contactId: contact, tags: 'a' });
 		const r = resolveTagField(db, '!Novo, @Bia, #ctx, ctx');
 		expect(r.tags).toBe('ctx');
 		expect(listNamed(db, 'areas').map((a) => a.name)).toContain('Novo');
@@ -482,6 +495,19 @@ describe('pendências adiadas', () => {
 		const ids = (f: object) => listItems(db, 'next', { area: null, tagId: null, ...f }, TODAY).map((i) => i.id);
 		expect(ids({ startFrom: TODAY - 2 * day })).toEqual([a]);
 		expect(ids({ startTo: TODAY - 2 * day })).toEqual([b]);
+	});
+
+	it('filtra itens e projetos sem nenhuma tag', () => {
+		const db = memDb();
+		const tag = createNamed(db, 'tags', 'casa');
+		const a = captureItem(db, { title: 'a', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'b', state: 'next', tags: 'casa' }, TODAY);
+		const plain = createProject(db, { name: 'sem' }, TODAY);
+		const tagged = createProject(db, { name: 'com', tags: 'casa' }, TODAY);
+		expect(listItems(db, 'next', { area: null, tagId: 'none' }, TODAY).map((i) => i.id)).toEqual([a]);
+		expect(listItems(db, 'next', { area: null, tagId: tag }, TODAY).map((i) => i.id)).toEqual([b]);
+		expect(listProjects(db, ['active'], { area: null, tagId: 'none' }, TODAY).map((p) => p.id)).toEqual([plain]);
+		expect(listProjects(db, ['active'], { area: null, tagId: tag }, TODAY).map((p) => p.id)).toEqual([tagged]);
 	});
 
 	it('retenção também apaga projetos concluídos antigos', () => {

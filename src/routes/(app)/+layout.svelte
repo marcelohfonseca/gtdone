@@ -5,8 +5,10 @@
 	import { LIST_META, type ListName } from '#lib/gtd/core.ts';
 	import { MODES, type Mode } from '#lib/modes.ts';
 	import Composer from '#lib/components/Composer.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { providePrefs } from '#lib/prefs-context.ts';
 	import { GO_KEYS, SHORTCUTS } from '#lib/shortcuts.ts';
+	import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '#lib/sidebar.ts';
 	import ManageTags from '#lib/components/ManageTags.svelte';
 	import { tick } from 'svelte';
 	import { translate, translateMessage } from '#lib/i18n/index.ts';
@@ -24,6 +26,7 @@
 	let settingsMenu = $state(false);
 	let manageTags = $state(false);
 	let sidebarOpen = $state(false);
+	let collapsedChoice = $state<boolean | null>(null);
 	let projectsCollapsed = $state(false);
 	let goalsCollapsed = $state(false);
 	let tagsCollapsed = $state(false);
@@ -71,7 +74,17 @@
 		});
 	});
 
+	const collapsed = $derived(collapsedChoice ?? data.sidebarCollapsed);
+	const tip = (label: string) => (collapsed ? t(label) : undefined);
+
+	function toggleSidebar() {
+		collapsedChoice = !collapsed;
+		const secure = location.protocol === 'https:' ? '; secure' : '';
+		document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? SIDEBAR_COLLAPSED : 'expanded'}; path=/; max-age=31536000; samesite=lax${secure}`;
+	}
+
 	const tagQuery = $derived(data.filter.tagId ? `?tag=${data.filter.tagId}` : '');
+	const NO_TAGS = 'none';
 
 	const GROUP_A = $derived<ListName[]>(
 		(['inbox', 'next', 'later', 'waiting', 'scheduled', 'someday'] as ListName[]).filter(
@@ -109,7 +122,7 @@
 		data.sidebarProjects.filter((p) => data.prefs.sequentialSidebar === 'on' || !p.sequential)
 	);
 
-	function tagHref(id: number) {
+	function tagHref(id: number | 'none') {
 		const next = new URL(page.url.href);
 		if (data.filter.tagId === id) next.searchParams.delete('tag');
 		else next.searchParams.set('tag', String(id));
@@ -138,6 +151,11 @@
 		if (e.key === '?') {
 			e.preventDefault();
 			help = !help;
+			return;
+		}
+		if (e.key === '[') {
+			e.preventDefault();
+			toggleSidebar();
 			return;
 		}
 		if (e.key === 'Escape') help = false;
@@ -315,12 +333,22 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="shell">
-	<aside class:open={sidebarOpen}>
-		<a class="brand" href="/inbox">GTDone</a>
-		<nav aria-label={t('Listas')} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropOnSidebar}>
+	<aside class:open={sidebarOpen} class:collapsed>
+		<div class="sidebar-head">
+			<a class="brand" href="/inbox">GTDone</a>
+			<button
+				type="button"
+				class="collapse-toggle"
+				aria-label={t('Barra lateral')}
+				aria-expanded={!collapsed}
+				aria-controls="sidebar-nav"
+				title={`${t(collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral')} ( [ )`}
+				onclick={toggleSidebar}><Icon name={collapsed ? 'panel-open' : 'panel-close'} /></button>
+		</div>
+		<nav id="sidebar-nav" aria-label={t('Listas')} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropOnSidebar}>
 			<div class="sidebar-top">
-				<a href={`/inbox${tagQuery}`} class:active={path === '/inbox'} data-drop="state:inbox">
-					<span class="icon">{LIST_META.inbox.icon}</span>
+				<a href={`/inbox${tagQuery}`} class:active={path === '/inbox'} data-drop="state:inbox" title={tip(LIST_META.inbox.label)}>
+					<span class="icon"><Icon name="inbox" /></span>
 					<span class="label">{t(LIST_META.inbox.label)}</span>
 					{#if badge('inbox')}<span class="count">{badge('inbox')}</span>{/if}
 				</a>
@@ -329,8 +357,8 @@
 					{@render focusLink()}
 				{/if}
 				{#each sidebarLists as list (list)}
-					<a href={`/${list}${tagQuery}`} class:active={path === `/${list}`} data-drop={`state:${list}`}>
-						<span class="icon">{LIST_META[list].icon}</span>
+					<a href={`/${list}${tagQuery}`} class:active={path === `/${list}`} data-drop={`state:${list}`} title={tip(LIST_META[list].label)}>
+						<span class="icon"><Icon name={list} /></span>
 						<span class="label">{t(LIST_META[list].label)}</span>
 						{#if badge(list)}<span class="count">{badge(list)}</span>{/if}
 					</a>
@@ -342,92 +370,106 @@
 			</div>
 			<div class="sidebar-scroll">
 				{#if data.prefs.calendar === 'on' || data.prefs.kanban === 'on'}
-					<h4>{t('Visualizações')}</h4>
+					<h4 class="expanded-only">{t('Visualizações')}</h4>
 					{#if data.prefs.calendar === 'on'}
-						<a href={`/calendar${tagQuery}`} class:active={path === '/calendar'}>
-							<span class="icon">🗓️</span>
+						<a href={`/calendar${tagQuery}`} class:active={path === '/calendar'} title={tip('Calendário')}>
+							<span class="icon"><Icon name="calendar" /></span>
 							<span class="label">{t('Calendário')}</span>
 						</a>
 					{/if}
 					{#if data.prefs.kanban === 'on'}
-						<a href="/kanban" class:active={path === '/kanban' || path.startsWith('/kanban/')}>
-							<span class="icon">🗂️</span>
+						<a href="/kanban" class:active={path === '/kanban' || path.startsWith('/kanban/')} title={tip('Kanban')}>
+							<span class="icon"><Icon name="kanban" /></span>
 							<span class="label">Kanban</span>
 						</a>
 					{/if}
 				{/if}
-				<h4 class="sidebar-section">
-					<a class="h4link" href="/projects">{t('Projetos')}</a>
-					<button
-						type="button"
-						class="section-toggle"
-						aria-label={`${t('Projetos')}: ${t(projectsCollapsed ? 'Mostrar' : 'Ocultar')}`}
-						aria-expanded={!projectsCollapsed}
-						onclick={toggleProjects}>{projectsCollapsed ? '▸' : '▾'}</button>
-				</h4>
-				{#if !projectsCollapsed}
-					{#each sidebarProjects as p (p.id)}
-						{@const projectCount = data.prefs.counts === 'all' ? p.openCount : p.overdueCount}
-						<a
-							href={`/projects/${p.id}`}
-							class:active={path === `/projects/${p.id}`}
-							data-drop={`project:${p.id}`}
-							aria-label={p.stalled ? `${p.name}, ${t('sem próxima ação')}` : p.name}
-							title={p.stalled ? t('sem próxima ação') : undefined}
-						>
-							<span class="icon">▸</span>
-							<span class="label">{p.name}</span>
-							{#if p.stalled}<span class="stalled-indicator" aria-hidden="true"></span>{/if}
-							{#if projectCount}<span class="count">{projectCount}</span>{/if}
-						</a>
-					{:else}
-						{#if !data.inactiveProjects.length || !showInactive}<span class="hint">{t('Nenhum projeto ativo')}</span>{/if}
-					{/each}
-					{#if showInactive}
-						{#each data.inactiveProjects as p (p.id)}
-							<a class="inactive" href={`/projects/${p.id}`} class:active={path === `/projects/${p.id}`} data-drop={`project:${p.id}`}>
-								<span class="icon">▹</span>
+				<hr class="rail-only" />
+				<a class="rail-only" href="/projects" class:active={path === '/projects'} title={tip('Projetos')}>
+					<span class="icon"><Icon name="project" /></span>
+					<span class="label">{t('Projetos')}</span>
+				</a>
+				<a class="rail-only" href="/goals" class:active={path === '/goals'} title={tip('Objetivos')}>
+					<span class="icon"><Icon name="goal" /></span>
+					<span class="label">{t('Objetivos')}</span>
+				</a>
+				<a class="rail-only" href="/tags" class:active={path === '/tags' || path.startsWith('/tags/')} title={tip('Tags')}>
+					<span class="icon"><Icon name="tag" /></span>
+					<span class="label">{t('Tags')}</span>
+				</a>
+				<div class="expanded-only">
+					<h4 class="sidebar-section">
+						<a class="h4link" href="/projects">{t('Projetos')}</a>
+						<button
+							type="button"
+							class="section-toggle"
+							aria-label={`${t('Projetos')}: ${t(projectsCollapsed ? 'Mostrar' : 'Ocultar')}`}
+							aria-expanded={!projectsCollapsed}
+							onclick={toggleProjects}><Icon name={projectsCollapsed ? 'chevron-right' : 'chevron-down'} size={14} /></button>
+					</h4>
+					{#if !projectsCollapsed}
+						{#each sidebarProjects as p (p.id)}
+							{@const projectCount = data.prefs.counts === 'all' ? p.openCount : p.overdueCount}
+							<a
+								href={`/projects/${p.id}`}
+								class:active={path === `/projects/${p.id}`}
+								data-drop={`project:${p.id}`}
+								aria-label={p.stalled ? `${p.name}, ${t('sem próxima ação')}` : p.name}
+								title={p.stalled ? t('sem próxima ação') : undefined}
+							>
+								<span class="icon"><Icon name="project" /></span>
 								<span class="label">{p.name}</span>
+								{#if p.stalled}<span class="stalled-indicator" aria-hidden="true"></span>{/if}
+								{#if projectCount}<span class="count">{projectCount}</span>{/if}
 							</a>
+						{:else}
+							{#if !data.inactiveProjects.length || !showInactive}<span class="hint">{t('Nenhum projeto ativo')}</span>{/if}
+						{/each}
+						{#if showInactive}
+							{#each data.inactiveProjects as p (p.id)}
+								<a class="inactive" href={`/projects/${p.id}`} class:active={path === `/projects/${p.id}`} data-drop={`project:${p.id}`}>
+									<span class="icon"><Icon name="project" /></span>
+									<span class="label">{p.name}</span>
+								</a>
+							{/each}
+						{/if}
+						{#if data.inactiveProjects.length}
+							<button class="toggle-inactive" onclick={toggleInactive}>
+								{showInactive ? t('ocultar projetos inativos') : t('mostrar projetos inativos')}
+							</button>
+						{/if}
+					{/if}
+					<h4 class="sidebar-section">
+						<a class="h4link" href="/goals">{t('Objetivos')}</a>
+						<button
+							type="button"
+							class="section-toggle"
+							aria-label={`${t('Objetivos')}: ${t(goalsCollapsed ? 'Mostrar' : 'Ocultar')}`}
+							aria-expanded={!goalsCollapsed}
+							onclick={toggleGoals}><Icon name={goalsCollapsed ? 'chevron-right' : 'chevron-down'} size={14} /></button>
+					</h4>
+					{#if !goalsCollapsed}
+						{#each data.sidebarGoals as g (g.id)}
+							<a href={`/goals/${g.id}`} class:active={path === `/goals/${g.id}`}>
+								<span class="icon"><Icon name="goal" /></span>
+								<span class="label">{g.name}</span>
+							</a>
+						{:else}
+							<span class="hint">{t('Nenhum objetivo ativo')}</span>
 						{/each}
 					{/if}
-					{#if data.inactiveProjects.length}
-						<button class="toggle-inactive" onclick={toggleInactive}>
-							{showInactive ? t('ocultar projetos inativos') : t('mostrar projetos inativos')}
-						</button>
-					{/if}
-				{/if}
-				<h4 class="sidebar-section">
-					<a class="h4link" href="/goals">{t('Objetivos')}</a>
-					<button
-						type="button"
-						class="section-toggle"
-						aria-label={`${t('Objetivos')}: ${t(goalsCollapsed ? 'Mostrar' : 'Ocultar')}`}
-						aria-expanded={!goalsCollapsed}
-						onclick={toggleGoals}>{goalsCollapsed ? '▸' : '▾'}</button>
-				</h4>
-				{#if !goalsCollapsed}
-					{#each data.sidebarGoals as g (g.id)}
-						<a href={`/goals/${g.id}`} class:active={path === `/goals/${g.id}`}>
-							<span class="icon">🎯</span>
-							<span class="label">{g.name}</span>
-						</a>
-					{:else}
-						<span class="hint">{t('Nenhum objetivo ativo')}</span>
-					{/each}
-				{/if}
-				{#if data.tags.length}
 					<h4 class="sidebar-section">
-						<span>{t('Tags')}</span>
+						<a class="h4link" href="/tags">{t('Tags')}</a>
 						<button
 							type="button"
 							class="section-toggle"
 							aria-label={`${t('Tags')}: ${t(tagsCollapsed ? 'Mostrar' : 'Ocultar')}`}
 							aria-expanded={!tagsCollapsed}
-							onclick={toggleTags}>{tagsCollapsed ? '▸' : '▾'}</button>
+							onclick={toggleTags}><Icon name={tagsCollapsed ? 'chevron-right' : 'chevron-down'} size={14} /></button>
 					</h4>
-					{#if !tagsCollapsed}
+					{#if data.tags.length && !tagsCollapsed}
 						<div class="tags">
+							<a class="tag none" class:active={data.filter.tagId === NO_TAGS} href={tagHref(NO_TAGS)}>{t('Sem tags')}</a>
 							{#each data.tags as t (t.id)}
 								<a
 									class="tag"
@@ -439,26 +481,26 @@
 							{/each}
 						</div>
 					{/if}
-				{/if}
+				</div>
 			</div>
 			<div class="sidebar-bottom">
 				<hr />
 				{#if data.prefs.reference === 'show'}
-					<a href="/reference" class:active={path === '/reference'}>
-						<span class="icon">📎</span>
+					<a href="/reference" class:active={path === '/reference'} title={tip('Referência')}>
+						<span class="icon"><Icon name="reference" /></span>
 						<span class="label">{t('Referência')}</span>
 					</a>
 				{/if}
-				<a href="/review" class:active={path === '/review'}>
-					<span class="icon">🔁</span>
+				<a href="/review" class:active={path === '/review'} title={tip('Revisão semanal')}>
+					<span class="icon"><Icon name="review" /></span>
 					<span class="label">{t('Revisão semanal')}</span>
 				</a>
-				<a href="/logbook" class:active={path === '/logbook'} data-drop="completed">
-					<span class="icon">{LIST_META.logbook.icon}</span>
+				<a href="/logbook" class:active={path === '/logbook'} data-drop="completed" title={tip(LIST_META.logbook.label)}>
+					<span class="icon"><Icon name="logbook" /></span>
 					<span class="label">{t(LIST_META.logbook.label)}</span>
 				</a>
-				<a href="/trash" class:active={path === '/trash'} data-drop="trash">
-					<span class="icon">{LIST_META.trash.icon}</span>
+				<a href="/trash" class:active={path === '/trash'} data-drop="trash" title={tip(LIST_META.trash.label)}>
+					<span class="icon"><Icon name="trash" /></span>
 					<span class="label">{t(LIST_META.trash.label)}</span>
 				</a>
 			</div>
@@ -467,7 +509,7 @@
 
 	<div class="main">
 		<header>
-			<button class="ghost burger" aria-label={t('Menu')} onclick={() => (sidebarOpen = !sidebarOpen)}>☰</button>
+			<button class="ghost burger" aria-label={t('Menu')} onclick={() => (sidebarOpen = !sidebarOpen)}><Icon name="menu" /></button>
 			{#if currentAreaColor}<span class="swatch" style:background={currentAreaColor} aria-hidden="true"></span>{/if}
 			<select aria-label={t('Área')} value={data.filter.area == null ? '' : String(data.filter.area)} onchange={changeArea}>
 				<option value="">{t('Todas as áreas')}</option>
@@ -504,7 +546,7 @@
 		<main class:wide={path.startsWith('/kanban/')}>
 			{#if data.filter.tagId}
 				<p class="filterbar">
-					{t('Filtrando pela tag')} #{data.tags.find((t) => t.id === data.filter.tagId)?.name}
+					{#if data.filter.tagId === NO_TAGS}{t('Filtrando itens sem tags')}{:else}{t('Filtrando pela tag')} #{data.tags.find((t) => t.id === data.filter.tagId)?.name}{/if}
 					<a href={path}>{t('limpar')}</a>
 				</p>
 			{/if}
@@ -514,8 +556,8 @@
 </div>
 
 {#snippet focusLink()}
-	<a href={`/focus${tagQuery}`} class:active={path === '/focus'} data-drop="focus">
-		<span class="icon">{LIST_META.focus.icon}</span>
+	<a href={`/focus${tagQuery}`} class:active={path === '/focus'} data-drop="focus" title={tip(LIST_META.focus.label)}>
+		<span class="icon"><Icon name="focus" /></span>
 		<span class="label">{t(LIST_META.focus.label)}</span>
 		{#if data.counts.overdue}<span class="count late">{data.counts.overdue}</span>{/if}
 		{#if data.counts.focus}<span class="count">{data.counts.focus}</span>{/if}
@@ -793,15 +835,39 @@
 		overflow: hidden;
 		box-sizing: border-box;
 	}
-	.brand {
+	.sidebar-head {
 		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0 0.2rem 1rem 0.7rem;
+	}
+	.brand {
 		font-weight: 700;
 		font-size: 1.05rem;
 		line-height: 1.4;
 		letter-spacing: 0.15em;
 		text-decoration: none;
 		color: var(--text);
-		padding: 0 0.7rem 1rem;
+	}
+	.collapse-toggle {
+		all: unset;
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 0.4rem;
+		cursor: pointer;
+		color: var(--muted);
+	}
+	.collapse-toggle:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.collapse-toggle:focus-visible {
+		outline: 2px solid var(--accent);
 	}
 	nav {
 		display: flex;
@@ -846,8 +912,19 @@
 		font-weight: 600;
 	}
 	.icon {
+		display: grid;
+		place-items: center;
+		flex: none;
 		width: 1.2rem;
-		text-align: center;
+		color: var(--muted);
+	}
+	nav a:hover .icon,
+	nav a.active .icon {
+		color: var(--text);
+	}
+	nav a.rail-only,
+	hr.rail-only {
+		display: none;
 	}
 	.label {
 		flex: 1;
@@ -893,7 +970,6 @@
 		height: 1.7rem;
 		border-radius: 0.3rem;
 		cursor: pointer;
-		font-size: 0.85rem;
 		color: var(--muted);
 	}
 	.section-toggle:hover {
@@ -912,14 +988,21 @@
 	.tags {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.4rem;
+		gap: 0.25rem;
 		padding: 0 0.7rem;
 	}
 	nav .tag {
-		padding: 0.15rem 0.55rem;
+		min-height: 0;
+		padding: 0.05rem 0.5rem;
 		border-radius: 1rem;
 		background: var(--surface-2);
-		font-size: 0.8rem;
+		font-size: 0.74rem;
+		line-height: 1.35;
+	}
+	nav .tag.none {
+		background: transparent;
+		box-shadow: inset 0 0 0 1px var(--border);
+		color: var(--muted);
 	}
 	nav .tag.tinted {
 		background: color-mix(in srgb, var(--tint) 22%, transparent);
@@ -927,6 +1010,7 @@
 	}
 	nav .tag.active {
 		background: var(--accent);
+		box-shadow: none;
 		color: #fff;
 	}
 	.swatch {
@@ -1001,6 +1085,20 @@
 		font-size: 1.65rem;
 		line-height: 1.25;
 		letter-spacing: -0.025em;
+	}
+	:global(main > h1.titled) {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+	}
+	:global(h1.titled > svg),
+	:global(.outcome > svg) {
+		color: var(--muted);
+	}
+	:global(:is(button, a):has(> svg:only-child)) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 	}
 	:global(main > h1 + p) {
 		margin: 0 0 1.25rem;
@@ -1088,7 +1186,76 @@
 			break-inside: avoid;
 		}
 	}
+	@media (min-width: 801px) {
+		aside {
+			transition: width 0.15s ease;
+		}
+		aside.collapsed {
+			width: 3.5rem;
+			padding-inline: 0.4rem;
+		}
+		aside.collapsed .sidebar-head {
+			justify-content: center;
+			padding-inline: 0;
+		}
+		aside.collapsed .brand,
+		aside.collapsed .expanded-only {
+			display: none;
+		}
+		aside.collapsed nav a.rail-only {
+			display: flex;
+		}
+		aside.collapsed hr.rail-only {
+			display: block;
+		}
+		aside.collapsed .sidebar-scroll {
+			scrollbar-width: none;
+		}
+		aside.collapsed nav a {
+			position: relative;
+			justify-content: center;
+			padding-inline: 0;
+		}
+		aside.collapsed .label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		aside.collapsed .count {
+			position: absolute;
+			top: 0;
+			right: 0;
+			min-width: 1rem;
+			box-sizing: border-box;
+			padding: 0 0.25rem;
+			border-radius: 1rem;
+			background: var(--surface-2);
+			border: 1px solid var(--border);
+			color: var(--text);
+			font-size: 0.65rem;
+			line-height: 0.9rem;
+			text-align: center;
+		}
+		aside.collapsed .count.late {
+			background: var(--danger);
+			border-color: transparent;
+			color: #fff;
+		}
+		aside.collapsed .count.late ~ .count {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		aside {
+			transition: none;
+		}
+	}
 	@media (max-width: 800px) {
+		.collapse-toggle {
+			display: none;
+		}
 		aside {
 			position: fixed;
 			z-index: 40;

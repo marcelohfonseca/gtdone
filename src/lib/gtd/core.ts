@@ -133,60 +133,51 @@ export type StateList = (typeof STATE_LISTS)[number];
 
 export const LIST_META: Record<
 	ListName,
-	{ label: string; subtitle: string; icon: string; empty: string }
+	{ label: string; subtitle: string; empty: string }
 > = {
 	inbox: {
 		label: 'Caixa de entrada',
 		subtitle: 'Capture tudo aqui e esclareça depois.',
-		icon: '📥',
 		empty: 'Caixa vazia. Capture o que está na sua cabeça.'
 	},
 	next: {
 		label: 'Próximas',
 		subtitle: 'Ações prontas para fazer assim que possível.',
-		icon: '▶',
 		empty: 'Nenhuma próxima ação.'
 	},
 	later: {
 		label: 'Depois',
 		subtitle: 'Ações que você fará, mas não agora.',
-		icon: '⏭',
 		empty: 'Nada para depois.'
 	},
 	waiting: {
 		label: 'Aguardando',
 		subtitle: 'Delegadas ou dependentes de outra pessoa.',
-		icon: '⏳',
 		empty: 'Nada aguardando ninguém.'
 	},
 	scheduled: {
 		label: 'Agendadas',
 		subtitle: '… para uma data futura.',
-		icon: '📅',
 		empty: 'Nenhuma ação agendada.'
 	},
 	someday: {
 		label: 'Algum dia',
 		subtitle: 'Ideias e desejos sem compromisso.',
-		icon: '💭',
 		empty: 'Nenhuma ideia guardada.'
 	},
 	focus: {
 		label: 'Foco',
 		subtitle: 'O que você marcou com estrela.',
-		icon: '★',
 		empty: 'Marque ações com estrela para focar nelas.'
 	},
 	logbook: {
 		label: 'Diário',
 		subtitle: 'Ações e projetos concluídos.',
-		icon: '✔',
 		empty: 'Nada concluído ainda.'
 	},
 	trash: {
 		label: 'Lixeira',
 		subtitle: 'Itens excluídos; restaure se precisar.',
-		icon: '🗑',
 		empty: 'Lixeira vazia.'
 	}
 };

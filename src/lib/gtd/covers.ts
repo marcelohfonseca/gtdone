@@ -38,6 +38,17 @@ export function getCoverMeta(db: DatabaseSync, kind: CoverKind, id: number): Cov
 	return row ? { mime: String(row.mime), updatedAt: Number(row.updated_at) } : null;
 }
 
+// Donos que têm capa própria → updated_at (versão para o cache-bust), sem carregar os bytes.
+export function coverVersions(db: DatabaseSync, kind: CoverKind): Map<number, number> {
+	const c = cfg(kind);
+	return new Map(
+		db
+			.prepare(`SELECT ${c.key} AS id, updated_at FROM ${c.table}`)
+			.all()
+			.map((r) => [Number(r.id), Number(r.updated_at)] as const)
+	);
+}
+
 export function getCover(
 	db: DatabaseSync,
 	kind: CoverKind,

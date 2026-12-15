@@ -18,7 +18,11 @@ export type Project = {
 	completedAt: number | null;
 	tags: string[];
 	openCount: number;
+	// Ações já concluídas (base do progresso: concluídas ÷ concluídas + abertas).
+	doneCount: number;
 	overdueCount: number;
+	// Título da próxima ação disponível (primeira em Próximas, por posição).
+	nextAction: string | null;
 	executionMode: 'parallel' | 'sequential';
 	// Ativo sem nenhuma ação disponível em Próximas.
 	stalled: boolean;
@@ -45,7 +49,11 @@ const SELECT = `
 		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id
 			AND i.state NOT IN ('completed', 'trash')) AS open_count,
 		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
-			AND i.state = 'next') AS next_count
+			AND i.state = 'next') AS next_count,
+		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
+			AND i.state = 'completed') AS done_count,
+		(SELECT i.title FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
+			AND i.state = 'next' ORDER BY i.position, i.id LIMIT 1) AS next_action
 	FROM projects p`;
 
 function num(v: unknown): number | null {
@@ -65,7 +73,9 @@ function map(r: Record<string, unknown>): Project {
 		completedAt: num(r.completed_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
 		openCount: Number(r.open_count),
+		doneCount: Number(r.done_count),
 		overdueCount: Number(r.overdue_count),
+		nextAction: r.next_action == null ? null : String(r.next_action),
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : 'parallel',
 		stalled: r.state === 'active' && Number(r.next_count) === 0
 	};
@@ -175,7 +185,8 @@ export function listProjects(
 		where += ' AND p.area_id = ?';
 		params.push(filter.area);
 	}
-	if (filter.tagId != null) {
+	if (filter.tagId === 'none') where += ' AND NOT EXISTS (SELECT 1 FROM project_tags x WHERE x.project_id = p.id)';
+	else if (filter.tagId != null) {
 		where += ' AND EXISTS (SELECT 1 FROM project_tags x WHERE x.project_id = p.id AND x.tag_id = ?)';
 		params.push(filter.tagId);
 	}

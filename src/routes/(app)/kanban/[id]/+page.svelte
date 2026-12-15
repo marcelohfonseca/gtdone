@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
 	import { formatDay } from '#lib/format.ts';
@@ -72,8 +73,8 @@
 <svelte:head><title>{board.name} · Kanban · GTDone</title></svelte:head>
 
 <div class="head">
-	<h1>🗂️ {board.name}</h1>
-	<button class="ghost" aria-expanded={settings} onclick={() => (settings = !settings)}>⚙ {t('Configurar')}</button>
+	<h1 class="titled"><Icon name="kanban" size={24} />{board.name}</h1>
+	<button class="ghost" aria-expanded={settings} onclick={() => (settings = !settings)}><span class="btn-ico"><Icon name="sliders" size={15} />{t('Configurar')}</span></button>
 </div>
 
 {#if settings}
@@ -108,9 +109,9 @@
 						onchange={(e) => run('boardColumn', { op: 'rename', boardId: board.id, columnId: c.id ?? '', name: e.currentTarget.value })}
 					/>
 					{#if board.groupBy === 'state'}<span class="muted small">{t(STATE_LABEL[c.key] ?? c.key)}</span>{/if}
-					<button class="ghost" disabled={i === 0} aria-label={t('Mover para a esquerda')} onclick={() => run('boardColumn', { op: 'left', boardId: board.id, columnId: c.id ?? '' })}>←</button>
-					<button class="ghost" disabled={i === columns.length - 1} aria-label={t('Mover para a direita')} onclick={() => run('boardColumn', { op: 'right', boardId: board.id, columnId: c.id ?? '' })}>→</button>
-					<button class="ghost" aria-label={t('Remover coluna')} onclick={() => run('boardColumn', { op: 'remove', boardId: board.id, columnId: c.id ?? '' })}>×</button>
+					<button class="ghost" disabled={i === 0} aria-label={t('Mover para a esquerda')} onclick={() => run('boardColumn', { op: 'left', boardId: board.id, columnId: c.id ?? '' })}><Icon name="arrow-left" size={15} /></button>
+					<button class="ghost" disabled={i === columns.length - 1} aria-label={t('Mover para a direita')} onclick={() => run('boardColumn', { op: 'right', boardId: board.id, columnId: c.id ?? '' })}><Icon name="arrow-right" size={15} /></button>
+					<button class="ghost" aria-label={t('Remover coluna')} onclick={() => run('boardColumn', { op: 'remove', boardId: board.id, columnId: c.id ?? '' })}><Icon name="close" size={15} /></button>
 				</div>
 			{/each}
 			<form class="colrow" onsubmit={addColumn}>
@@ -175,8 +176,16 @@
 		margin-bottom: 1rem;
 	}
 	.head h1 {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
 		margin: 0;
 		font-size: 1.5rem;
+	}
+	.btn-ico {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.panel {
 		background: var(--surface);

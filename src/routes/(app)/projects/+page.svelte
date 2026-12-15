@@ -1,12 +1,14 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
-	import Grip from '#lib/components/Grip.svelte';
+	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import type { PageProps } from './$types';
 	import { useT } from '#lib/prefs-context.ts';
 
 	let { data }: PageProps = $props();
 	const t = useT();
 	let name = $state('');
+	let query = $state('');
 	let error = $state('');
 	let draggingId = $state<number | null>(null);
 	const PROJECT_DRAG_TYPE = 'application/x-gtdone-project';
@@ -17,6 +19,25 @@
 		['scheduled', 'Agendados'],
 		['someday', 'Algum dia']
 	] as const;
+
+	const needle = $derived(query.trim().toLocaleLowerCase());
+	const sections = $derived(
+		SECTIONS.map(([key, label]) => ({
+			key,
+			label,
+			total: data[key].length,
+			projects: needle
+				? data[key].filter((p) => [p.name, p.desiredOutcome, p.nextAction ?? '', ...p.tags].join(' ').toLocaleLowerCase().includes(needle))
+				: data[key]
+		}))
+	);
+	const visible = $derived(sections.filter((s) => s.projects.length));
+	const totalAll = $derived(sections.reduce((n, s) => n + s.total, 0));
+	const stalled = $derived(data.active.filter((p) => p.stalled).length);
+	const overdue = $derived(
+		[...data.active, ...data.later, ...data.scheduled].filter((p) => p.dueAt != null && p.dueAt < data.today).length
+	);
+	const openActions = $derived(data.active.reduce((n, p) => n + p.openCount, 0));
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
@@ -32,7 +53,7 @@
 
 <svelte:head><title>{t('Projetos')} · GTDone</title></svelte:head>
 
-<h1>📁 {t('Projetos')}</h1>
+<h1 class="titled"><Icon name="project" size={24} />{t('Projetos')}</h1>
 <p class="subtitle">{t('Resultados que exigem mais de uma ação. Projetos ativos sem próxima ação ficam destacados.')}</p>
 
 <form class="add" onsubmit={create}>
@@ -40,36 +61,44 @@
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-{#each SECTIONS as [key, label] (key)}
-	{#if data[key].length}
-		<h3>{t(label)}</h3>
-		<ul>
-			{#each data[key] as p (p.id)}
-				<li
-					class:dragging={draggingId === p.id}
-					draggable="true"
-					title={t('Arraste para mover o projeto')}
-					ondragstart={(e) => dragProject(e, p.id)}
-					ondragend={() => (draggingId = null)}
-				>
-					<span class="handle" aria-hidden="true"><Grip /></span>
-					<a href={`/projects/${p.id}`}>{p.name}</a>
-					{#if p.executionMode === 'sequential'}<span class="chip">{t('sequencial')}</span>{/if}
-					{#if p.stalled}<span class="chip warn">{t('sem próxima ação')}</span>{/if}
-					<span class="muted">{p.openCount} {p.openCount === 1 ? t('ação') : t('ações')}</span>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+{#if totalAll > 0}
+	<div class="toolbar">
+		<div class="stats">
+			<span class="stat"><strong>{data.active.length}</strong> {data.active.length === 1 ? t('ativo') : t('ativos')}</span>
+			<span class="stat"><strong>{openActions}</strong> {openActions === 1 ? t('ação aberta') : t('ações abertas')}</span>
+			{#if stalled}<span class="stat warn"><strong>{stalled}</strong> {t('sem próxima ação')}</span>{/if}
+			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
+		</div>
+		<input class="filter" type="search" bind:value={query} placeholder={t('Filtrar projetos…')} aria-label={t('Filtrar projetos…')} />
+	</div>
+{/if}
+
+{#each visible as s (s.key)}
+	<h3 class="section">
+		{t(s.label)}
+		<span class="n">{needle ? `${s.projects.length}/${s.total}` : s.total}</span>
+	</h3>
+	{#each s.projects as p (p.id)}
+		<ProjectRow
+			project={p}
+			today={data.today}
+			areas={data.areas}
+			tags={data.tags}
+			coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+			draggable
+			dragging={draggingId === p.id}
+			ondragstart={(e) => dragProject(e, p.id)}
+			ondragend={() => (draggingId = null)}
+		/>
+	{/each}
 {:else}
-	<p class="muted">{t('Nenhum projeto.')}</p>
+	<div class="empty">
+		<Icon name="project" size={28} />
+		<p>{needle ? t('Nenhum projeto corresponde ao filtro.') : t('Nenhum projeto.')}</p>
+	</div>
 {/each}
 
 <style>
-	.muted {
-		color: var(--muted);
-		font-size: 0.9rem;
-	}
 	.subtitle {
 		color: var(--muted);
 	}
@@ -77,48 +106,62 @@
 		width: 100%;
 		box-sizing: border-box;
 	}
-	ul {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-	}
-	li {
+	.toolbar {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.75rem;
 		align-items: center;
-		padding: 0.5rem 0;
-		border-bottom: 1px solid var(--border);
+		justify-content: space-between;
+		gap: 0.6rem 1rem;
+		margin: 1rem 0 0.2rem;
 	}
-	li[draggable='true'] {
-		cursor: grab;
-	}
-	li.dragging {
-		opacity: 0.5;
-	}
-	.handle {
+	.stats {
 		display: flex;
-		color: var(--muted);
-		user-select: none;
-		opacity: 0;
-		transition: opacity 0.12s ease;
+		flex-wrap: wrap;
+		gap: 0.4rem;
 	}
-	li:hover .handle {
-		opacity: 1;
-	}
-	li .muted {
-		margin-left: auto;
-	}
-	.chip {
-		font-size: 0.8rem;
-		padding: 0.15rem 0.55rem;
+	.stat {
+		font-size: 0.82rem;
+		padding: 0.2rem 0.65rem;
 		border-radius: 1rem;
 		background: var(--surface-2);
 		color: var(--muted);
 	}
-	.chip.warn {
-		background: var(--danger);
-		color: #fff;
+	.stat strong {
+		color: var(--text);
+	}
+	.stat.warn,
+	.stat.warn strong {
+		color: var(--danger);
+	}
+	.filter {
+		width: 14rem;
+		max-width: 100%;
+	}
+	h3.section {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 1.4rem 0 0.55rem;
+		font-size: 0.8rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.n {
+		font-size: 0.75rem;
+		padding: 0 0.45rem;
+		border-radius: 1rem;
+		background: var(--surface-2);
+		letter-spacing: 0;
+	}
+	.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 2.5rem 1rem;
+		color: var(--muted);
+		text-align: center;
 	}
 	.error {
 		color: var(--danger);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
 	import type { Item } from '#lib/gtd/items.ts';
 	import {
@@ -137,7 +138,7 @@
 		title={e.item.title}
 		onclick={() => (selected = { id: e.item.id })}
 	>
-		{#if e.kind === 'start'}<span aria-label={t('Início')}>▶</span>{/if}{e.item.title}
+		{#if e.kind === 'start'}<span class="start-ico" role="img" aria-label={t('Início')}><Icon name="play" size={10} fill /></span>{/if}{e.item.title}
 	</button>
 {/snippet}
 
@@ -148,7 +149,7 @@
 				<strong>
 					{#if selected && 'day' in selected}{dayTitle(selected.day)}{:else}{t('Item selecionado')}{/if}
 				</strong>
-				<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}>✕</button>
+				<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}><Icon name="close" size={14} /></button>
 			</header>
 			{#each selectedEvents as e (`${e.item.id}-${e.kind}`)}
 				<ItemRow item={e.item} {...rowProps} />
@@ -185,9 +186,9 @@
 		</div>
 		<div class="nav">
 			{#if navigable}
-				<a class="btn ghost" href={prevHref} aria-label={t('Anterior')} data-sveltekit-noscroll data-sveltekit-preload-data="hover">‹</a>
+				<a class="btn ghost" href={prevHref} aria-label={t('Anterior')} data-sveltekit-noscroll data-sveltekit-preload-data="hover"><Icon name="chevron-left" size={16} /></a>
 				<a class="btn ghost" href={todayHref} data-sveltekit-noscroll>{t('Hoje')}</a>
-				<a class="btn ghost" href={nextHref} aria-label={t('Próximo')} data-sveltekit-noscroll data-sveltekit-preload-data="hover">›</a>
+				<a class="btn ghost" href={nextHref} aria-label={t('Próximo')} data-sveltekit-noscroll data-sveltekit-preload-data="hover"><Icon name="chevron-right" size={16} /></a>
 			{/if}
 			{#if view !== 'deadlines'}<h2>{title}</h2>{/if}
 		</div>
@@ -219,7 +220,7 @@
 			<section class="detail">
 				<header>
 					<strong>{t('Item selecionado')}</strong>
-					<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}>✕</button>
+					<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}><Icon name="close" size={14} /></button>
 				</header>
 				<ItemRow item={ganttItem} {...rowProps} />
 			</section>
@@ -237,7 +238,7 @@
 				</h3>
 				{#each list as e (`${e.item.id}-${e.kind}`)}
 					<div class="ev">
-						{#if e.kind === 'start'}<span class="tag" title={t('Data de início')}>▶ {t('Início')}</span>{/if}
+						{#if e.kind === 'start'}<span class="tag" title={t('Data de início')}><Icon name="play" size={9} fill /> {t('Início')}</span>{/if}
 						<div class="grow"><ItemRow item={e.item} {...rowProps} /></div>
 					</div>
 				{:else}
@@ -499,6 +500,15 @@
 	.muted {
 		color: var(--muted);
 		font-size: 0.8rem;
+	}
+	.tag,
+	.start-ico {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.start-ico {
+		margin-right: 0.25rem;
 	}
 	.none {
 		margin: 0.2rem 0;

@@ -204,7 +204,7 @@
 			<select bind:value={op} onchange={() => (arg = op === 'move' ? 'next' : '')} aria-label={t('Operação em lote')}>
 				<option value="complete">{t('Concluir')}</option>
 				<option value="move">{t('Mover para…')}</option>
-				<option value="tag">{t('Adicionar tag…')}</option>
+				<option value="tag">{t('Definir contexto…')}</option>
 				<option value="star">{t('Adicionar ao Foco')}</option>
 				<option value="unstar">{t('Remover do Foco')}</option>
 				<option value="trash">{t('Excluir')}</option>

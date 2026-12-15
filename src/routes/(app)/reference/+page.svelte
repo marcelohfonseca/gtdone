@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import type { PageProps } from './$types';
@@ -19,7 +20,7 @@
 
 <svelte:head><title>{t('Referência')} · GTDone</title></svelte:head>
 
-<h1>📎 {t('Referência')}</h1>
+<h1 class="titled"><Icon name="reference" size={24} />{t('Referência')}</h1>
 <p class="subtitle">{t('Informações para consultar, sem ação associada. Use “Converter em ação” no menu do item.')}</p>
 
 <form class="bar" onsubmit={add}>

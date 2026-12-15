@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import Calendar from '#lib/components/Calendar.svelte';
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import { useT } from '#lib/prefs-context.ts';
@@ -10,7 +11,7 @@
 
 <svelte:head><title>{t('Calendário')} · GTDone</title></svelte:head>
 
-<h1>🗓️ {t('Calendário')}</h1>
+<h1 class="titled"><Icon name="calendar" size={24} />{t('Calendário')}</h1>
 <p class="subtitle">{t('Planejado (início) e prazos em um só lugar.')}</p>
 
 <FilterBar tags={data.tags} contacts={data.contacts} projects={data.projects} />

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import Icon from '#lib/components/Icon.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
+	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import type { FocusView, ItemGrouping } from '#lib/gtd/list-view.ts';
 	import { postAction } from '#lib/client/actions.ts';
@@ -58,6 +60,15 @@
 		error = (await postAction('emptyTrash', {})) ?? '';
 	}
 
+	const PROJECT_DRAG_TYPE = 'application/x-gtdone-project';
+	let draggingId = $state<number | null>(null);
+
+	function dragProject(e: DragEvent, id: number) {
+		draggingId = id;
+		e.dataTransfer?.setData(PROJECT_DRAG_TYPE, String(id));
+		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+	}
+
 	const inactiveList = $derived(data.list === 'later' || data.list === 'someday');
 	const groupBy = $derived.by(() => {
 		if (data.list === 'focus') return 'focus';
@@ -71,7 +82,7 @@
 
 <svelte:head><title>{t(data.meta.label)} · GTDone</title></svelte:head>
 
-<h1>{data.meta.icon} {t(data.meta.label)}</h1>
+<h1 class="titled"><Icon name={data.list} size={24} />{t(data.meta.label)}</h1>
 <p class="subtitle">{t(data.meta.subtitle)}</p>
 
 {#if data.list === 'focus'}
@@ -113,6 +124,21 @@
 {#snippet projectGroup()}
 	{#if data.groupedProjects.length}
 		<h3 class="group">{inactiveList ? t('Projetos (inativos)') : t('Projetos')}</h3>
+		{#if inactiveList}
+			{#each data.groupedProjects as p (p.id)}
+				<ProjectRow
+					project={p}
+					today={data.today}
+					areas={data.areas}
+					tags={data.tags}
+					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+					draggable
+					dragging={draggingId === p.id}
+					ondragstart={(e) => dragProject(e, p.id)}
+					ondragend={() => (draggingId = null)}
+				/>
+			{/each}
+		{:else}
 		<ul class="projects">
 			{#each data.groupedProjects as p (p.id)}
 				<li><span class="actions-badge">{p.openCount} {p.openCount === 1 ? t('ação') : t('ações')}</span> <a href={`/projects/${p.id}`}>{p.name}</a>
@@ -124,6 +150,7 @@
 				</li>
 			{/each}
 		</ul>
+		{/if}
 	{/if}
 {/snippet}
 
