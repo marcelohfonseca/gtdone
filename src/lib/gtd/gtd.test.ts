@@ -118,6 +118,20 @@ describe('itens', () => {
 		expect(listProjects(db)[0].areaId).toBeNull();
 	});
 
+	it('expõe a área efetiva (própria ou do projeto) sem alterar a área própria', () => {
+		const db = memDb();
+		const casa = createNamed(db, 'areas', 'Casa');
+		const trabalho = createNamed(db, 'areas', 'Trabalho');
+		const p = createProject(db, { name: 'P', areaId: casa }, TODAY);
+		const herdada = captureItem(db, { title: 'herdada', state: 'next', projectId: p }, TODAY);
+		const propria = captureItem(db, { title: 'propria', state: 'next', projectId: p, areaId: trabalho }, TODAY);
+		const avulsa = captureItem(db, { title: 'avulsa', state: 'next' }, TODAY);
+		const byId = new Map(listItems(db, 'next').map((i) => [i.id, i]));
+		expect(byId.get(herdada)).toMatchObject({ areaId: null, displayAreaId: casa });
+		expect(byId.get(propria)).toMatchObject({ areaId: trabalho, displayAreaId: trabalho });
+		expect(byId.get(avulsa)).toMatchObject({ areaId: null, displayAreaId: null });
+	});
+
 	it('reordena e busca escapando curingas', () => {
 		const db = memDb();
 		const a = captureItem(db, { title: 'a 100%' }, TODAY);

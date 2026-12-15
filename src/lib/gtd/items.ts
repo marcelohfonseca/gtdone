@@ -48,6 +48,8 @@ export type Item = {
 	projectId: number | null;
 	projectName: string | null;
 	areaId: number | null;
+	/** Área efetiva (a do item ou, na falta dela, a do projeto) — a mesma que os filtros de área usam. */
+	displayAreaId: number | null;
 	contactId: number | null;
 	contactName: string | null;
 	position: number;
@@ -75,7 +77,7 @@ export type ItemInput = {
 };
 
 const SELECT = `
-	SELECT i.*, p.name AS project_name, c.name AS contact_name,
+	SELECT i.*, p.name AS project_name, p.area_id AS project_area_id, c.name AS contact_name,
 		(SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
 			WHERE it.item_id = i.id) AS tag_names,
 		(SELECT rule FROM recurrences r WHERE r.item_id = i.id) AS recurrence,
@@ -105,6 +107,7 @@ function mapItem(r: Record<string, unknown>): Item {
 		projectId: numOrNull(r.project_id),
 		projectName: r.project_name == null ? null : String(r.project_name),
 		areaId: numOrNull(r.area_id),
+		displayAreaId: numOrNull(r.area_id) ?? numOrNull(r.project_area_id),
 		contactId: numOrNull(r.delegated_to_id),
 		contactName: r.contact_name == null ? null : String(r.contact_name),
 		position: Number(r.position),
