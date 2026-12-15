@@ -1,13 +1,14 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput } from '#lib/gtd/core.ts';
+	import { formatDay } from '#lib/format.ts';
 	import { BOARD_STATES } from '#lib/gtd/kanban.ts';
-	import { useT } from '#lib/prefs-context.ts';
+	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const t = useT();
+	const prefs = usePrefs();
 	let error = $state('');
 	let settings = $state(false);
 	let overKey = $state<string | null>(null);
@@ -151,7 +152,7 @@
 					<span class="title">{item.title}</span>
 					<span class="meta">
 						{#if item.projectName && !board.projectId && board.groupBy !== 'project'}<span class="chip">{item.projectName}</span>{/if}
-						{#if item.dueAt}<span class="chip">{toDateInput(item.dueAt)}</span>{/if}
+						{#if item.dueAt}<span class="chip">{formatDay(item.dueAt, prefs().dateFormat)}</span>{/if}
 						{#each item.tags as tg (tg)}<span class="chip">#{tg}</span>{/each}
 					</span>
 					<select aria-label={t('Mover para')} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) void move(item.id, v); }}>

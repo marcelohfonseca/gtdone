@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { TIME_FILTER_OPTIONS, TIME_OPTIONS, minutesLabel } from './format.ts';
+import {
+	TIME_FILTER_OPTIONS,
+	TIME_OPTIONS,
+	dayFormatHint,
+	dayTextToIso,
+	formatDay,
+	minutesLabel,
+	recurrenceLabel
+} from './format.ts';
 
 describe('estimativas de tempo', () => {
 	it('oferece a escala de estimativas solicitada', () => {
@@ -25,5 +33,45 @@ describe('estimativas de tempo', () => {
 		expect(TIME_FILTER_OPTIONS.map((o) => o.value)).toContain(45);
 		expect(TIME_FILTER_OPTIONS.map((o) => o.value)).toContain(480);
 		expect(TIME_FILTER_OPTIONS.find((o) => o.value === 30240)?.label).toBe('3 wk');
+	});
+});
+
+describe('formato de data por preferência', () => {
+	const d = Date.UTC(2026, 11, 14); // 14 de dezembro de 2026
+
+	it('formata o dia em dmy, mdy e ymd', () => {
+		expect(formatDay(d, 'dmy')).toBe('14/12/2026');
+		expect(formatDay(d, 'mdy')).toBe('12/14/2026');
+		expect(formatDay(d, 'ymd')).toBe('2026-12-14');
+	});
+
+	it('mostra a máscara coerente com os rótulos das Configurações', () => {
+		expect(dayFormatHint('dmy')).toBe('DD/MM/AAAA');
+		expect(dayFormatHint('mdy')).toBe('MM/DD/AAAA');
+		expect(dayFormatHint('ymd')).toBe('AAAA-MM-DD');
+	});
+
+	it('converte texto digitado no formato da preferência para ISO', () => {
+		expect(dayTextToIso('14/12/2026', 'dmy')).toBe('2026-12-14');
+		expect(dayTextToIso('14/12/26', 'dmy')).toBe('2026-12-14');
+		expect(dayTextToIso('12/14/2026', 'mdy')).toBe('2026-12-14');
+		expect(dayTextToIso('2026-12-14', 'mdy')).toBe('2026-12-14');
+		expect(dayTextToIso('2026-12-14', 'ymd')).toBe('2026-12-14');
+	});
+
+	it('rejeita texto fora do formato ou datas impossíveis', () => {
+		expect(dayTextToIso('31/02/2026', 'dmy')).toBeNull();
+		expect(dayTextToIso('14/13/2026', 'dmy')).toBeNull();
+		expect(dayTextToIso('12/14/2026', 'dmy')).toBeNull();
+		expect(dayTextToIso('14/12', 'dmy')).toBeNull();
+		expect(dayTextToIso('14/12/2026', 'ymd')).toBeNull();
+		expect(dayTextToIso('', 'dmy')).toBeNull();
+	});
+
+	it('exibe o fim da recorrência no formato escolhido', () => {
+		const rule = 'weekly:1;until=2026-12-31';
+		expect(recurrenceLabel(rule, 'pt-BR', 'dmy')).toContain('até 31/12/2026');
+		expect(recurrenceLabel(rule, 'en-US', 'mdy')).toContain('until 12/31/2026');
+		expect(recurrenceLabel(rule, 'pt-BR')).toContain('até 2026-12-31');
 	});
 });

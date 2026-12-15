@@ -5,11 +5,13 @@
 	import TagInput from '#lib/components/TagInput.svelte';
 	import Cover from '#lib/components/Cover.svelte';
 	import { toDateInput } from '#lib/gtd/core.ts';
-	import { useT } from '#lib/prefs-context.ts';
+	import { formatDay } from '#lib/format.ts';
+	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const t = useT();
+	const prefs = usePrefs();
 	let error = $state('');
 	let editing = $state(false);
 	let itemPick = $state('');
@@ -96,7 +98,7 @@
 	<div class="card">
 		<button class="title" onclick={() => (editing = true)}>🎯 {g.name}</button>
 		{#if area}<span class="chip" style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined} style:color={area.color ?? undefined}>!{area.name}</span>{/if}
-		{#if g.dueAt}<span class="muted small">{t('Prazo')}: {toDateInput(g.dueAt)}</span>{/if}
+		{#if g.dueAt}<span class="muted small">{t('Prazo')}: {formatDay(g.dueAt, prefs().dateFormat)}</span>{/if}
 		<button class="ghost" aria-label={t('Editar objetivo')} onclick={() => (editing = true)}>▾</button>
 	</div>
 	{#if g.description}<p class="muted">{g.description}</p>{/if}

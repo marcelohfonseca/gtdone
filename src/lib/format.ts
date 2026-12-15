@@ -50,6 +50,32 @@ export function dueInfo(
 	return { text: formatDay(due, opts.format), late: false };
 }
 
+// Máscara coerente com os rótulos de "Formato de data" nas Configurações.
+export function dayFormatHint(format: DateFormat = 'dmy'): string {
+	if (format === 'mdy') return 'MM/DD/AAAA';
+	if (format === 'ymd') return 'AAAA-MM-DD';
+	return 'DD/MM/AAAA';
+}
+
+// Converte texto digitado no formato da preferência (ou ISO direto) para AAAA-MM-DD.
+// Retorna null quando não dá para interpretar; dias impossíveis (ex.: 31/02) são rejeitados.
+export function dayTextToIso(text: string, format: DateFormat = 'dmy'): string | null {
+	const raw = text.trim();
+	if (!raw) return null;
+	if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+	if (format === 'ymd') return null; // ymd já é coberto pela forma ISO acima
+	const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(raw);
+	if (!m) return null;
+	let day = Number(m[1]);
+	let month = Number(m[2]);
+	if (format === 'mdy') [day, month] = [month, day];
+	let year = Number(m[3]);
+	if (year < 100) year += 2000;
+	if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+	if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() !== day) return null;
+	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 export function minutesLabel(m: number | null, lang = 'pt-BR'): string {
 	if (m == null) return '';
 	const option = TIME_OPTIONS.find((o) => o.value === m);
@@ -76,7 +102,7 @@ const WEEKDAYS_LABEL = {
 	'en-US': ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 };
 
-export function recurrenceLabel(raw: string | null, lang = 'pt-BR'): string {
+export function recurrenceLabel(raw: string | null, lang = 'pt-BR', format: DateFormat = 'ymd'): string {
 	if (!raw) return '';
 	const rule = parseRecurrence(raw);
 	if (!rule) return '';
@@ -96,7 +122,7 @@ export function recurrenceLabel(raw: string | null, lang = 'pt-BR'): string {
 	const labels = WEEKDAYS_LABEL[en ? 'en-US' : 'pt-BR'];
 	if (rule.weekdays?.length) text += ` (${rule.weekdays.map((d) => labels[d]).join(', ')})`;
 	if (rule.after) text += en ? ' · after completion' : ' · após a conclusão';
-	if (rule.until != null) text += en ? ` · until ${toDateInput(rule.until)}` : ` · até ${toDateInput(rule.until)}`;
+	if (rule.until != null) text += en ? ` · until ${formatDay(rule.until, format)}` : ` · até ${formatDay(rule.until, format)}`;
 	if (rule.count != null) text += en ? ` · ${rule.count} more` : ` · mais ${rule.count}`;
 	return text;
 }
