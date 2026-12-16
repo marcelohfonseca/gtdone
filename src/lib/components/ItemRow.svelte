@@ -41,6 +41,7 @@
 	const t = useT();
 	let open = $state(false);
 	let menu = $state(false);
+	let menuWrap: HTMLDivElement | undefined = $state();
 	let error = $state('');
 	const archived = $derived(item.state === 'trash' || item.state === 'completed');
 	const due = $derived(
@@ -89,6 +90,12 @@
 	}
 </script>
 
+<!-- Menu "Mais ações": clique fora e Esc fecham, como os menus do cabeçalho. -->
+<svelte:window
+	onclick={(e) => menu && menuWrap && !menuWrap.contains(e.target as Node) && (menu = false)}
+	onkeydown={(e) => e.key === 'Escape' && menu && (menu = false)}
+/>
+
 <div
 	class="row"
 	class:done={item.state === 'completed'}
@@ -135,8 +142,14 @@
 			onclick={() => run('star', { starred: item.starred ? 0 : 1 })}><Icon name="focus" size={17} fill={item.starred} /></button
 		>
 	{/if}
-	<div class="menu-wrap">
-		<button class="ghost" aria-label={t('Mais ações')} onclick={() => (menu = !menu)}><Icon name="chevron-down" size={15} /></button>
+	<div class="menu-wrap" bind:this={menuWrap}>
+		<button
+			class="ghost"
+			aria-label={t('Mais ações')}
+			aria-haspopup="menu"
+			aria-expanded={menu}
+			onclick={() => (menu = !menu)}
+		><Icon name="chevron-down" size={15} /></button>
 		{#if menu}
 			<div class="menu" role="menu">
 				<button role="menuitem" onclick={() => run('duplicate')}>{t('Duplicar')}</button>

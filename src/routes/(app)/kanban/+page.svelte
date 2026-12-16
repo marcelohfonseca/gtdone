@@ -20,7 +20,10 @@
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
-		error = (await postAction('createBoard', { name, groupBy, projectId })) ?? '';
+		const err = await postAction('createBoard', { name, groupBy, projectId });
+		error = err ?? '';
+		// Mesma regra das outras criações: o campo limpa só quando o quadro foi criado.
+		if (!err) name = '';
 	}
 </script>
 

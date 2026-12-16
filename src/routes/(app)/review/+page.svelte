@@ -81,7 +81,7 @@
 		</a>
 	{/if}
 </div>
-<progress max={data.total} value={data.step + 1}></progress>
+<progress max={data.total} value={data.step + 1} aria-label={t('Progresso')}></progress>
 <h1>{t(copy[0])}</h1>
 <p class="muted">{t(copy[1])}</p>
 

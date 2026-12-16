@@ -61,7 +61,12 @@
 {#if !editing}
 	<div class="phead" style:--area={area?.color ?? null}>
 		<h1 class="titlerow">
-			<input type="checkbox" checked={g.status === 'achieved'} aria-label={t('Marcar como alcançado')} onchange={toggleAchieved} />
+			<input
+				type="checkbox"
+				checked={g.status === 'achieved'}
+				aria-label={g.status === 'achieved' ? t('Reativar') : t('Marcar como alcançado')}
+				onchange={toggleAchieved}
+			/>
 			<button class="name" onclick={() => (editing = true)}>{g.name}</button>
 			{#if area}
 				<span
