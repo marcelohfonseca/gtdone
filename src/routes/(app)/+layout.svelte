@@ -602,7 +602,7 @@
 				onpointerenter={settingsMenuClose.cancel}
 				onpointerleave={(e) => { if (e.pointerType === 'mouse') settingsMenuClose.arm(); }}
 			>
-				<button class="ghost" aria-label={t('Configurações')} aria-haspopup="menu" aria-expanded={settingsMenu} onclick={() => { settingsMenuClose.cancel(); settingsMenu = !settingsMenu; }}><Icon name="gear" /></button>
+				<button class="ghost" aria-label={t('Configurações')} aria-haspopup="menu" aria-expanded={settingsMenu} onclick={() => { settingsMenuClose.cancel(); settingsMenu = !settingsMenu; }}><Icon name="gear" size={16} /></button>
 				{#if settingsMenu}
 					<div class="menu" role="menu">
 						<span class="menu-title">{t('Configurações')}</span>
@@ -880,10 +880,15 @@
 		padding-left: 1rem;
 		padding-right: 1rem;
 	}
+	/* Botões só de ícone: círculo com a mesma altura dos demais controles. */
 	header button.ghost {
 		border-radius: 999px;
-		padding-left: 0.55rem;
-		padding-right: 0.55rem;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 2.05rem;
+		width: 2.05rem;
+		padding: 0;
 	}
 	:global(button.primary, form button[type='submit']) {
 		background: var(--accent);
