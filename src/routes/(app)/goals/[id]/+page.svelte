@@ -52,29 +52,39 @@
 <Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
-	<div class="card" style:--area={area?.color ?? null}>
-		<button class="title" onclick={() => (editing = true)}><Icon name="goal" size={20} />{g.name}</button>
-		{#if area}<span class="chip" style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined} style:color={area.color ?? undefined}>!{area.name}</span>{/if}
-		{#if g.dueAt}<span class="muted small">{t('Prazo')}: {formatDay(g.dueAt, prefs().dateFormat)}</span>{/if}
-		<button class="ghost" aria-label={t('Editar objetivo')} onclick={() => (editing = true)}><Icon name="chevron-down" size={15} /></button>
+	<div class="phead" style:--area={area?.color ?? null}>
+		<h1 class="titlerow">
+			<button class="name" onclick={() => (editing = true)}>{g.name}</button>
+			{#if area}
+				<span
+					class="chip"
+					style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
+					style:color={area.color ?? undefined}
+				>!{area.name}</span>
+			{/if}
+			{#if g.dueAt}
+				<span class="due" class:late={g.dueAt < data.today}>{t('Prazo')}: {formatDay(g.dueAt, prefs().dateFormat)}</span>
+			{/if}
+			<button class="chev" aria-label={t('Editar objetivo')} onclick={() => (editing = true)}><Icon name="chevron-down" size={16} /></button>
+		</h1>
+		{#if g.description}<p class="desc">{g.description}</p>{/if}
 	</div>
-	{#if g.description}<p class="muted">{g.description}</p>{/if}
 {:else}
 	<GoalEditor goal={g} areas={data.areas} onclose={() => (editing = false)} />
 {/if}
-{#if error}<p class="error">{t.msg(error)}</p>{/if}
 
 <div class="status">
 	<span class="chip">{t(g.status === 'active' ? 'Ativo' : g.status === 'achieved' ? 'Alcançado' : 'Arquivado')}</span>
-	<progress max="100" value={pct}></progress>
+	<progress max="100" value={pct} aria-label={t('Progresso')}></progress>
 	<span class="muted small">{g.doneCount}/{g.linkCount} ({pct}%)</span>
 	{#if g.status !== 'achieved'}<button class="ghost" onclick={() => setStatus('achieved')}>{t('Marcar como alcançado')}</button>{/if}
 	{#if g.status !== 'active'}<button class="ghost" onclick={() => setStatus('active')}>{t('Reativar')}</button>{/if}
 	{#if g.status === 'active'}<button class="ghost" onclick={() => setStatus('archived')}>{t('Arquivar')}</button>{/if}
 	<button class="ghost" onclick={remove}>{t('Excluir')}</button>
 </div>
+{#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<h3>{t('Vincular')}</h3>
+<h3 class="sect">{t('Vincular')}</h3>
 <div class="pickers">
 	<select bind:value={itemPick} onchange={() => link('item', itemPick)} aria-label={t('Vincular ação')}>
 		<option value="">{t('+ Ação…')}</option>
@@ -86,7 +96,7 @@
 	</select>
 </div>
 
-<h3>{t('Projetos')}</h3>
+<h3 class="sect">{t('Projetos')}</h3>
 <ul>
 	{#each data.links.projects as p (p.id)}
 		<li>
@@ -98,7 +108,7 @@
 	{/each}
 </ul>
 
-<h3>{t('Ações')}</h3>
+<h3 class="sect">{t('Ações')}</h3>
 <ul>
 	{#each data.links.items as i (i.id)}
 		<li>
@@ -112,38 +122,89 @@
 </ul>
 
 <style>
-	.card {
+	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1, filete da área fechando o bloco. */
+	.phead {
+		padding: 0.9rem 0.1rem 0.75rem;
+		box-shadow: inset 0 -3px 0 var(--area, transparent);
+	}
+	.titlerow {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		padding: 1.1rem 1rem 1.1rem 1.2rem;
-		margin: 0.5rem 0 1rem;
-		background: var(--surface);
-		border-radius: 0.6rem;
-		box-shadow:
-			inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent)),
-			0 1px 4px rgb(0 0 0 / 0.14);
+		gap: 0.55rem;
+		flex-wrap: wrap;
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 400;
+		letter-spacing: 0;
 	}
-	.card .title {
+	.name {
 		all: unset;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex: 1;
 		cursor: pointer;
-		font-size: 1.15rem;
+		font-size: 1.5rem;
 		font-weight: 600;
+		letter-spacing: -0.025em;
+		line-height: 1.2;
 	}
-	.card .title :global(svg) {
+	.name:focus-visible,
+	.chev:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 3px;
+	}
+	.due {
+		font-size: 0.85rem;
 		color: var(--muted);
 	}
-	.muted {
+	.due.late {
+		color: var(--danger);
+	}
+	.chev {
+		all: unset;
+		cursor: pointer;
+		display: inline-flex;
+		padding: 0.3rem;
+		border-radius: 50%;
 		color: var(--muted);
 	}
-	.small {
+	.chev:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.desc {
+		margin: 0.45rem 0 0;
+		color: var(--muted);
+		font-size: 0.92rem;
+	}
+	.chip {
 		font-size: 0.8rem;
+		padding: 0.15rem 0.55rem;
+		border-radius: 1rem;
+		background: var(--surface-2);
+		color: var(--muted);
 	}
-	.status,
+	/* Linha de status/progresso: primeira fileira após o filete, como a entrada na página de projeto. */
+	.status {
+		display: flex;
+		gap: 0.5rem;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: 0.7rem;
+	}
+	.status progress {
+		flex: none;
+		width: 9rem;
+		max-width: 40vw;
+		height: 0.55rem;
+		accent-color: var(--accent);
+	}
+	.sect {
+		margin: 1.5rem 0 0.5rem;
+		font-size: 0.85rem;
+		line-height: 1.35;
+		text-transform: uppercase;
+		letter-spacing: 0.055em;
+		color: var(--muted);
+	}
 	.pickers {
 		display: flex;
 		gap: 0.5rem;
@@ -164,11 +225,24 @@
 		padding: 0.5rem 0;
 		border-bottom: 1px solid var(--border);
 	}
+	li > a,
+	li > span:first-child {
+		flex: 1;
+		min-width: 0;
+	}
 	.done {
 		text-decoration: line-through;
 		color: var(--muted);
 	}
+	.muted {
+		color: var(--muted);
+	}
+	.small {
+		font-size: 0.8rem;
+	}
 	.error {
 		color: var(--danger);
+		margin: 0.45rem 0 0;
+		font-size: 0.9rem;
 	}
 </style>
