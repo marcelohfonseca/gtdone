@@ -178,11 +178,13 @@
 			}
 			map.get(key)!.items.push(it);
 		}
-		return [...map.values()].sort((a, b) => Number(b.key === 'p0') - Number(a.key === 'p0'));
+		// "Sem projeto" e "Sem responsável" fecham a lista; o resto pela ordem de inserção.
+		return [...map.values()].sort((a, b) => Number(b.key === 'p0' || b.key === 'c0') - Number(a.key === 'p0' || a.key === 'c0'));
 	});
 
 	let copied = $state('');
 	let copyOk = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 	let error = $state('');
 	let selecting = $state(false);
 	let selected = $state<number[]>([]);
@@ -208,7 +210,9 @@
 		const ok = await copyText(itemsAsText(chosen, prefs().dateFormat));
 		copyOk = ok;
 		copied = ok ? t('{n} item(ns) copiado(s)', { n: chosen.length }) : t('não foi possível copiar');
-		setTimeout(() => (copied = ''), 3000);
+		// Cópia seguida cancela o aviso anterior antes de contar os 3 s de novo.
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => (copied = ''), 3000);
 	}
 
 	function toggle(id: number) {
@@ -347,6 +351,11 @@
 				role="listitem"
 				draggable="true"
 				ondragstart={(e) => {
+					// Com o editor aberto, seleção de texto no cartão não inicia o arraste da linha.
+					if ((e.target as Element).closest('form.editor')) {
+						e.preventDefault();
+						return;
+					}
 					dragId = item.id;
 					e.dataTransfer?.setData('application/x-gtdone-item', String(item.id));
 					if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';

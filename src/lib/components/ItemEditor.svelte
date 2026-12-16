@@ -42,7 +42,6 @@
 
 	let error = $state('');
 	let newStep = $state('');
-	const links = $derived(extractLinks(item.notes));
 	let busy = $state(false);
 	const readOnly = $derived(item.state === 'trash' || item.state === 'completed');
 	const areaColor = $derived(areas.find((a) => a.id === item.displayAreaId)?.color ?? null);
@@ -51,6 +50,8 @@
 	let title = $state(item.title);
 	// svelte-ignore state_referenced_locally
 	let notes = $state(item.notes);
+	// Links derivam das notas em edição (estado local), não do prop: acompanham a digitação.
+	const links = $derived(extractLinks(notes));
 	// svelte-ignore state_referenced_locally
 	let minutes = $state(item.minutes == null ? '' : String(item.minutes));
 	// svelte-ignore state_referenced_locally

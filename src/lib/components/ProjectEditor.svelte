@@ -22,6 +22,7 @@
 		tags,
 		onclose,
 		oncomplete,
+		onreopen,
 		ontrash
 	}: {
 		project: Project;
@@ -30,6 +31,8 @@
 		tags: Named[];
 		onclose: () => void;
 		oncomplete: () => void;
+		/** Desmarcar o checkbox concluído reabre o projeto (mesma alternância do ItemEditor). */
+		onreopen: () => void;
 		ontrash: () => void;
 	} = $props();
 
@@ -163,7 +166,13 @@
 
 {#snippet main()}
 	<div class="head">
-		<input type="checkbox" class="check" aria-label={t('Concluir projeto')} onchange={oncomplete} />
+		<input
+			type="checkbox"
+			class="check"
+			checked={p.state === 'completed'}
+			aria-label={t('Concluir projeto')}
+			onchange={(e) => (e.currentTarget.checked ? oncomplete() : onreopen())}
+		/>
 		<!-- svelte-ignore a11y_autofocus -->
 		<input class="titlein" bind:value={name} required autofocus aria-label={t('Nome')} />
 	</div>

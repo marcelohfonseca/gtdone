@@ -92,6 +92,7 @@
 			tags={data.tags}
 			onclose={() => (editing = false)}
 			oncomplete={complete}
+			onreopen={reopen}
 			ontrash={trash}
 		/>
 	{/if}
