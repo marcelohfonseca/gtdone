@@ -22,6 +22,11 @@
 		['time', 'Tempo'],
 		['energy', 'Energia']
 	];
+	const SOMEDAY_GROUPINGS: [ItemGrouping, string][] = [
+		['project', 'Projeto'],
+		['area', 'Área'],
+		['somedayCategory', 'Categoria']
+	];
 	const FOCUS_MODES: [FocusView, string][] = [
 		['both', 'Ambos'],
 		['starred', 'Estrelado'],
@@ -76,7 +81,10 @@
 		if (data.list === 'waiting') return 'contact';
 		if (data.list === 'scheduled') return 'schedule';
 		if (data.list === 'next' || data.list === 'later') return data.groupBy;
-		if (data.list === 'someday') return 'project';
+		if (data.list === 'someday') {
+			const g = SOMEDAY_GROUPINGS.find(([key]) => key === data.groupBy);
+			return g ? data.groupBy : 'project';
+		}
 		return 'none';
 	});
 </script>
@@ -101,9 +109,9 @@
 	</div>
 {/if}
 
-{#if data.list === 'next' || data.list === 'later'}
+{#if data.list === 'next' || data.list === 'later' || data.list === 'someday'}
 	<div class="grouping" role="tablist" aria-label={t('Agrupar por')}>
-		{#each GROUPINGS as [group, label] (group)}
+		{#each (data.list === 'someday' ? SOMEDAY_GROUPINGS : GROUPINGS) as [group, label] (group)}
 			<a
 				role="tab"
 				aria-selected={data.groupBy === group}
@@ -173,6 +181,7 @@
 	areas={data.areas}
 	contacts={data.contacts}
 	tags={data.tags}
+	somedayCategories={data.somedayCategories}
 	showArea={data.filter.area == null}
 	{groupBy}
 	limitPerGroup={data.list === 'next' || data.list === 'later' ? 3 : 0}

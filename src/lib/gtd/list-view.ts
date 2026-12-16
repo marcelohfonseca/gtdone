@@ -1,4 +1,4 @@
-export const ITEM_GROUPINGS = ['project', 'context', 'time', 'energy'] as const;
+export const ITEM_GROUPINGS = ['project', 'context', 'time', 'energy', 'area', 'somedayCategory'] as const;
 export type ItemGrouping = (typeof ITEM_GROUPINGS)[number];
 
 export const FOCUS_VIEWS = ['both', 'starred', 'overdue', 'waiting'] as const;

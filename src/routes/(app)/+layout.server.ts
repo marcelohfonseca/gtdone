@@ -1,6 +1,6 @@
 import { startOfTodayUtc } from '#lib/gtd/core.ts';
 import { activateScheduled, countItems, purgeLogbook } from '#lib/gtd/items.ts';
-import { getSetting, listNamed } from '#lib/gtd/organize.ts';
+import { getSetting, listNamed, listSomedayCategories } from '#lib/gtd/organize.ts';
 import { activateScheduledProjects, listProjects } from '#lib/gtd/projects.ts';
 import { goalIdsByTarget, listGoals } from '#lib/gtd/goals.ts';
 import { listBoards } from '#lib/gtd/kanban.ts';
@@ -27,6 +27,7 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 	return {
 		today,
 		prefs,
+		somedayCategories: listSomedayCategories(db),
 		sidebarCollapsed: cookies.get(SIDEBAR_COOKIE) === SIDEBAR_COLLAPSED,
 		areas,
 		tags: listNamed(db, 'tags'),

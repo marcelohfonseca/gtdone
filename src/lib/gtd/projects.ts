@@ -260,14 +260,21 @@ export function activateScheduledProjects(db: DatabaseSync, today: number): void
 	).run(Date.now(), today);
 }
 
-// Transforma uma ação em projeto: o título vira o nome e a ação sai da lista.
+// Transforma uma ação em projeto: o título vira o nome, a execução guardada é aplicada
+// e a ação sai da lista.
 export function projectFromItem(db: DatabaseSync, itemId: number, today: number): number {
 	const item = getItem(db, itemId);
 	db.exec('BEGIN;');
 	try {
 		const id = createProject(
 			db,
-			{ name: item.title, notes: item.notes, areaId: item.areaId, tags: item.tags.join(',') },
+			{
+				name: item.title,
+				notes: item.notes,
+				areaId: item.areaId,
+				tags: item.tags.join(','),
+				executionMode: item.executionMode ?? undefined
+			},
 			today
 		);
 		db.prepare("UPDATE items SET state = 'trash', previous_state = ?, updated_at = ? WHERE id = ?").run(

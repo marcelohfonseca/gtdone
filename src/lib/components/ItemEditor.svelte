@@ -125,12 +125,29 @@
 	);
 
 	let projectQuery = $state('');
+	// Categoria de Algum dia e execução guardada (para quando o item virar projeto).
+	// svelte-ignore state_referenced_locally
+	let catId = $state(item.somedayCategoryId == null ? '' : String(item.somedayCategoryId));
+	// svelte-ignore state_referenced_locally
+	let execMode = $state(item.executionMode ?? '');
+	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
+	const catSummary = $derived(somedayCategories.find((c) => String(c.id) === catId)?.name ?? '');
+	const isSomeday = $derived(st === 'someday');
+
+	async function newCategory() {
+		const name = prompt(t('Nome da categoria:'))?.trim();
+		if (!name) return;
+		const err = await postAction('createSomedayCategory', { name });
+		if (err) return void (error = err);
+		const made = somedayCategories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+		if (made) catId = String(made.id);
+	}
 
 	// Alterações pendentes (a partir do estado, não do DOM) e comportamento comum dos editores
 	// (um popup aberto por vez, Esc/clique fora, Ctrl+Enter) vêm de editor-ui.svelte.ts.
 	let form = $state<HTMLFormElement>();
 	const current = $derived(
-		JSON.stringify([title, notes, minutes, energy, dueAt, projectId, st, startsAt, contactId, tagText, recValue])
+		JSON.stringify([title, notes, minutes, energy, dueAt, projectId, st, startsAt, contactId, tagText, recValue, catId, execMode])
 	);
 	const tracker = createDirty(() => current);
 	const dirty = $derived(tracker.dirty);
@@ -246,7 +263,10 @@
 			contactId,
 			tags: tagText,
 			recurrence: recValue,
-			starred: item.starred ? '1' : '0'
+			starred: item.starred ? '1' : '0',
+			// Sempre enviados para itens Algum dia: vazio limpa a categoria/execução.
+			somedayCategoryId: catId,
+			executionMode: execMode
 		});
 		busy = false;
 		if (err) error = err;
@@ -385,6 +405,35 @@
 
 			<PropPopover id="tags" icon="tags" label={t('Tags')} value={tagSummary} disabled={readOnly} open={panel === 'tags'} ontoggle={() => toggle('tags')} onescape={() => closePanel()}>
 				<TagPicker bind:value={tagText} {areas} {contacts} {tags} />
+			</PropPopover>
+
+			<PropPopover id="category" icon="category" label={t('Categoria')} value={catSummary} extra show={more || isSomeday || !!catId || panel === 'category'} disabled={readOnly} open={panel === 'category'} ontoggle={() => toggle('category')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Categoria')}>
+					<button type="button" role="option" class="opt" aria-selected={catId === ''} onclick={() => { catId = ''; closePanel(); }}>
+						{t('Sem categoria')}{#if catId === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					{#each somedayCategories as c (c.id)}
+						<button type="button" role="option" class="opt" aria-selected={catId === String(c.id)} onclick={() => { catId = String(c.id); closePanel(); }}>
+							{c.name}{#if catId === String(c.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					{/each}
+					<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}>＋ {t('Nova categoria…')}</button>
+				</div>
+			</PropPopover>
+
+			<PropPopover id="exec" icon="sequence" label={t('Execução')} value={execMode === 'sequential' ? t('Sequencial') : execMode === 'parallel' ? t('Paralela') : ''} extra show={more || isSomeday || !!execMode || panel === 'exec'} disabled={readOnly} open={panel === 'exec'} ontoggle={() => toggle('exec')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Execução')}>
+					<small class="sec">{t('Guardado para quando o item virar projeto.')}</small>
+					<button type="button" role="option" class="opt" aria-selected={execMode === ''} onclick={() => { execMode = ''; closePanel(); }}>
+						{t('Sem preferência')}{#if execMode === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					<button type="button" role="option" class="opt" aria-selected={execMode === 'parallel'} onclick={() => { execMode = 'parallel'; closePanel(); }}>
+						{t('Paralela')}{#if execMode === 'parallel'}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					<button type="button" role="option" class="opt" aria-selected={execMode === 'sequential'} onclick={() => { execMode = 'sequential'; closePanel(); }}>
+						{t('Sequencial')}{#if execMode === 'sequential'}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+				</div>
 			</PropPopover>
 
 			<PropPopover id="time" icon="time" label={t('Tempo')} value={timeSummary} disabled={readOnly} open={panel === 'time'} ontoggle={() => toggle('time')} onescape={() => closePanel()}>

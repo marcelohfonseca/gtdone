@@ -2,6 +2,7 @@
 	type PropIconName =
 		| 'state'
 		| 'tags'
+		| 'category'
 		| 'time'
 		| 'energy'
 		| 'due'
@@ -18,6 +19,7 @@
 	const PATHS: Record<PropIconName, string> = {
 		state: 'M7 6l6 6-6 6M13 6l6 6-6 6',
 		tags: 'M3 4h8l9 9-8 8-9-9V4z',
+		category: 'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5',
 		time: 'M12 7v5l3 2',
 		energy: 'M6 20v-5M12 20V9M18 20V4',
 		due: 'M5 21V4M5 4h11l-2 4 2 4H5',

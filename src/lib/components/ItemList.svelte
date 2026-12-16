@@ -16,6 +16,7 @@
 		areas,
 		contacts,
 		tags,
+		somedayCategories = [],
 		groupBy = 'none',
 		limitPerGroup = 0,
 		showArea = true,
@@ -28,7 +29,9 @@
 		areas: Named[];
 		contacts: Named[];
 		tags: Named[];
-		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy';
+		// Categorias de Algum dia (para o agrupamento por categoria).
+		somedayCategories?: { id: number; name: string }[];
+		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory';
 		// Em grupos de projeto, estado, contexto, tempo ou energia, limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
@@ -120,6 +123,32 @@
 					const order = ['low', 'medium', 'high'];
 					return order.indexOf(a.key.slice(7)) - order.indexOf(b.key.slice(7));
 				}
+				return a.title!.localeCompare(b.title!);
+			});
+		}
+		if (groupBy === 'area' || groupBy === 'somedayCategory') {
+			const byArea = groupBy === 'area';
+			const noneKey = byArea ? 'a0' : 'c0';
+			const map = new Map<string, Group>();
+			for (const it of filtered) {
+				const id = byArea ? it.displayAreaId : it.somedayCategoryId;
+				const key = `${byArea ? 'a' : 'c'}${id ?? 0}`;
+				const name = byArea
+					? areas.find((a) => a.id === id)?.name
+					: somedayCategories.find((c) => c.id === id)?.name;
+				if (!map.has(key)) {
+					map.set(key, {
+						key,
+						title: name ?? (byArea ? t('Sem área') : t('Sem categoria')),
+						href: null,
+						items: []
+					});
+				}
+				map.get(key)!.items.push(it);
+			}
+			return [...map.values()].sort((a, b) => {
+				if (a.key === noneKey) return 1;
+				if (b.key === noneKey) return -1;
 				return a.title!.localeCompare(b.title!);
 			});
 		}

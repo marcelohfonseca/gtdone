@@ -373,6 +373,22 @@ const MIGRATIONS: Migration[] = [
 				);
 			`);
 		}
+	},
+	{
+		version: 14,
+		name: 'someday-categories',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE someday_categories (
+					id INTEGER PRIMARY KEY,
+					name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+					created_at INTEGER NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+			`);
+			db.exec(`ALTER TABLE items ADD COLUMN someday_category_id INTEGER REFERENCES someday_categories(id) ON DELETE SET NULL;`);
+			db.exec(`ALTER TABLE items ADD COLUMN execution_mode TEXT CHECK (execution_mode IN ('parallel', 'sequential'));`);
+		}
 	}
 ];
 
