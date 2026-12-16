@@ -880,8 +880,9 @@
 		padding-left: 1rem;
 		padding-right: 1rem;
 	}
-	/* Botões só de ícone: círculo com a mesma altura dos demais controles. */
-	header button.ghost {
+	/* Botões só de ícone: círculo com a mesma altura dos demais controles.
+	   O burger (gaveta mobile) fica de fora — o desktop o esconde em .burger { display: none }. */
+	header button.ghost:not(.burger) {
 		border-radius: 999px;
 		display: inline-flex;
 		align-items: center;
