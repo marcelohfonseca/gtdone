@@ -122,6 +122,7 @@
 	contacts={data.contacts}
 	tags={data.tags}
 	showArea={data.filter.area == null}
+	showProject={false}
 	emptyText={t('Nenhuma ação neste projeto.')}
 	searchWithin={t('Buscar no projeto…')}
 	groupBy="state"

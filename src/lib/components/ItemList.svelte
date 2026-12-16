@@ -23,6 +23,7 @@
 		groupBy = 'none',
 		limitPerGroup = 0,
 		showArea = true,
+		showProject,
 		searchWithin,
 		emptyText
 	}: {
@@ -38,6 +39,8 @@
 		// Em grupos de projeto, estado, contexto, tempo ou energia, limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
+		// Chip de projeto na linha: default segue o agrupamento (redundante quando agrupado por projeto).
+		showProject?: boolean;
 		// Placeholder da busca local (ex.: "Buscar no projeto…"); filtra título e notas no cliente.
 		searchWithin?: string;
 		// Projetos someday tecidos nos grupos de Área/Categoria (página Algum dia); `cover` (updated_at) vira ?v= da capa.
@@ -369,7 +372,7 @@
 					{areas}
 					{contacts}
 					{tags}
-					showProject={groupBy !== 'project'}
+					showProject={showProject ?? groupBy !== 'project'}
 					showArea={showArea}
 					{selecting}
 					onmove={(id, dir) => step(group, id, dir)}
