@@ -17,7 +17,8 @@
 	let error = $state('');
 	let editing = $state(false);
 	const p = $derived(data.project);
-	const areaColor = $derived(data.areas.find((a) => a.id === p.areaId)?.color ?? null);
+	const area = $derived(data.areas.find((a) => a.id === p.areaId) ?? null);
+	const areaColor = $derived(area?.color ?? null);
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
 
 	// Capa do projeto: upload/remoção via actions; a banda usa a capa salva ou a padrão embutida.
@@ -68,6 +69,14 @@
 					{p.name}
 					{#if p.notes}<span class="note-ico" title={t('Tem notas')}><Icon name="edit" size={14} /></span>{/if}
 				</button>
+				{#if area}
+					<span
+						class="chip"
+						title={t('Área')}
+						style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
+						style:color={area.color ?? undefined}
+					>!{area.name}</span>
+				{/if}
 				{#if p.dueAt}
 					<span class="due" class:late={p.dueAt < data.today}>{t('Prazo')}: {formatDay(p.dueAt, prefs().dateFormat)}</span>
 				{/if}
@@ -157,6 +166,13 @@
 		display: inline-flex;
 		vertical-align: middle;
 		margin-left: 0.35rem;
+		color: var(--muted);
+	}
+	.chip {
+		font-size: 0.8rem;
+		padding: 0.15rem 0.55rem;
+		border-radius: 1rem;
+		background: var(--surface-2);
 		color: var(--muted);
 	}
 	.due {
