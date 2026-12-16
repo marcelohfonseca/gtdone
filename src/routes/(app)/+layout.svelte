@@ -874,6 +874,17 @@
 	:global(button) {
 		font: inherit;
 	}
+	/* Cabeçalho vira toolbar de pílulas: mesma curvatura da busca em todos os controles. */
+	header .primary {
+		border-radius: 999px;
+		padding-left: 1rem;
+		padding-right: 1rem;
+	}
+	header button.ghost {
+		border-radius: 999px;
+		padding-left: 0.55rem;
+		padding-right: 0.55rem;
+	}
 	:global(button.primary, form button[type='submit']) {
 		background: var(--accent);
 		color: #fff;
@@ -1096,8 +1107,8 @@
 		gap: 0.4rem;
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-		padding: 0.3rem 0.6rem;
+		border-radius: 999px;
+		padding: 0.3rem 0.7rem;
 		color: var(--text);
 		cursor: pointer;
 		font: inherit;
@@ -1191,8 +1202,8 @@
 		gap: 0.4rem;
 		background: var(--surface-2);
 		border: 1px solid var(--border);
-		border-radius: 1.2rem;
-		padding: 0.28rem 0.75rem;
+		border-radius: 999px;
+		padding: 0.28rem 0.8rem;
 		color: var(--muted);
 		transition:
 			border-color 0.12s ease,
