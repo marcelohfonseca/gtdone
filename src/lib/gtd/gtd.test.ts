@@ -317,6 +317,9 @@ describe('projetos e encerramento', () => {
 		const a = captureItem(db, { title: 'a', projectId: pid, state: 'next' }, TODAY);
 		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
 		completeItem(db, done);
+		// Concluída antes de verdade: carimbo distinto do fechamento do projeto
+		// (mesma limitação de granularidade do par lixeira/restaurar).
+		db.prepare('UPDATE items SET completed_at = ? WHERE id = ?').run(Date.now() - 1000, done);
 		const r = captureItem(
 			db,
 			{ title: 'repetir', projectId: pid, state: 'next', dueAt: TODAY, recurrence: 'daily:1' },
