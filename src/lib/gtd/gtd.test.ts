@@ -118,16 +118,17 @@ describe('itens', () => {
 		expect(listProjects(db)[0].areaId).toBeNull();
 	});
 
-	it('expõe a área efetiva (própria ou do projeto) sem alterar a área própria', () => {
+	it('preenche a área própria do item em projeto com área; displayAreaId segue como salvaguarda', () => {
 		const db = memDb();
 		const casa = createNamed(db, 'areas', 'Casa');
 		const trabalho = createNamed(db, 'areas', 'Trabalho');
 		const p = createProject(db, { name: 'P', areaId: casa }, TODAY);
-		const herdada = captureItem(db, { title: 'herdada', state: 'next', projectId: p }, TODAY);
+		const noProjeto = captureItem(db, { title: 'no projeto', state: 'next', projectId: p }, TODAY);
 		const propria = captureItem(db, { title: 'propria', state: 'next', projectId: p, areaId: trabalho }, TODAY);
 		const avulsa = captureItem(db, { title: 'avulsa', state: 'next' }, TODAY);
 		const byId = new Map(listItems(db, 'next').map((i) => [i.id, i]));
-		expect(byId.get(herdada)).toMatchObject({ areaId: null, displayAreaId: casa });
+		// A herança vira área própria: a tag do item reflete o que a exibição mostrava.
+		expect(byId.get(noProjeto)).toMatchObject({ areaId: casa, displayAreaId: casa });
 		expect(byId.get(propria)).toMatchObject({ areaId: trabalho, displayAreaId: trabalho });
 		expect(byId.get(avulsa)).toMatchObject({ areaId: null, displayAreaId: null });
 	});
@@ -231,7 +232,14 @@ describe('projetos e encerramento', () => {
 		const trabalho = createNamed(db, 'areas', 'Trabalho');
 		const p = createProject(db, { name: 'P', areaId: casa }, TODAY);
 		const divergent = captureItem(db, { title: 'd', state: 'next', projectId: p, areaId: trabalho }, TODAY);
-		const inheriting = captureItem(db, { title: 'i', state: 'next', projectId: p }, TODAY);
+		// Semeada cru: item sem área própria (a captura hoje preencheria).
+		const inheriting = Number(
+			db
+				.prepare(
+					"INSERT INTO items (kind, title, state, project_id, position, created_at, updated_at) VALUES ('task', 'i', 'next', ?, 1, 0, 0)"
+				)
+				.run(p).lastInsertRowid
+		);
 		expect(divergentItemAreas(db).get(p)).toEqual([{ areaId: trabalho, count: 1 }]);
 		alignProjectArea(db, p, casa, TODAY);
 		expect(getProject(db, p, TODAY).areaId).toBe(casa);
@@ -244,6 +252,24 @@ describe('projetos e encerramento', () => {
 		alignProjectArea(db, p, null, TODAY);
 		expect(getProject(db, p, TODAY).areaId).toBeNull();
 		expect(getItem(db, divergent).areaId).toBeNull();
+	});
+
+	it('captura e edição preenchem a área própria do item em projeto com área', () => {
+		const db = memDb();
+		const area = createNamed(db, 'areas', 'Trabalho');
+		const p = createProject(db, { name: 'P', areaId: area }, TODAY);
+		// Captura direto no projeto: herda a área como própria.
+		const a = captureItem(db, { title: 'a', state: 'next', projectId: p }, TODAY);
+		expect(getItem(db, a).areaId).toBe(area);
+		// Avulsa que entra no projeto depois: idem.
+		const b = captureItem(db, { title: 'b', state: 'next' }, TODAY);
+		updateItem(db, b, { projectId: p }, TODAY);
+		expect(getItem(db, b).areaId).toBe(area);
+		// Área explícita nunca é sobrescrita.
+		const other = createNamed(db, 'areas', 'Casa');
+		const c = captureItem(db, { title: 'c', state: 'next', areaId: other }, TODAY);
+		updateItem(db, c, { projectId: p }, TODAY);
+		expect(getItem(db, c).areaId).toBe(other);
 	});
 
 	it('projeto sequencial expõe só a primeira ação e destaca projetos sem próxima', () => {

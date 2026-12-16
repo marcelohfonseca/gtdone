@@ -396,6 +396,19 @@ const MIGRATIONS: Migration[] = [
 		up: (db) => {
 			db.exec(`ALTER TABLE projects ADD COLUMN someday_category_id INTEGER REFERENCES someday_categories(id) ON DELETE SET NULL;`);
 		}
+	},
+	{
+		version: 16,
+		name: 'backfill-inherited-areas',
+		up: (db) => {
+			// Itens sem área própria em projetos com área: a herança vira área explícita,
+			// para a tag do item refletir o que a exibição já mostrava.
+			db.exec(`
+				UPDATE items SET area_id = (SELECT p.area_id FROM projects p WHERE p.id = items.project_id)
+				WHERE area_id IS NULL AND project_id IS NOT NULL
+				AND (SELECT p.area_id FROM projects p WHERE p.id = items.project_id) IS NOT NULL
+			`);
+		}
 	}
 ];
 

@@ -192,6 +192,12 @@ export function resolveState(state: string, startsAt: number | null, today: numb
 	return state;
 }
 
+// Área do projeto (para preencher a área própria do item que entra nele sem área).
+function projectAreaId(db: DatabaseSync, projectId: number): number | null {
+	const r = db.prepare('SELECT area_id FROM projects WHERE id = ?').get(projectId) as { area_id: number | null } | undefined;
+	return r?.area_id ?? null;
+}
+
 function nextPosition(db: DatabaseSync): number {
 	const r = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM items').get();
 	return Number(r?.p ?? 0);
@@ -227,6 +233,10 @@ export function captureItem(
 		const title = cleanTitle(input.title);
 		const startsAt = input.startsAt ?? null;
 		const state = resolveState(String(input.state ?? 'inbox'), startsAt, today);
+		const projectId = input.projectId ?? null;
+		// Item em projeto com área e sem área própria: herda a área já na captura
+		// (a tag do item reflete o que a exibição mostraria por displayAreaId).
+		const areaId = input.areaId ?? (projectId != null ? projectAreaId(db, projectId) : null);
 		const now = Date.now();
 		const id = Number(
 			db
@@ -245,8 +255,8 @@ export function captureItem(
 					cleanEnergy(input.energy),
 					cleanMinutes(input.minutes),
 					input.starred ? 1 : 0,
-					input.projectId ?? null,
-					input.areaId ?? null,
+					projectId,
+					areaId,
 					input.contactId ?? null,
 					nextPosition(db),
 					now,
@@ -267,6 +277,11 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		}
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
+		// Sem área própria em projeto com área: a área do projeto vira própria
+		// (inclusive ao trocar de projeto ou limpar a área explicitamente).
+		const ownArea = input.areaId === undefined ? cur.areaId : input.areaId;
+		const areaId = ownArea ?? (projectId != null ? projectAreaId(db, projectId) : null);
 		const somedayCategoryId =
 			input.somedayCategoryId === undefined ? cur.somedayCategoryId : assertSomedayCategory(db, input.somedayCategoryId);
 		const executionMode =
@@ -285,8 +300,8 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			input.energy === undefined ? cur.energy : cleanEnergy(input.energy),
 			input.minutes === undefined ? cur.minutes : cleanMinutes(input.minutes),
 			(input.starred ?? cur.starred) ? 1 : 0,
-			input.projectId === undefined ? cur.projectId : input.projectId,
-			input.areaId === undefined ? cur.areaId : input.areaId,
+			projectId,
+			areaId,
 			input.contactId === undefined ? cur.contactId : input.contactId,
 			somedayCategoryId,
 			executionMode,

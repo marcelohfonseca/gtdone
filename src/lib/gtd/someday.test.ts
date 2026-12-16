@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations, currentVersion } from '#lib/db/migrations.ts';
-import { createSomedayCategory, listSomedayCategories } from './organize.ts';
+import { createNamed, createSomedayCategory, listSomedayCategories } from './organize.ts';
 import { captureItem, getItem, updateItem } from './items.ts';
 import { createProject, getProject, projectFromItem, updateProject } from './projects.ts';
 
@@ -18,7 +18,7 @@ describe('categorias de algum dia', () => {
 	it('a migração 14 cria someday_categories e as colunas de items', () => {
 		const db = memDb();
 		try {
-			expect(currentVersion(db)).toBe(15);
+			expect(currentVersion(db)).toBe(16);
 			const tables = (
 				db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
 			).map((r) => r.name);
@@ -44,6 +44,30 @@ describe('categorias de algum dia', () => {
 			expect(item.title).toBe('já existia');
 			expect(item.somedayCategoryId).toBeNull();
 			expect(item.executionMode).toBeNull();
+		} finally {
+			db.close();
+		}
+	});
+
+	it('a migração 16 torna explícita a área herdada do projeto', () => {
+		const db = new DatabaseSync(':memory:');
+		db.exec('PRAGMA foreign_keys = ON;');
+		try {
+			runMigrations(db, 15);
+			const area = createNamed(db, 'areas', 'Trabalho');
+			const p = createProject(db, { name: 'P', areaId: area }, TODAY);
+			// Semeado cru, sem o preenchimento da captura: só a migração deve preencher.
+			const inheriting = Number(
+				db
+					.prepare(
+						"INSERT INTO items (kind, title, state, project_id, position, created_at, updated_at) VALUES ('task', 'sem área', 'next', ?, 0, 0, 0)"
+					)
+					.run(p).lastInsertRowid
+			);
+			const loose = captureItem(db, { title: 'avulsa', state: 'next' }, TODAY);
+			runMigrations(db, 16);
+			expect(getItem(db, inheriting).areaId).toBe(area);
+			expect(getItem(db, loose).areaId).toBeNull();
 		} finally {
 			db.close();
 		}
