@@ -204,7 +204,7 @@
 			if ((e.target as HTMLElement).closest('button, a')) return false;
 			e.preventDefault();
 			row.querySelector<HTMLElement>('.title')?.click();
-		} else if (key === 't') {
+		} else if (key === 'e') {
 			e.preventDefault();
 			const opened = row.nextElementSibling?.matches('form.editor') ?? false;
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
@@ -517,7 +517,9 @@
 				{#each data.areas as a (a.id)}<option value={String(a.id)}>{a.name}</option>{/each}
 				<option value="none">{t('Sem área')}</option>
 			</select>
-			<div class="menu-wrap">
+			<!-- Fecha ao tirar o cursor (conveniência de mouse; teclado segue com Esc/clique fora). -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div class="menu-wrap" onpointerleave={(e) => { if (e.pointerType === 'mouse') newMenu = false; }}>
 				<button class="primary" onclick={() => (newMenu = !newMenu)}>＋ {t('Novo item')} ▾</button>
 				{#if newMenu}
 					<div class="menu" role="menu">
