@@ -197,6 +197,8 @@
 		padding: var(--row-pad) 0.5rem var(--row-pad) 1.15rem;
 		font-size: var(--row-font);
 		border-bottom: 1px solid var(--border);
+		/* Mesmo raio dos cartões de projeto/objetivo: a faixa de área curva igual em linhas e cartões. */
+		border-radius: 10px;
 		position: relative;
 		box-shadow: inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent));
 	}
