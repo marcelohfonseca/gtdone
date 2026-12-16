@@ -306,9 +306,32 @@ describe('projetos e encerramento', () => {
 		const a = captureItem(db, { title: 'a', state: 'next', projectId: p }, TODAY);
 		completeProject(db, p);
 		expect(listProjects(db, ['completed'])).toHaveLength(1);
-		reopenProject(db, p);
+		reopenProject(db, p, TODAY);
 		expect(listProjects(db)[0].openCount).toBe(1);
 		expect(getItem(db, a).projectName).toBe('P');
+	});
+
+	it('concluir com as ações fecha-as junto; reabrir devolve exatamente elas', () => {
+		const db = memDb();
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const a = captureItem(db, { title: 'a', projectId: pid, state: 'next' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		const r = captureItem(
+			db,
+			{ title: 'repetir', projectId: pid, state: 'next', dueAt: TODAY, recurrence: 'daily:1' },
+			TODAY
+		);
+		completeProject(db, pid, true);
+		expect(getItem(db, a)).toMatchObject({ state: 'completed', previousState: 'next' });
+		// Recorrência não gera a próxima ocorrência: o projeto está sendo encerrado.
+		expect(getItem(db, r).state).toBe('completed');
+		expect(listItems(db, 'next')).toHaveLength(0);
+		reopenProject(db, pid, TODAY);
+		expect(getItem(db, a).state).toBe('next');
+		expect(getItem(db, r).state).toBe('next');
+		// Concluída individualmente antes do projeto: permanece no Diário.
+		expect(getItem(db, done).state).toBe('completed');
 	});
 
 	it('exclui permanentemente só da lixeira e esvazia a lixeira', () => {

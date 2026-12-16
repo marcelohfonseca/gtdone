@@ -261,17 +261,49 @@ export function listProjects(
 		.map(map);
 }
 
-export function completeProject(db: DatabaseSync, id: number): void {
+// Concluir com `withItems` fecha também as ações abertas do projeto, com o mesmo
+// carimbo de completed_at: a reabertura do projeto devolve exatamente essas ações
+// (o mesmo par lixeira/restaurar). Recorrências não geram a próxima ocorrência —
+// o projeto está sendo encerrado, não cada ação.
+export function completeProject(db: DatabaseSync, id: number, withItems = false): void {
 	const now = Date.now();
 	getProject(db, id);
-	db.prepare("UPDATE projects SET state = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
+	db.exec('BEGIN;');
+	try {
+		db.prepare("UPDATE projects SET state = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
+		if (withItems) {
+			db.prepare(
+				`UPDATE items SET previous_state = state, state = 'completed', completed_at = ?, updated_at = ?
+				WHERE project_id = ? AND state NOT IN ('completed', 'trash')`
+			).run(now, now, id);
+		}
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
 }
 
-export function reopenProject(db: DatabaseSync, id: number): void {
-	if (getProject(db, id).state !== 'completed') return;
-	db.prepare(
-		"UPDATE projects SET state = 'active', completed_at = NULL, updated_at = ? WHERE id = ?"
-	).run(Date.now(), id);
+// Ações encerradas junto com o projeto (mesmo carimbo) voltam com ele; as concluídas
+// individualmente antes permanecem no Diário.
+export function reopenProject(db: DatabaseSync, id: number, today = startOfTodayUtc()): void {
+	const cur = getProject(db, id, today);
+	if (cur.state !== 'completed') return;
+	const stamp = cur.completedAt;
+	db.exec('BEGIN;');
+	try {
+		if (stamp != null) {
+			const rows = db
+				.prepare("SELECT id FROM items WHERE project_id = ? AND state = 'completed' AND completed_at = ?")
+				.all(id, stamp);
+			for (const r of rows) restoreItem(db, Number(r.id), today);
+		}
+		db.prepare("UPDATE projects SET state = 'active', completed_at = NULL, updated_at = ? WHERE id = ?").run(Date.now(), id);
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
 }
 
 // Projeto na lixeira leva junto as ações abertas; o carimbo de tempo em completed_at/updated_at

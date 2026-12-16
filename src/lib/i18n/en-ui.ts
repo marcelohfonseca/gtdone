@@ -73,6 +73,7 @@ export const EN_UI: Record<string, string> = {
 	Referência: 'Reference',
 	'Mostrar mais {n} ação(ões)': 'Show {n} more action(s)',
 	'Mostrar menos': 'Show less',
+	'Concluir também as {n} ação(ões) abertas deste projeto?': 'Also complete the {n} open action(s) of this project?',
 	Objetivos: 'Goals',
 	Objetivo: 'Goal',
 	Nenhum: 'None',

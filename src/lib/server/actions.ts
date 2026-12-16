@@ -317,8 +317,8 @@ export const appActions = {
 	},
 	updateProject: act((db, fd, _ev, today) => {
 		const id = reqId(fd);
-		if (fd.get('complete') === '1') return completeProject(db, id);
-		if (fd.get('reopen') === '1') return reopenProject(db, id);
+		if (fd.get('complete') === '1') return completeProject(db, id, fd.get('items') === '1');
+		if (fd.get('reopen') === '1') return reopenProject(db, id, today);
 		if (fd.get('trash') === '1') return trashProject(db, id);
 		if (fd.get('restore') === '1') return restoreProject(db, id, today);
 		if (fd.get('purge') === '1') return deleteProjectPermanently(db, id);

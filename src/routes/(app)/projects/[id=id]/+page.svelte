@@ -53,7 +53,11 @@
 	}
 
 	async function complete() {
-		error = (await postAction('updateProject', { id: p.id, complete: '1' })) ?? '';
+		// Ações abertas: o usuário decide se fecham junto (senão ficam fora das listas
+		// enquanto o projeto estiver concluído).
+		const items =
+			p.openCount > 0 && confirm(t('Concluir também as {n} ação(ões) abertas deste projeto?', { n: p.openCount }));
+		error = (await postAction('updateProject', { id: p.id, complete: '1', items: items ? '1' : '0' })) ?? '';
 	}
 </script>
 
