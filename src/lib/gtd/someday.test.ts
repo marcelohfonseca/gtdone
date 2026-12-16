@@ -38,7 +38,14 @@ describe('categorias de algum dia', () => {
 		db.exec('PRAGMA foreign_keys = ON;');
 		try {
 			runMigrations(db, 13);
-			const before = captureItem(db, { title: 'já existia', state: 'someday' }, TODAY);
+			// Semeado cru: captureItem grava as colunas da v14, inexistentes aqui.
+			const before = Number(
+				db
+					.prepare(
+						"INSERT INTO items (title, state, position, created_at, updated_at) VALUES ('já existia', 'someday', 0, ?, ?)"
+					)
+					.run(Date.now(), Date.now()).lastInsertRowid
+			);
 			runMigrations(db, 14);
 			const item = getItem(db, before);
 			expect(item.title).toBe('já existia');

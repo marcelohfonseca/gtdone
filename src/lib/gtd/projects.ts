@@ -312,10 +312,21 @@ export function restoreProject(db: DatabaseSync, id: number, today: number): voi
 	}
 }
 
+// Ações abertas na lixeira do projeto são excluídas junto; as concluídas ficam
+// no Diário, desvinculadas (items.project_id não tem ON DELETE, então sem isso
+// o DELETE abaixo violaria a FK).
 export function deleteProjectPermanently(db: DatabaseSync, id: number): void {
 	if (getProject(db, id).state !== 'trash') throw new GtdError('só é possível excluir projetos da lixeira');
-	db.prepare("DELETE FROM items WHERE project_id = ? AND state = 'trash'").run(id);
-	db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+	db.exec('BEGIN;');
+	try {
+		db.prepare("DELETE FROM items WHERE project_id = ? AND state = 'trash'").run(id);
+		db.prepare('UPDATE items SET project_id = NULL, updated_at = ? WHERE project_id = ?').run(Date.now(), id);
+		db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
 }
 
 export function activateScheduledProjects(db: DatabaseSync, today: number): void {

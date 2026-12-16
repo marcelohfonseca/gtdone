@@ -24,8 +24,8 @@ import {
 	listReferences
 } from './items.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas } from './projects.ts';
-import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, setNamedColor, resolveTagField } from './organize.ts';
+import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas, deleteProjectPermanently } from './projects.ts';
+import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, setNamedColor, resolveTagField, createSomedayCategory } from './organize.ts';
 import { GtdError, parseDateInput, advanceDate, parseRecurrence } from './core.ts';
 
 const TODAY = Date.UTC(2025, 5, 10);
@@ -368,7 +368,7 @@ describe('projetos e organização', () => {
 });
 
 describe('fase 5', () => {
-	it('checklist com progresso e cópia sem recorrência', () => {
+	it('checklist com progresso e cópia carregando a regra de repetição', () => {
 		const db = memDb();
 		const id = captureItem(db, { title: 'Viagem', state: 'next', dueAt: TODAY, recurrence: 'weekly:1' }, TODAY);
 		const a = addChecklistEntry(db, id, 'Passagens');
@@ -379,8 +379,21 @@ describe('fase 5', () => {
 		const copy = getItem(db, duplicateItem(db, id, TODAY));
 		expect(copy.title).toBe('Viagem (cópia)');
 		expect(copy.checklist.map((c) => c.done)).toEqual([true, false]);
-		expect(copy.recurrence).toBeNull();
+		expect(copy.recurrence).toBe('weekly:1');
 		expect(() => addChecklistEntry(db, id, '  ')).toThrow(GtdError);
+	});
+
+	it('captura, próxima ocorrência e cópia preservam categoria e modo de execução', () => {
+		const db = memDb();
+		const cat = createSomedayCategory(db, 'Um dia');
+		const id = captureItem(
+			db,
+			{ title: 'Aprender Rust', state: 'someday', somedayCategoryId: cat, executionMode: 'sequential', dueAt: TODAY, recurrence: 'weekly:1' },
+			TODAY
+		);
+		expect(getItem(db, id)).toMatchObject({ somedayCategoryId: cat, executionMode: 'sequential' });
+		const next = getItem(db, completeItem(db, id, TODAY)!);
+		expect(next).toMatchObject({ somedayCategoryId: cat, executionMode: 'sequential', recurrence: 'weekly:1' });
 	});
 
 	it('recorrência gera a próxima ocorrência uma única vez', () => {
@@ -525,6 +538,30 @@ describe('projeto na lixeira e edição em lote', () => {
 		trashProject(db, pid);
 		emptyTrash(db);
 		expect(db.prepare('SELECT COUNT(*) n FROM projects').get()!.n).toBe(0);
+	});
+
+	it('exclui projeto da lixeira mantendo as ações concluídas no Diário', () => {
+		const db = memDb();
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		trashProject(db, pid);
+		deleteProjectPermanently(db, pid);
+		expect(() => getProject(db, pid)).toThrow(GtdError);
+		const log = getItem(db, done);
+		expect(log).toMatchObject({ state: 'completed', projectId: null, projectName: null });
+		expect(listItems(db, 'logbook').map((i) => i.id)).toEqual([done]);
+	});
+
+	it('esvaziar a lixeira desvincula as ações concluídas dos projetos excluídos', () => {
+		const db = memDb();
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		trashProject(db, pid);
+		emptyTrash(db);
+		expect(() => getProject(db, pid)).toThrow(GtdError);
+		expect(getItem(db, done)).toMatchObject({ state: 'completed', projectId: null, projectName: null });
 	});
 });
 
