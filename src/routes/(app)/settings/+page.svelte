@@ -14,7 +14,8 @@
 	function applyNow(el: HTMLInputElement | HTMLSelectElement) {
 		const root = document.documentElement;
 		if (el.name === 'density') root.dataset.density = el.value;
-		else if (el.name === 'contentAlignment') root.dataset.contentAlignment = el.value;
+		// Kebab-case para casar com o atributo renderizado pelo hooks.server.
+		else if (el.name === 'contentAlignment') root.setAttribute('data-content-alignment', el.value);
 		else if (el.name === 'accent') root.dataset.accent = el.value;
 		else if (el.name === 'theme') root.dataset.theme = el.value;
 		else if (el.name === 'lang') root.lang = el.value;

@@ -49,7 +49,8 @@
 		root.dataset.theme = data.prefs.theme;
 		root.dataset.accent = data.prefs.accent;
 		root.dataset.density = data.prefs.density;
-		root.dataset.contentAlignment = data.prefs.contentAlignment;
+		// Kebab-case para casar com o atributo renderizado pelo hooks.server.
+		root.setAttribute('data-content-alignment', data.prefs.contentAlignment);
 		root.lang = data.prefs.lang;
 	});
 
