@@ -158,6 +158,18 @@ describe('engajar', () => {
 		expect(countItems(db, { area: null, tagId: null }, TODAY)).toMatchObject({ focus: 5, overdue: 3 });
 	});
 
+	it('Focus traz aguardando na data de acompanhar (e só nela)', () => {
+		const db = memDb();
+		const dueNow = captureItem(db, { title: 'cobrar hoje', state: 'waiting', startsAt: TODAY }, TODAY);
+		const duePast = captureItem(db, { title: 'cobrar atrasado', state: 'waiting', startsAt: TODAY - DAY }, TODAY);
+		captureItem(db, { title: 'acompanhar depois', state: 'waiting', startsAt: TODAY + DAY }, TODAY);
+		captureItem(db, { title: 'sem data', state: 'waiting' }, TODAY);
+		expect(listItems(db, 'waiting')).toHaveLength(4);
+		const ids = listItems(db, 'focus', undefined, TODAY).map((i) => i.id).sort();
+		expect(ids).toEqual([dueNow, duePast].sort());
+		expect(countItems(db, { area: null, tagId: null }, TODAY)).toMatchObject({ focus: 2, overdue: 0 });
+	});
+
 	it('combina filtros de energia, tempo, contato, prazo e ordena por prazo', () => {
 		const db = memDb();
 		const c = createNamed(db, 'contacts', 'Ana');

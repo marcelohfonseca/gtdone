@@ -133,8 +133,9 @@ export function buildDigest(db: DatabaseSync, today: number): { subject: string;
 	const items = listItems(db, 'focus', NO_FILTER, today);
 	const lines = items.map((i) => {
 		const late = i.dueAt != null && i.dueAt < today ? ' (atrasada)' : '';
+		const follow = i.state === 'waiting' ? ' (acompanhar)' : '';
 		const project = i.projectName ? ` — ${i.projectName}` : '';
-		return `• ${i.title}${project}${late}`;
+		return `• ${i.title}${project}${late}${follow}`;
 	});
 	return {
 		subject: `GTDone · Foco de hoje (${items.length})`,

@@ -47,7 +47,7 @@
 		})
 	);
 	const startLabel = $derived.by(() => {
-		if (item.state !== 'scheduled' || item.startsAt == null) return '';
+		if ((item.state !== 'scheduled' && item.state !== 'waiting') || item.startsAt == null) return '';
 		const fmt = prefs().dateFormat;
 		if (fmt === 'ymd') return formatDay(item.startsAt, 'ymd');
 		const sameYear = new Date(item.startsAt).getUTCFullYear() === new Date(today).getUTCFullYear();
@@ -59,6 +59,8 @@
 		const label = fmt === 'mdy' ? `${month} ${day}` : `${day} ${month}`;
 		return `${label.charAt(0).toUpperCase()}${label.slice(1)}${year}`;
 	});
+	// Em itens aguardando, a data de início é o follow-up: no dia, destaca e entra no Foco.
+	const followupDue = $derived(item.state === 'waiting' && item.startsAt != null && item.startsAt <= today);
 	const tagColor = (name: string) => tags.find((x) => x.name === name)?.color ?? null;
 	const contactColor = $derived(contacts.find((c) => c.id === item.contactId)?.color ?? null);
 	const area = $derived(item.displayAreaId == null ? null : (areas.find((a) => a.id === item.displayAreaId) ?? null));
@@ -102,7 +104,7 @@
 		<span class="badge" title={t('Referência')}><Icon name="reference" size={16} /></span>
 	{/if}
 	<button class="title" onclick={() => (open = !open)}>
-		{#if startLabel}<span class="startdate" title={t('Data de início')}>{startLabel}</span>{/if}
+		{#if startLabel}<span class="startdate" class:late={followupDue} title={item.state === 'waiting' ? t('Acompanhar em') : t('Data de início')}>{startLabel}</span>{/if}
 		{item.title}
 		{#if item.notes}<span class="muted note-ico" title={t('Tem notas')}><Icon name="edit" size={13} /></span>{/if}
 	</button>
@@ -183,6 +185,10 @@
 		padding: 0.08rem 0.45rem;
 		margin-right: 0.35rem;
 		white-space: nowrap;
+	}
+	.startdate.late {
+		background: color-mix(in srgb, var(--danger) 18%, transparent);
+		color: var(--danger);
 	}
 	.row {
 		display: flex;
