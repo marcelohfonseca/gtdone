@@ -389,6 +389,13 @@ const MIGRATIONS: Migration[] = [
 			db.exec(`ALTER TABLE items ADD COLUMN someday_category_id INTEGER REFERENCES someday_categories(id) ON DELETE SET NULL;`);
 			db.exec(`ALTER TABLE items ADD COLUMN execution_mode TEXT CHECK (execution_mode IN ('parallel', 'sequential'));`);
 		}
+	},
+	{
+		version: 15,
+		name: 'project-someday-category',
+		up: (db) => {
+			db.exec(`ALTER TABLE projects ADD COLUMN someday_category_id INTEGER REFERENCES someday_categories(id) ON DELETE SET NULL;`);
+		}
 	}
 ];
 

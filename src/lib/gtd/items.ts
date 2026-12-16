@@ -12,7 +12,7 @@ import {
 	type StateList,
 	STATE_LISTS
 } from './core.ts';
-import { ensureTagIds, parseTagNames } from './organize.ts';
+import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
 
 export type ViewFilter = {
 	area: number | 'none' | null;
@@ -155,16 +155,7 @@ function cleanMinutes(v: unknown): number | null {
 	return n;
 }
 
-// Categoria de Algum dia: vazio remove; id precisa existir.
-function cleanSomedayCategory(db: DatabaseSync, v: unknown): number | null {
-	if (v == null || v === '') return null;
-	const n = Number(v);
-	if (!Number.isInteger(n) || n < 1) throw new GtdError('categoria inválida');
-	if (!db.prepare('SELECT id FROM someday_categories WHERE id = ?').get(n)) {
-		throw new GtdError('categoria inválida');
-	}
-	return n;
-}
+// Categoria de Algum dia: vazio remove; id precisa existir (validação em organize.ts).
 
 // Guardado no item para quando ele virar projeto; vazio volta a indefinido.
 function cleanExecution(v: unknown): 'parallel' | 'sequential' | null {
@@ -263,7 +254,7 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
 		const somedayCategoryId =
-			input.somedayCategoryId === undefined ? cur.somedayCategoryId : cleanSomedayCategory(db, input.somedayCategoryId);
+			input.somedayCategoryId === undefined ? cur.somedayCategoryId : assertSomedayCategory(db, input.somedayCategoryId);
 		const executionMode =
 			input.executionMode === undefined ? cur.executionMode : cleanExecution(input.executionMode);
 		db.prepare(

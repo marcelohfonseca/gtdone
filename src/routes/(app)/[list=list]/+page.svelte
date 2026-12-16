@@ -182,13 +182,14 @@
 	contacts={data.contacts}
 	tags={data.tags}
 	somedayCategories={data.somedayCategories}
+	weaveProjects={data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory') ? data.groupedProjects : []}
 	showArea={data.filter.area == null}
 	{groupBy}
 	limitPerGroup={data.list === 'next' || data.list === 'later' ? 3 : 0}
 	emptyText={data.meta.empty}
 />
 
-{#if inactiveList}{@render projectGroup()}{/if}
+{#if inactiveList && !(data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory'))}{@render projectGroup()}{/if}
 
 <style>
 	.actions-badge {

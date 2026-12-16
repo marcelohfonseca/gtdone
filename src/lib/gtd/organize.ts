@@ -160,6 +160,17 @@ export function setSetting(db: DatabaseSync, key: string, value: string): void {
 	).run(key, value);
 }
 
+// Validação compartilhada de categoria de Algum dia (itens e projetos): vazio remove; id precisa existir.
+export function assertSomedayCategory(db: DatabaseSync, v: unknown): number | null {
+	if (v == null || v === '') return null;
+	const n = Number(v);
+	if (!Number.isInteger(n) || n < 1) throw new GtdError('categoria inválida');
+	if (!db.prepare('SELECT id FROM someday_categories WHERE id = ?').get(n)) {
+		throw new GtdError('categoria inválida');
+	}
+	return n;
+}
+
 // Categorias de Algum dia: classificação opcional de itens someday (ex.: "Viagens",
 // "Leitura") para agrupar a revisão — ideia das "categorias" de Someday/Maybe do GTD.
 // Entidade própria (não é área/contexto); nasce pelo editor, sem página de gerenciamento.

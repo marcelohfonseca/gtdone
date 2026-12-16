@@ -319,7 +319,8 @@ export const appActions = {
 				startsAt: parseDateInput(fd.get('startsAt')),
 				dueAt: parseDateInput(fd.get('dueAt')),
 				tags: split ? split.tags : fd.get('tags'),
-				executionMode: fd.get('executionMode')
+				executionMode: fd.get('executionMode'),
+				somedayCategoryId: has(fd, 'somedayCategoryId') ? optId(fd, 'somedayCategoryId') : undefined
 			},
 			today
 		);

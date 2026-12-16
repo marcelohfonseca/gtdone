@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
 	import type { Item } from '#lib/gtd/items.ts';
+	import type { Project } from '#lib/gtd/projects.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
 	import ItemRow from './ItemRow.svelte';
+	import ProjectRow from './ProjectRow.svelte';
 	import Icon from './Icon.svelte';
 	import { ENERGY_LABEL, TIME_OPTIONS, copyText, itemsAsText, minutesLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -17,6 +19,7 @@
 		contacts,
 		tags,
 		somedayCategories = [],
+		weaveProjects = [],
 		groupBy = 'none',
 		limitPerGroup = 0,
 		showArea = true,
@@ -37,10 +40,12 @@
 		showArea?: boolean;
 		// Placeholder da busca local (ex.: "Buscar no projeto…"); filtra título e notas no cliente.
 		searchWithin?: string;
+		// Projetos someday tecidos nos grupos de Área/Categoria (página Algum dia); `cover` (updated_at) vira ?v= da capa.
+		weaveProjects?: (Project & { cover?: number | string | null })[];
 		emptyText: string;
 	} = $props();
 
-	type Group = { key: string; title: string | null; href: string | null; items: Item[] };
+	type Group = { key: string; title: string | null; href: string | null; items: Item[]; projects?: (Project & { cover?: number | string | null })[] };
 
 	const prefs = usePrefs();
 	const t = useT();
@@ -130,22 +135,25 @@
 			const byArea = groupBy === 'area';
 			const noneKey = byArea ? 'a0' : 'c0';
 			const map = new Map<string, Group>();
-			for (const it of filtered) {
-				const id = byArea ? it.displayAreaId : it.somedayCategoryId;
+			const bucket = (id: number | null) => {
 				const key = `${byArea ? 'a' : 'c'}${id ?? 0}`;
-				const name = byArea
-					? areas.find((a) => a.id === id)?.name
-					: somedayCategories.find((c) => c.id === id)?.name;
 				if (!map.has(key)) {
+					const name = byArea
+						? areas.find((a) => a.id === id)?.name
+						: somedayCategories.find((c) => c.id === id)?.name;
 					map.set(key, {
 						key,
 						title: name ?? (byArea ? t('Sem área') : t('Sem categoria')),
 						href: null,
-						items: []
+						items: [],
+						projects: []
 					});
 				}
-				map.get(key)!.items.push(it);
-			}
+				return map.get(key)!;
+			};
+			for (const it of filtered) bucket(byArea ? it.displayAreaId : it.somedayCategoryId).items.push(it);
+			// Projetos someday entram nos mesmos grupos (área própria ou categoria), acima das ações.
+			for (const wp of weaveProjects) bucket(byArea ? wp.areaId : wp.somedayCategoryId).projects!.push(wp);
 			return [...map.values()].sort((a, b) => {
 				if (a.key === noneKey) return 1;
 				if (b.key === noneKey) return -1;
@@ -319,6 +327,17 @@
 		</h3>
 	{/if}
 	<div class="list">
+		{#if group.projects?.length}
+			{#each group.projects as p (p.id)}
+				<ProjectRow
+					project={p}
+					{today}
+					{areas}
+					{tags}
+					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+				/>
+			{/each}
+		{/if}
 		{#each visible(group) as item (item.id)}
 			<div
 				class="sel"

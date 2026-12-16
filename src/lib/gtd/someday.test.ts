@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { runMigrations, currentVersion } from '#lib/db/migrations.ts';
 import { createSomedayCategory, listSomedayCategories } from './organize.ts';
 import { captureItem, getItem, updateItem } from './items.ts';
-import { getProject, projectFromItem } from './projects.ts';
+import { createProject, getProject, projectFromItem, updateProject } from './projects.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
 
@@ -18,7 +18,7 @@ describe('categorias de algum dia', () => {
 	it('a migração 14 cria someday_categories e as colunas de items', () => {
 		const db = memDb();
 		try {
-			expect(currentVersion(db)).toBe(14);
+			expect(currentVersion(db)).toBe(15);
 			const tables = (
 				db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
 			).map((r) => r.name);
@@ -26,6 +26,8 @@ describe('categorias de algum dia', () => {
 			const cols = (db.prepare('PRAGMA table_info(items)').all() as { name: string }[]).map((r) => r.name);
 			expect(cols).toContain('someday_category_id');
 			expect(cols).toContain('execution_mode');
+			const pcols = (db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).map((r) => r.name);
+			expect(pcols).toContain('someday_category_id');
 		} finally {
 			db.close();
 		}
@@ -66,19 +68,36 @@ describe('categorias de algum dia', () => {
 		}
 	});
 
-	it('a execução guardada é preservada e aplicada ao virar projeto', () => {
+	it('a execução e a categoria guardadas são aplicadas ao virar projeto', () => {
 		const db = memDb();
 		try {
+			const cat = createSomedayCategory(db, 'Viagens');
 			const id = captureItem(db, { title: 'Aprender panificação', state: 'someday' }, TODAY);
-			updateItem(db, id, { executionMode: 'sequential' }, TODAY);
+			updateItem(db, id, { executionMode: 'sequential', somedayCategoryId: cat }, TODAY);
 			expect(getItem(db, id).executionMode).toBe('sequential');
 			expect(() => updateItem(db, id, { executionMode: 'mixed' }, TODAY)).toThrow();
 			const pid = projectFromItem(db, id, TODAY);
 			expect(getProject(db, pid, TODAY).executionMode).toBe('sequential');
-			// Sem preferência guardada, o projeto nasce paralelo (padrão).
+			expect(getProject(db, pid, TODAY).somedayCategoryId).toBe(cat);
+			// Sem preferência guardada, o projeto nasce paralelo e sem categoria.
 			const other = captureItem(db, { title: 'Sem preferência' }, TODAY);
 			const pid2 = projectFromItem(db, other, TODAY);
 			expect(getProject(db, pid2, TODAY).executionMode).toBe('parallel');
+			expect(getProject(db, pid2, TODAY).somedayCategoryId).toBeNull();
+		} finally {
+			db.close();
+		}
+	});
+
+	it('vincula, valida e limpa a categoria de um projeto someday', () => {
+		const db = memDb();
+		try {
+			const cat = createSomedayCategory(db, 'Ideias');
+			const pid = createProject(db, { name: 'Cruzeiro de formatura', state: 'someday', somedayCategoryId: cat }, TODAY);
+			expect(getProject(db, pid, TODAY).somedayCategoryId).toBe(cat);
+			updateProject(db, pid, { somedayCategoryId: null }, TODAY);
+			expect(getProject(db, pid, TODAY).somedayCategoryId).toBeNull();
+			expect(() => updateProject(db, pid, { somedayCategoryId: 999 }, TODAY)).toThrow();
 		} finally {
 			db.close();
 		}
