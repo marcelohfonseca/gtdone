@@ -102,6 +102,19 @@ export function loadViewFilter(
 	};
 }
 
+// Páginas de detalhe (projeto/objetivo) só fazem sentido sob o filtro global de
+// área quando o dono pertence à área filtrada; senão, o load redireciona para a
+// listagem em vez de exibir a página "vazia". Mesma semântica do cookie em loadViewFilter.
+export function areaFilterAllows(
+	raw: string | undefined,
+	ownerAreaId: number | null,
+	validAreaIds: readonly number[]
+): boolean {
+	if (raw == null || raw === '') return true;
+	if (raw === 'none') return ownerAreaId == null;
+	return validAreaIds.includes(Number(raw)) ? ownerAreaId === Number(raw) : true;
+}
+
 function optId(fd: FormData, key: string): number | null {
 	const v = String(fd.get(key) ?? '');
 	if (!v) return null;
