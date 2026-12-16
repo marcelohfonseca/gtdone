@@ -36,6 +36,7 @@
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		error = (await postAction('createGoal', { name })) ?? '';
+		if (!error) name = '';
 	}
 </script>
 
@@ -45,7 +46,13 @@
 <p class="subtitle">{t('Aonde você quer chegar. Vincule ações e projetos a cada objetivo para acompanhar o progresso.')}</p>
 
 <form class="add" onsubmit={create}>
-	<input bind:value={name} placeholder={t('Novo objetivo… (Enter para criar)')} aria-label={t('Novo objetivo')} required />
+	<input
+		bind:value={name}
+		placeholder={t('Novo objetivo… (Enter para criar)')}
+		aria-label={t('Novo objetivo')}
+		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
+		required
+	/>
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -57,7 +64,16 @@
 			{#if empty}<span class="stat"><strong>{empty}</strong> {t('sem vínculos')}</span>{/if}
 			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
 		</div>
-		<input class="filter" type="search" bind:value={query} placeholder={t('Filtrar objetivos…')} aria-label={t('Filtrar objetivos…')} />
+		<label class="within">
+			<Icon name="search" size={15} />
+			<input
+				type="search"
+				bind:value={query}
+				placeholder={t('Filtrar objetivos…')}
+				aria-label={t('Filtrar objetivos…')}
+				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
+			/>
+		</label>
 	</div>
 {/if}
 
@@ -83,6 +99,14 @@
 	.add input {
 		width: 100%;
 		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.add input:focus {
+		border-bottom-color: var(--accent);
 	}
 	.toolbar {
 		display: flex;
@@ -111,9 +135,29 @@
 	.stat.warn strong {
 		color: var(--danger);
 	}
-	.filter {
-		width: 14rem;
-		max-width: 100%;
+	/* Busca no mesmo padrão da página do projeto: ícone, sublinhada, Esc limpa. */
+	.within {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--muted);
+	}
+	.within input {
+		width: 13rem;
+		max-width: 45vw;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.2rem 0.15rem;
+		font-size: 0.85rem;
+	}
+	.within input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
+	}
+	.within input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
 	}
 	h3.section {
 		display: flex;

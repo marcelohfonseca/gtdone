@@ -5,6 +5,7 @@
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { dueInfo } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import type { Snippet } from 'svelte';
 
 	type Named = { id: number; name: string; color?: string | null };
 	let {
@@ -15,6 +16,7 @@
 		coverUrl = null,
 		draggable = false,
 		dragging = false,
+		trailing,
 		ondragstart,
 		ondragend
 	}: {
@@ -25,6 +27,8 @@
 		coverUrl?: string | null;
 		draggable?: boolean;
 		dragging?: boolean;
+		// Ação extra no fim do cartão (ex.: desvincular na página de um objetivo).
+		trailing?: Snippet;
 		ondragstart?: (e: DragEvent) => void;
 		ondragend?: (e: DragEvent) => void;
 	} = $props();
@@ -84,6 +88,9 @@
 			{#if due}<span class="due" class:late={due.late} title={t('Prazo')}>{due.text}</span>{/if}
 		</div>
 	</div>
+	{#if trailing}
+		<div class="trail">{@render trailing()}</div>
+	{/if}
 </article>
 
 <style>
@@ -99,6 +106,11 @@
 		border-radius: 10px;
 		box-shadow: inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent));
 		transition: border-color 0.12s ease, background 0.12s ease;
+	}
+	.trail {
+		display: flex;
+		align-items: center;
+		color: var(--muted);
 	}
 	.card:hover {
 		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));

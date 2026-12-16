@@ -59,6 +59,19 @@
 	.rapid input:first-child {
 		flex: 1;
 	}
+	/* Entrada minimalista: sem caixa, só o filete embaixo — a cor de destaque marca o foco. */
+	.rapid input:first-child,
+	.rapid input[type='date'] {
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.rapid input:first-child:focus,
+	.rapid input[type='date']:focus {
+		border-bottom-color: var(--accent);
+	}
 	.error {
 		color: var(--danger);
 		font-size: 0.9rem;

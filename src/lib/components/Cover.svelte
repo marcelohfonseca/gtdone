@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
 
 	// Banda de capa com menu "…": atualizar (abre o seletor de arquivo e envia direto)
@@ -28,7 +29,7 @@
 		aria-expanded={menu}
 		onclick={() => (menu = !menu)}
 	>
-		…
+		<Icon name="ellipsis" size={15} fill />
 	</button>
 	{#if menu}
 		<div class="menu" role="menu">
@@ -54,48 +55,47 @@
 <style>
 	.coverwrap {
 		position: relative;
-		margin: 0.5rem 0 0;
+		margin: 0;
 	}
 	.cover {
-		height: 9rem;
+		height: 8.5rem;
 		background-color: var(--surface-2);
 		background-size: cover;
 		background-position: center;
-		border: 1px solid var(--border);
 		border-radius: 10px;
+		box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
 	}
 	.dots {
 		position: absolute;
-		top: 0.4rem;
-		right: 0.4rem;
+		top: 0.5rem;
+		right: 0.5rem;
 		z-index: 5;
-		width: 1.7rem;
-		height: 1.7rem;
+		width: 1.8rem;
+		height: 1.8rem;
 		border: none;
 		border-radius: 50%;
-		background: rgb(0 0 0 / 0.45);
+		background: rgb(0 0 0 / 0.35);
+		backdrop-filter: blur(6px);
 		color: #fff;
-		font-size: 1rem;
-		line-height: 1;
 		cursor: pointer;
 		display: flex;
 		align-items: center;
 		justify-content: center;
 	}
 	.dots:hover {
-		background: rgb(0 0 0 / 0.65);
+		background: rgb(0 0 0 / 0.55);
 	}
 	.menu {
 		position: absolute;
-		top: 2.3rem;
-		right: 0.4rem;
+		top: 2.5rem;
+		right: 0.5rem;
 		z-index: 20;
 		min-width: 11rem;
 		padding: 0.3rem;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		border-radius: 8px;
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
 		display: flex;
 		flex-direction: column;
 	}

@@ -4,6 +4,8 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import GoalEditor from '#lib/components/GoalEditor.svelte';
 	import Cover from '#lib/components/Cover.svelte';
+	import ItemRow from '#lib/components/ItemRow.svelte';
+	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import { formatDay } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -40,6 +42,11 @@
 		if (!error) await goto('/goals');
 	}
 
+	// O checkbox do cabeçalho alterna alcançado/ativo, como o concluir dos projetos.
+	function toggleAchieved() {
+		setStatus(g.status === 'achieved' ? 'active' : 'achieved');
+	}
+
 	async function link(kind: 'item' | 'project', targetId: string, op = 'link') {
 		if (!targetId) return;
 		error = (await postAction('goalLink', { goalId: g.id, kind, targetId, op })) ?? '';
@@ -52,90 +59,256 @@
 <Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
-	<div class="card" style:--area={area?.color ?? null}>
-		<button class="title" onclick={() => (editing = true)}><Icon name="goal" size={20} />{g.name}</button>
-		{#if area}<span class="chip" style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined} style:color={area.color ?? undefined}>!{area.name}</span>{/if}
-		{#if g.dueAt}<span class="muted small">{t('Prazo')}: {formatDay(g.dueAt, prefs().dateFormat)}</span>{/if}
-		<button class="ghost" aria-label={t('Editar objetivo')} onclick={() => (editing = true)}><Icon name="chevron-down" size={15} /></button>
+	<div class="phead" style:--area={area?.color ?? null}>
+		<h1 class="titlerow">
+			<input type="checkbox" checked={g.status === 'achieved'} aria-label={t('Marcar como alcançado')} onchange={toggleAchieved} />
+			<button class="name" onclick={() => (editing = true)}>{g.name}</button>
+			{#if area}
+				<span
+					class="chip"
+					style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
+					style:color={area.color ?? undefined}
+				>!{area.name}</span>
+			{/if}
+			{#if g.dueAt}
+				<span class="due" class:late={g.dueAt < data.today}>{t('Prazo')}: {formatDay(g.dueAt, prefs().dateFormat)}</span>
+			{/if}
+			<button class="chev" aria-label={t('Editar objetivo')} onclick={() => (editing = true)}><Icon name="chevron-down" size={16} /></button>
+		</h1>
+		{#if g.description}<p class="desc">{g.description}</p>{/if}
 	</div>
-	{#if g.description}<p class="muted">{g.description}</p>{/if}
 {:else}
 	<GoalEditor goal={g} areas={data.areas} onclose={() => (editing = false)} />
 {/if}
-{#if error}<p class="error">{t.msg(error)}</p>{/if}
 
 <div class="status">
-	<span class="chip">{t(g.status === 'active' ? 'Ativo' : g.status === 'achieved' ? 'Alcançado' : 'Arquivado')}</span>
-	<progress max="100" value={pct}></progress>
+	<div class="seg" role="radiogroup" aria-label={t('Status')}>
+		{#each [['active', 'Ativo'], ['achieved', 'Alcançado'], ['archived', 'Arquivado']] as [v, label] (v)}
+			<button type="button" role="radio" aria-checked={g.status === v} class:on={g.status === v} onclick={() => setStatus(v)}>{t(label)}</button>
+		{/each}
+	</div>
+	<progress max="100" value={pct} aria-label={t('Progresso')}></progress>
 	<span class="muted small">{g.doneCount}/{g.linkCount} ({pct}%)</span>
-	{#if g.status !== 'achieved'}<button class="ghost" onclick={() => setStatus('achieved')}>{t('Marcar como alcançado')}</button>{/if}
-	{#if g.status !== 'active'}<button class="ghost" onclick={() => setStatus('active')}>{t('Reativar')}</button>{/if}
-	{#if g.status === 'active'}<button class="ghost" onclick={() => setStatus('archived')}>{t('Arquivar')}</button>{/if}
-	<button class="ghost" onclick={remove}>{t('Excluir')}</button>
+	<button class="ghost danger" onclick={remove}>{t('Excluir')}</button>
 </div>
+{#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<h3>{t('Vincular')}</h3>
-<div class="pickers">
-	<select bind:value={itemPick} onchange={() => link('item', itemPick)} aria-label={t('Vincular ação')}>
-		<option value="">{t('+ Ação…')}</option>
-		{#each data.candidateItems as i (i.id)}<option value={String(i.id)}>{i.title}</option>{/each}
-	</select>
+<h3 class="sect">{t('Projetos')}</h3>
+<div class="add">
 	<select bind:value={projectPick} onchange={() => link('project', projectPick)} aria-label={t('Vincular projeto')}>
 		<option value="">{t('+ Projeto…')}</option>
 		{#each data.candidateProjects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
 	</select>
 </div>
-
-<h3>{t('Projetos')}</h3>
-<ul>
-	{#each data.links.projects as p (p.id)}
-		<li>
-			<a href={`/projects/${p.id}`} class:done={p.state === 'completed'}>{p.name}</a>
-			<button class="ghost" aria-label={t('Desvincular')} onclick={() => link('project', String(p.id), 'unlink')}><Icon name="close" size={14} /></button>
-		</li>
-	{:else}
-		<li class="muted">{t('Nenhum projeto vinculado.')}</li>
+{#if data.linkedProjects.length}
+	{#each data.linkedProjects as p (p.id)}
+		<ProjectRow
+			project={p}
+			today={data.today}
+			areas={data.areas}
+			tags={data.tags}
+			coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+		>
+			{#snippet trailing()}
+				<button class="unlink" aria-label={t('Desvincular')} title={t('Desvincular')} onclick={() => link('project', String(p.id), 'unlink')}>
+					<Icon name="close" size={14} />
+				</button>
+			{/snippet}
+		</ProjectRow>
 	{/each}
-</ul>
+{:else}
+	<p class="empty-line">{t('Nenhum projeto vinculado.')}</p>
+{/if}
 
-<h3>{t('Ações')}</h3>
-<ul>
-	{#each data.links.items as i (i.id)}
-		<li>
-			<span class:done={i.state === 'completed'}>{i.title}</span>
-			<span class="muted small">{i.state}</span>
-			<button class="ghost" aria-label={t('Desvincular')} onclick={() => link('item', String(i.id), 'unlink')}><Icon name="close" size={14} /></button>
-		</li>
-	{:else}
-		<li class="muted">{t('Nenhuma ação vinculada.')}</li>
-	{/each}
-</ul>
+<h3 class="sect">{t('Ações')}</h3>
+<div class="add">
+	<select bind:value={itemPick} onchange={() => link('item', itemPick)} aria-label={t('Vincular ação')}>
+		<option value="">{t('+ Ação…')}</option>
+		{#each data.candidateItems as i (i.id)}<option value={String(i.id)}>{i.title}</option>{/each}
+	</select>
+</div>
+{#if data.linkedItems.length}
+	<div class="linked">
+		{#each data.linkedItems as i (i.id)}
+			<ItemRow
+				item={i}
+				today={data.today}
+				projects={data.projects}
+				areas={data.areas}
+				contacts={data.contacts}
+				tags={data.tags}
+			>
+				{#snippet trailing()}
+					<button class="unlink" aria-label={t('Desvincular')} title={t('Desvincular')} onclick={() => link('item', String(i.id), 'unlink')}>
+						<Icon name="close" size={14} />
+					</button>
+				{/snippet}
+			</ItemRow>
+		{/each}
+	</div>
+{:else}
+	<p class="empty-line">{t('Nenhuma ação vinculada.')}</p>
+{/if}
 
 <style>
-	.card {
+	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1, filete da área fechando o bloco. */
+	.phead {
+		padding: 0.9rem 0.1rem 0.75rem;
+		box-shadow: inset 0 -3px 0 var(--area, transparent);
+	}
+	.titlerow {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		padding: 1.1rem 1rem 1.1rem 1.2rem;
-		margin: 0.5rem 0 1rem;
-		background: var(--surface);
-		border-radius: 0.6rem;
-		box-shadow:
-			inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent)),
-			0 1px 4px rgb(0 0 0 / 0.14);
+		gap: 0.55rem;
+		flex-wrap: wrap;
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 400;
+		letter-spacing: 0;
 	}
-	.card .title {
+	.name {
 		all: unset;
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex: 1;
 		cursor: pointer;
-		font-size: 1.15rem;
+		font-size: 1.5rem;
 		font-weight: 600;
+		letter-spacing: -0.025em;
+		line-height: 1.2;
 	}
-	.card .title :global(svg) {
+	.name:focus-visible,
+	.chev:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 3px;
+	}
+	.due {
+		font-size: 0.85rem;
 		color: var(--muted);
+	}
+	.due.late {
+		color: var(--danger);
+	}
+	.chev {
+		all: unset;
+		cursor: pointer;
+		display: inline-flex;
+		padding: 0.3rem;
+		border-radius: 50%;
+		color: var(--muted);
+	}
+	.chev:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.desc {
+		margin: 0.45rem 0 0;
+		color: var(--muted);
+		font-size: 0.92rem;
+	}
+	.chip {
+		font-size: 0.8rem;
+		padding: 0.15rem 0.55rem;
+		border-radius: 1rem;
+		background: var(--surface-2);
+		color: var(--muted);
+	}
+	/* Linha de status/progresso: primeira fileira após o filete, como a entrada na página de projeto. */
+	.status {
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: 0.7rem;
+	}
+	.seg {
+		display: flex;
+		padding: 2px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.45rem;
+	}
+	.seg button {
+		padding: 0.2rem 0.5rem;
+		background: none;
+		border: 0;
+		border-radius: 0.3rem;
+		color: var(--text);
+		font-size: 0.82rem;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.seg button:hover:not(.on) {
+		background: color-mix(in srgb, var(--text) 8%, transparent);
+	}
+	.seg button.on {
+		background: var(--accent);
+		color: #fff;
+	}
+	.seg button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.status progress {
+		flex: none;
+		width: 9rem;
+		max-width: 40vw;
+		height: 0.55rem;
+		accent-color: var(--accent);
+	}
+	.status .danger {
+		margin-left: auto;
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.status .danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
+	}
+	.sect {
+		margin: 1.5rem 0 0.5rem;
+		font-size: 0.85rem;
+		line-height: 1.35;
+		text-transform: uppercase;
+		letter-spacing: 0.055em;
+		color: var(--muted);
+	}
+	/* Vínculo como fileira sublinhada no topo de cada seção, na linguagem da entrada rápida. */
+	.add {
+		margin: 0 0 0.6rem;
+	}
+	.add select {
+		width: 100%;
+		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.35rem 0.1rem;
+		font-size: 0.9rem;
+		color: var(--muted);
+	}
+	.add select:focus {
+		border-bottom-color: var(--accent);
+		color: var(--text);
+	}
+	/* Vínculos: cartões e linhas reais; desvincular fica no fim, discreto até o hover. */
+	.unlink {
+		all: unset;
+		cursor: pointer;
+		display: inline-flex;
+		padding: 0.3rem;
+		border-radius: 50%;
+		color: var(--muted);
+	}
+	.unlink:hover {
+		background: var(--surface-2);
+		color: var(--danger);
+	}
+	.unlink:focus-visible {
+		outline: 2px solid var(--accent);
+	}
+	.empty-line {
+		margin: 0.3rem 0 0.6rem;
+		color: var(--muted);
+		font-size: 0.9rem;
 	}
 	.muted {
 		color: var(--muted);
@@ -143,32 +316,9 @@
 	.small {
 		font-size: 0.8rem;
 	}
-	.status,
-	.pickers {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		flex-wrap: wrap;
-	}
-	.pickers select {
-		max-width: 100%;
-	}
-	ul {
-		list-style: none;
-		padding: 0;
-	}
-	li {
-		display: flex;
-		gap: 0.75rem;
-		align-items: center;
-		padding: 0.5rem 0;
-		border-bottom: 1px solid var(--border);
-	}
-	.done {
-		text-decoration: line-through;
-		color: var(--muted);
-	}
 	.error {
 		color: var(--danger);
+		margin: 0.45rem 0 0;
+		font-size: 0.9rem;
 	}
 </style>

@@ -27,7 +27,9 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 			? allItems
 			: focusView === 'starred'
 				? allItems.filter((item) => item.starred)
-				: allItems.filter((item) => item.kind === 'task' && item.dueAt != null && item.dueAt < today);
+				: focusView === 'waiting'
+					? allItems.filter((item) => item.state === 'waiting')
+					: allItems.filter((item) => item.kind === 'task' && item.dueAt != null && item.dueAt < today);
 	return {
 		list,
 		groupBy: parseItemGrouping(url.searchParams.get('group')),

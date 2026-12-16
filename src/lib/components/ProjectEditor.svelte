@@ -51,6 +51,21 @@
 	let dueAt = $state(toDateInput(p.dueAt));
 	// svelte-ignore state_referenced_locally
 	let mode = $state<string>(p.executionMode);
+	// Categoria de Algum dia: vincula projetos someday (mesma lista de itens, criação pelo editor).
+	// svelte-ignore state_referenced_locally
+	let catId = $state(p.somedayCategoryId == null ? '' : String(p.somedayCategoryId));
+	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
+	const catSummary = $derived(somedayCategories.find((c) => String(c.id) === catId)?.name ?? '');
+	const isSomeday = $derived(st === 'someday');
+
+	async function newCategory() {
+		const name = prompt(t('Nome da categoria:'))?.trim();
+		if (!name) return;
+		const err = await postAction('createSomedayCategory', { name });
+		if (err) return void (error = err);
+		const made = somedayCategories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+		if (made) catId = String(made.id);
+	}
 	// svelte-ignore state_referenced_locally
 	const areaName = areas.find((a) => a.id === p.areaId)?.name;
 	// svelte-ignore state_referenced_locally
@@ -61,7 +76,7 @@
 
 	// Alterações pendentes (a partir do estado, não do DOM) e comportamento comum dos editores.
 	let form = $state<HTMLFormElement>();
-	const current = $derived(JSON.stringify([name, desiredOutcome, notes, st, startsAt, dueAt, mode, tagText]));
+	const current = $derived(JSON.stringify([name, desiredOutcome, notes, st, startsAt, dueAt, mode, tagText, catId]));
 	const tracker = createDirty(() => current);
 	const dirty = $derived(tracker.dirty);
 	const ui = createEditorUi({
@@ -135,7 +150,8 @@
 			dueAt,
 			startsAt,
 			executionMode: mode,
-			tags: tagText
+			tags: tagText,
+			somedayCategoryId: catId
 		});
 		busy = false;
 		if (err) error = err;
@@ -202,6 +218,22 @@
 	<PropPopover id="tags" icon="tags" label={t('Tags')} value={tagSummary} open={ui.panel === 'tags'} ontoggle={() => ui.toggle('tags')} onescape={() => ui.closePanel()}>
 		<TagPicker bind:value={tagText} {areas} {contacts} {tags} allowContacts={false} />
 	</PropPopover>
+
+	{#if isSomeday || !!catId}
+		<PropPopover id="category" icon="category" label={t('Categoria')} value={catSummary} extra show={ui.more || isSomeday || !!catId || ui.panel === 'category'} open={ui.panel === 'category'} ontoggle={() => ui.toggle('category')} onescape={() => ui.closePanel()}>
+			<div class="pbody" role="listbox" aria-label={t('Categoria')}>
+				<button type="button" role="option" class="opt" aria-selected={catId === ''} onclick={() => { catId = ''; ui.closePanel(); }}>
+					{t('Sem categoria')}{#if catId === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+				</button>
+				{#each somedayCategories as c (c.id)}
+					<button type="button" role="option" class="opt" aria-selected={catId === String(c.id)} onclick={() => { catId = String(c.id); ui.closePanel(); }}>
+						{c.name}{#if catId === String(c.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+				{/each}
+				<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}>＋ {t('Nova categoria…')}</button>
+			</div>
+		</PropPopover>
+	{/if}
 
 	<PropPopover id="due" icon="due" label={t('Prazo')} value={dayLabel(dueAt)} open={ui.panel === 'due'} ontoggle={() => ui.toggle('due')} onescape={() => ui.closePanel()}>
 		<div class="pbody pad">

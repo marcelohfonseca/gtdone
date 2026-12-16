@@ -12,7 +12,7 @@ import {
 	type StateList,
 	STATE_LISTS
 } from './core.ts';
-import { ensureTagIds, parseTagNames } from './organize.ts';
+import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
 
 export type ViewFilter = {
 	area: number | 'none' | null;
@@ -53,6 +53,10 @@ export type Item = {
 	displayAreaId: number | null;
 	contactId: number | null;
 	contactName: string | null;
+	/** Categoria de Algum dia (classificação opcional de itens someday). */
+	somedayCategoryId: number | null;
+	/** Modo de execução preservado para quando o item virar projeto. */
+	executionMode: 'parallel' | 'sequential' | null;
 	position: number;
 	completedAt: number | null;
 	tags: string[];
@@ -75,6 +79,8 @@ export type ItemInput = {
 	tags?: unknown;
 	recurrence?: unknown;
 	kind?: 'task' | 'reference';
+	somedayCategoryId?: number | null;
+	executionMode?: unknown;
 };
 
 const SELECT = `
@@ -111,6 +117,8 @@ function mapItem(r: Record<string, unknown>): Item {
 		displayAreaId: numOrNull(r.area_id) ?? numOrNull(r.project_area_id),
 		contactId: numOrNull(r.delegated_to_id),
 		contactName: r.contact_name == null ? null : String(r.contact_name),
+		somedayCategoryId: numOrNull(r.someday_category_id),
+		executionMode: r.execution_mode === 'sequential' ? 'sequential' : r.execution_mode === 'parallel' ? 'parallel' : null,
 		position: Number(r.position),
 		completedAt: numOrNull(r.completed_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
@@ -125,6 +133,20 @@ export function getItem(db: DatabaseSync, id: number): Item {
 	const row = db.prepare(`${SELECT} WHERE i.id = ?`).get(id);
 	if (!row) throw new GtdError('item não encontrado', 404);
 	return mapItem(row);
+}
+
+// Itens por ids, na ordem recebida (usado pelos vínculos de objetivo).
+export function listItemsByIds(db: DatabaseSync, ids: number[]): Item[] {
+	if (!ids.length) return [];
+	const marks = ids.map(() => '?').join(',');
+	const rows = db
+		.prepare(`${SELECT} WHERE i.id IN (${marks})`)
+		.all(...ids) as Record<string, unknown>[];
+	const byId = new Map(rows.map((r) => [Number(r.id), r]));
+	return ids
+		.map((id) => byId.get(id))
+		.filter((r): r is Record<string, unknown> => r != null)
+		.map(mapItem);
 }
 
 function cleanTitle(v: unknown): string {
@@ -145,6 +167,16 @@ function cleanMinutes(v: unknown): number | null {
 	const n = Number(v);
 	if (!Number.isInteger(n) || n <= 0) throw new GtdError('tempo inválido');
 	return n;
+}
+
+// Categoria de Algum dia: vazio remove; id precisa existir (validação em organize.ts).
+
+// Guardado no item para quando ele virar projeto; vazio volta a indefinido.
+function cleanExecution(v: unknown): 'parallel' | 'sequential' | null {
+	if (v == null || v === '') return null;
+	const s = String(v);
+	if (s !== 'parallel' && s !== 'sequential') throw new GtdError('modo de execução inválido');
+	return s;
 }
 
 // Estados "de lista" respeitam a data de início: futura => agendada; vencida => próxima.
@@ -235,9 +267,14 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		}
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined ? cur.somedayCategoryId : assertSomedayCategory(db, input.somedayCategoryId);
+		const executionMode =
+			input.executionMode === undefined ? cur.executionMode : cleanExecution(input.executionMode);
 		db.prepare(
 			`UPDATE items SET title = ?, notes = ?, state = ?, due_at = ?, starts_at = ?, energy = ?,
-				minutes = ?, starred = ?, project_id = ?, area_id = ?, delegated_to_id = ?, updated_at = ?
+				minutes = ?, starred = ?, project_id = ?, area_id = ?, delegated_to_id = ?,
+				someday_category_id = ?, execution_mode = ?, updated_at = ?
 			WHERE id = ?`
 		).run(
 			cleanTitle(input.title ?? cur.title),
@@ -251,6 +288,8 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			input.projectId === undefined ? cur.projectId : input.projectId,
 			input.areaId === undefined ? cur.areaId : input.areaId,
 			input.contactId === undefined ? cur.contactId : input.contactId,
+			somedayCategoryId,
+			executionMode,
 			Date.now(),
 			id
 		);

@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { GtdError, startOfTodayUtc } from './core.ts';
-import { ensureTagIds, parseTagNames } from './organize.ts';
+import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
 import { type ViewFilter, NO_FILTER, getItem, restoreItem } from './items.ts';
 
 export const PROJECT_STATES = ['active', 'later', 'scheduled', 'someday'] as const;
@@ -26,6 +26,8 @@ export type Project = {
 	executionMode: 'parallel' | 'sequential';
 	// Ativo sem nenhuma ação disponível em Próximas.
 	stalled: boolean;
+	// Categoria de Algum dia (para projetos someday na página /someday).
+	somedayCategoryId: number | null;
 };
 
 export type ProjectInput = {
@@ -38,6 +40,7 @@ export type ProjectInput = {
 	dueAt?: number | null;
 	tags?: unknown;
 	executionMode?: unknown;
+	somedayCategoryId?: number | null;
 };
 
 const SELECT = `
@@ -77,7 +80,8 @@ function map(r: Record<string, unknown>): Project {
 		overdueCount: Number(r.overdue_count),
 		nextAction: r.next_action == null ? null : String(r.next_action),
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : 'parallel',
-		stalled: r.state === 'active' && Number(r.next_count) === 0
+		stalled: r.state === 'active' && Number(r.next_count) === 0,
+		somedayCategoryId: num(r.someday_category_id)
 	};
 }
 
@@ -85,6 +89,20 @@ export function getProject(db: DatabaseSync, id: number, today = startOfTodayUtc
 	const r = db.prepare(`${SELECT} WHERE p.id = ?`).get(today, id);
 	if (!r) throw new GtdError('projeto não encontrado', 404);
 	return map(r);
+}
+
+// Projetos por ids, na ordem recebida (usado pelos vínculos de objetivo).
+export function listProjectsByIds(db: DatabaseSync, ids: number[], today = startOfTodayUtc()): Project[] {
+	if (!ids.length) return [];
+	const marks = ids.map(() => '?').join(',');
+	const rows = db
+		.prepare(`${SELECT} WHERE p.id IN (${marks})`)
+		.all(today, ...ids) as Record<string, unknown>[];
+	const byId = new Map(rows.map((r) => [Number(r.id), r]));
+	return ids
+		.map((id) => byId.get(id))
+		.filter((r): r is Record<string, unknown> => r != null)
+		.map(map);
 }
 
 function resolveState(state: string, startsAt: number | null, today: number): ProjectState {
@@ -114,13 +132,15 @@ export function createProject(db: DatabaseSync, input: ProjectInput, today: numb
 	if (!name) throw new GtdError('informe o nome do projeto');
 	const startsAt = input.startsAt ?? null;
 	const state = resolveState(String(input.state ?? 'active'), startsAt, today);
+	const somedayCategoryId =
+		input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
 	const now = Date.now();
 	const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM projects').get();
 	const id = Number(
 		db
 			.prepare(
 				`INSERT INTO projects (name, desired_outcome, notes, state, area_id, starts_at, due_at,
-					execution_mode, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+					execution_mode, someday_category_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.run(
 				name,
@@ -131,6 +151,7 @@ export function createProject(db: DatabaseSync, input: ProjectInput, today: numb
 				startsAt,
 				input.dueAt ?? null,
 				cleanMode(input.executionMode, 'parallel'),
+				somedayCategoryId,
 				Number(pos?.p ?? 0),
 				now,
 				now
@@ -154,9 +175,11 @@ export function updateProject(
 	if (!name) throw new GtdError('informe o nome do projeto');
 	const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 	const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+	const somedayCategoryId =
+		input.somedayCategoryId === undefined ? cur.somedayCategoryId : assertSomedayCategory(db, input.somedayCategoryId);
 	db.prepare(
 		`UPDATE projects SET name = ?, desired_outcome = ?, notes = ?, state = ?, area_id = ?,
-			starts_at = ?, due_at = ?, execution_mode = ?, updated_at = ? WHERE id = ?`
+			starts_at = ?, due_at = ?, execution_mode = ?, someday_category_id = ?, updated_at = ? WHERE id = ?`
 	).run(
 		name,
 		String(input.desiredOutcome ?? cur.desiredOutcome),
@@ -166,6 +189,7 @@ export function updateProject(
 		startsAt,
 		input.dueAt === undefined ? cur.dueAt : input.dueAt,
 		cleanMode(input.executionMode, cur.executionMode),
+		somedayCategoryId,
 		Date.now(),
 		id
 	);
@@ -260,14 +284,22 @@ export function activateScheduledProjects(db: DatabaseSync, today: number): void
 	).run(Date.now(), today);
 }
 
-// Transforma uma ação em projeto: o título vira o nome e a ação sai da lista.
+// Transforma uma ação em projeto: o título vira o nome, a execução guardada é aplicada
+// e a ação sai da lista.
 export function projectFromItem(db: DatabaseSync, itemId: number, today: number): number {
 	const item = getItem(db, itemId);
 	db.exec('BEGIN;');
 	try {
 		const id = createProject(
 			db,
-			{ name: item.title, notes: item.notes, areaId: item.areaId, tags: item.tags.join(',') },
+			{
+				name: item.title,
+				notes: item.notes,
+				areaId: item.areaId,
+				tags: item.tags.join(','),
+				executionMode: item.executionMode ?? undefined,
+				somedayCategoryId: item.somedayCategoryId ?? undefined
+			},
 			today
 		);
 		db.prepare("UPDATE items SET state = 'trash', previous_state = ?, updated_at = ? WHERE id = ?").run(

@@ -125,12 +125,29 @@
 	);
 
 	let projectQuery = $state('');
+	// Categoria de Algum dia e execução guardada (para quando o item virar projeto).
+	// svelte-ignore state_referenced_locally
+	let catId = $state(item.somedayCategoryId == null ? '' : String(item.somedayCategoryId));
+	// svelte-ignore state_referenced_locally
+	let execMode = $state(item.executionMode ?? '');
+	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
+	const catSummary = $derived(somedayCategories.find((c) => String(c.id) === catId)?.name ?? '');
+	const isSomeday = $derived(st === 'someday');
+
+	async function newCategory() {
+		const name = prompt(t('Nome da categoria:'))?.trim();
+		if (!name) return;
+		const err = await postAction('createSomedayCategory', { name });
+		if (err) return void (error = err);
+		const made = somedayCategories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+		if (made) catId = String(made.id);
+	}
 
 	// Alterações pendentes (a partir do estado, não do DOM) e comportamento comum dos editores
 	// (um popup aberto por vez, Esc/clique fora, Ctrl+Enter) vêm de editor-ui.svelte.ts.
 	let form = $state<HTMLFormElement>();
 	const current = $derived(
-		JSON.stringify([title, notes, minutes, energy, dueAt, projectId, st, startsAt, contactId, tagText, recValue])
+		JSON.stringify([title, notes, minutes, energy, dueAt, projectId, st, startsAt, contactId, tagText, recValue, catId, execMode])
 	);
 	const tracker = createDirty(() => current);
 	const dirty = $derived(tracker.dirty);
@@ -246,7 +263,10 @@
 			contactId,
 			tags: tagText,
 			recurrence: recValue,
-			starred: item.starred ? '1' : '0'
+			starred: item.starred ? '1' : '0',
+			// Sempre enviados para itens Algum dia: vazio limpa a categoria/execução.
+			somedayCategoryId: catId,
+			executionMode: execMode
 		});
 		busy = false;
 		if (err) error = err;
@@ -387,6 +407,40 @@
 				<TagPicker bind:value={tagText} {areas} {contacts} {tags} />
 			</PropPopover>
 
+			{#if isSomeday || !!catId}
+				<PropPopover id="category" icon="category" label={t('Categoria')} value={catSummary} extra show={more || isSomeday || !!catId || panel === 'category'} disabled={readOnly} open={panel === 'category'} ontoggle={() => toggle('category')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Categoria')}>
+					<button type="button" role="option" class="opt" aria-selected={catId === ''} onclick={() => { catId = ''; closePanel(); }}>
+						{t('Sem categoria')}{#if catId === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					{#each somedayCategories as c (c.id)}
+						<button type="button" role="option" class="opt" aria-selected={catId === String(c.id)} onclick={() => { catId = String(c.id); closePanel(); }}>
+							{c.name}{#if catId === String(c.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					{/each}
+					<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}>＋ {t('Nova categoria…')}</button>
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!execMode}
+			<PropPopover id="exec" icon="sequence" label={t('Execução')} value={execMode === 'sequential' ? t('Sequencial') : execMode === 'parallel' ? t('Paralela') : ''} extra show={more || isSomeday || !!execMode || panel === 'exec'} disabled={readOnly} open={panel === 'exec'} ontoggle={() => toggle('exec')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Execução')}>
+					<small class="sec">{t('Guardado para quando o item virar projeto.')}</small>
+					<button type="button" role="option" class="opt" aria-selected={execMode === ''} onclick={() => { execMode = ''; closePanel(); }}>
+						{t('Sem preferência')}{#if execMode === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					<button type="button" role="option" class="opt" aria-selected={execMode === 'parallel'} onclick={() => { execMode = 'parallel'; closePanel(); }}>
+						{t('Paralela')}{#if execMode === 'parallel'}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					<button type="button" role="option" class="opt" aria-selected={execMode === 'sequential'} onclick={() => { execMode = 'sequential'; closePanel(); }}>
+						{t('Sequencial')}{#if execMode === 'sequential'}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!minutes}
 			<PropPopover id="time" icon="time" label={t('Tempo')} value={timeSummary} disabled={readOnly} open={panel === 'time'} ontoggle={() => toggle('time')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Tempo')}>
 					<button type="button" role="option" class="opt" aria-selected={minutes === ''} onclick={() => { minutes = ''; closePanel(); }}>
@@ -399,7 +453,9 @@
 					{/each}
 				</div>
 			</PropPopover>
+			{/if}
 
+			{#if !isSomeday || !!energy}
 			<PropPopover id="energy" icon="energy" label={t('Energia')} value={energySummary} disabled={readOnly} open={panel === 'energy'} ontoggle={() => toggle('energy')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Energia')}>
 					<button type="button" role="option" class="opt" aria-selected={energy === ''} onclick={() => { energy = ''; closePanel(); }}>
@@ -412,7 +468,9 @@
 					{/each}
 				</div>
 			</PropPopover>
+			{/if}
 
+			{#if !isSomeday || !!dueAt}
 			<PropPopover id="due" icon="due" label={t('Prazo')} value={dayLabel(dueAt)} disabled={readOnly} open={panel === 'due'} ontoggle={() => toggle('due')} onescape={() => closePanel()}>
 				<div class="pbody pad">
 					<div class="quick">
@@ -424,9 +482,11 @@
 					{#if dueAt}<button type="button" class="opt danger" onclick={() => { dueAt = ''; closePanel(); }}>{t('Remover data')}</button>{/if}
 				</div>
 			</PropPopover>
+			{/if}
 
 			<PropPopover id="more" icon={undefined} label={t('Mais propriedades')} text="···" narrowOnly open={more} ontoggle={() => (ui.more = !more)} />
 
+			{#if !isSomeday || !!startsAt}
 			<PropPopover id="start" icon="start" label={st === 'waiting' ? t('Acompanhar') : t('Início')} value={dayLabel(startsAt)} extra show={more || !!startsAt || panel === 'start'} disabled={readOnly} open={panel === 'start'} ontoggle={() => toggle('start')} onescape={() => closePanel()}>
 				<div class="pbody pad">
 					<div class="quick">
@@ -438,7 +498,9 @@
 					{#if startsAt}<button type="button" class="opt danger" onclick={() => { setStart(''); closePanel(); }}>{t('Remover data')}</button>{/if}
 				</div>
 			</PropPopover>
+			{/if}
 
+			{#if !isSomeday || !!recValue}
 			<PropPopover id="repeat" icon="repeat" label={t('Repetir')} value={recValue ? recurrenceLabel(recValue, prefs().lang, prefs().dateFormat) : ''} extra show={more || !!recValue || panel === 'repeat'} disabled={readOnly} open={panel === 'repeat'} ontoggle={() => toggle('repeat')} onescape={() => closePanel()}>
 				<div class="pbody pad">
 					<div class="line">
@@ -465,7 +527,9 @@
 					{/if}
 				</div>
 			</PropPopover>
+			{/if}
 
+			{#if !isSomeday || !!projectId}
 			<PropPopover id="project" icon="project" label={t('Projeto')} value={projectSummary} extra show={more || !!projectSummary || panel === 'project'} disabled={readOnly} open={panel === 'project'} ontoggle={() => toggle('project')} onescape={() => closePanel()}>
 				{#if projects.length > 7}
 					<div class="phead"><input data-autofocus bind:value={projectQuery} placeholder={t('Buscar…')} aria-label={t('Projeto')} autocomplete="off" /></div>
@@ -483,7 +547,9 @@
 					{/each}
 				</div>
 			</PropPopover>
+			{/if}
 
+			{#if !isSomeday || goalCurrent != null}
 			<PropPopover id="goal" icon="goal" label={t('Objetivo')} value={goalSummary} extra show={more || !!goalSummary || panel === 'goal'} disabled={readOnly} open={panel === 'goal'} ontoggle={() => toggle('goal')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Objetivo')}>
 					<button type="button" role="option" class="opt" aria-selected={goalCurrent == null} onclick={() => pickGoal('')}>
@@ -496,6 +562,7 @@
 					{/each}
 				</div>
 			</PropPopover>
+			{/if}
 {/snippet}
 
 <EditorCard bind:form {areaColor} onsubmit={submit} onclose={ui.closeClicked} {main} {side} />

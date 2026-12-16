@@ -5,6 +5,7 @@
 	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { Item } from '#lib/gtd/items.ts';
+	import type { Snippet } from 'svelte';
 	import Grip from './Grip.svelte';
 	import ItemEditor from './ItemEditor.svelte';
 
@@ -19,6 +20,7 @@
 		showProject = true,
 		showArea = true,
 		selecting = false,
+		trailing,
 		onmove
 	}: {
 		item: Item;
@@ -30,6 +32,8 @@
 		showProject?: boolean;
 		showArea?: boolean;
 		selecting?: boolean;
+		// Ação extra no fim da linha (ex.: desvincular na página de um objetivo).
+		trailing?: Snippet;
 		onmove?: (id: number, dir: -1 | 1) => void;
 	} = $props();
 
@@ -166,6 +170,9 @@
 			</div>
 		{/if}
 	</div>
+	{#if trailing}
+		<div class="trail">{@render trailing()}</div>
+	{/if}
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 {#if open}
@@ -197,6 +204,8 @@
 		padding: var(--row-pad) 0.5rem var(--row-pad) 1.15rem;
 		font-size: var(--row-font);
 		border-bottom: 1px solid var(--border);
+		/* Mesmo raio dos cartões de projeto/objetivo: a faixa de área curva igual em linhas e cartões. */
+		border-radius: 10px;
 		position: relative;
 		box-shadow: inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent));
 	}
@@ -279,6 +288,11 @@
 	}
 	.menu-wrap {
 		position: relative;
+	}
+	.trail {
+		display: flex;
+		align-items: center;
+		color: var(--muted);
 	}
 	.menu {
 		position: absolute;

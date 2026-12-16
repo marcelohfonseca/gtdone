@@ -54,7 +54,7 @@ import {
 } from '#lib/gtd/kanban.ts';
 import { loadPreferences, type Preferences } from '#lib/gtd/preferences.ts';
 import { secureCookies } from '#lib/server/session-cookie.ts';
-import { listNamed, resolveTagField } from '#lib/gtd/organize.ts';
+import { listNamed, resolveTagField, createSomedayCategory } from '#lib/gtd/organize.ts';
 import { parseQuickAdd } from '#lib/nlp/quick-add.ts';
 import { getDb } from './db.ts';
 
@@ -102,6 +102,19 @@ export function loadViewFilter(
 	};
 }
 
+// Páginas de detalhe (projeto/objetivo) só fazem sentido sob o filtro global de
+// área quando o dono pertence à área filtrada; senão, o load redireciona para a
+// listagem em vez de exibir a página "vazia". Mesma semântica do cookie em loadViewFilter.
+export function areaFilterAllows(
+	raw: string | undefined,
+	ownerAreaId: number | null,
+	validAreaIds: readonly number[]
+): boolean {
+	if (raw == null || raw === '') return true;
+	if (raw === 'none') return ownerAreaId == null;
+	return validAreaIds.includes(Number(raw)) ? ownerAreaId === Number(raw) : true;
+}
+
 function optId(fd: FormData, key: string): number | null {
 	const v = String(fd.get(key) ?? '');
 	if (!v) return null;
@@ -133,6 +146,8 @@ function readItemInput(fd: FormData): ItemInput {
 	if (has(fd, 'contactId')) input.contactId = optId(fd, 'contactId');
 	if (has(fd, 'tags')) input.tags = fd.get('tags');
 	if (has(fd, 'recurrence')) input.recurrence = fd.get('recurrence');
+	if (has(fd, 'somedayCategoryId')) input.somedayCategoryId = optId(fd, 'somedayCategoryId');
+	if (has(fd, 'executionMode')) input.executionMode = fd.get('executionMode');
 	if (fd.get('starred') === '1') input.starred = true;
 	if (fd.get('kind') === 'reference') input.kind = 'reference';
 	return input;
@@ -244,6 +259,9 @@ export const appActions = {
 	restore: act((db, fd, _ev, today) => restoreItem(db, reqId(fd), today)),
 	star: act((db, fd) => setStarred(db, reqId(fd), fd.get('starred') === '1')),
 	kind: act((db, fd) => setKind(db, reqId(fd), String(fd.get('kind') ?? ''))),
+	createSomedayCategory: act((db, fd) => {
+		createSomedayCategory(db, fd.get('name'));
+	}),
 	reorder: act((db, fd) => {
 		const ids = String(fd.get('ids') ?? '')
 			.split(',')
@@ -301,7 +319,8 @@ export const appActions = {
 				startsAt: parseDateInput(fd.get('startsAt')),
 				dueAt: parseDateInput(fd.get('dueAt')),
 				tags: split ? split.tags : fd.get('tags'),
-				executionMode: fd.get('executionMode')
+				executionMode: fd.get('executionMode'),
+				somedayCategoryId: has(fd, 'somedayCategoryId') ? optId(fd, 'somedayCategoryId') : undefined
 			},
 			today
 		);

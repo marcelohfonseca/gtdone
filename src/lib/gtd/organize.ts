@@ -159,3 +159,39 @@ export function setSetting(db: DatabaseSync, key: string, value: string): void {
 		'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
 	).run(key, value);
 }
+
+// Validação compartilhada de categoria de Algum dia (itens e projetos): vazio remove; id precisa existir.
+export function assertSomedayCategory(db: DatabaseSync, v: unknown): number | null {
+	if (v == null || v === '') return null;
+	const n = Number(v);
+	if (!Number.isInteger(n) || n < 1) throw new GtdError('categoria inválida');
+	if (!db.prepare('SELECT id FROM someday_categories WHERE id = ?').get(n)) {
+		throw new GtdError('categoria inválida');
+	}
+	return n;
+}
+
+// Categorias de Algum dia: classificação opcional de itens someday (ex.: "Viagens",
+// "Leitura") para agrupar a revisão — ideia das "categorias" de Someday/Maybe do GTD.
+// Entidade própria (não é área/contexto); nasce pelo editor, sem página de gerenciamento.
+export type SomedayCategory = { id: number; name: string };
+
+export function listSomedayCategories(db: DatabaseSync): SomedayCategory[] {
+	return db
+		.prepare('SELECT id, name FROM someday_categories ORDER BY name COLLATE NOCASE')
+		.all()
+		.map((r) => ({ id: Number(r.id), name: String(r.name) }));
+}
+
+export function createSomedayCategory(db: DatabaseSync, name: unknown): number {
+	const n = cleanName(name);
+	if (db.prepare('SELECT id FROM someday_categories WHERE lower(name) = lower(?)').get(n)) {
+		throw new GtdError('já existe com esse nome');
+	}
+	const now = Date.now();
+	return Number(
+		db
+			.prepare('INSERT INTO someday_categories (name, created_at, updated_at) VALUES (?, ?, ?)')
+			.run(n, now, now).lastInsertRowid
+	);
+}
