@@ -36,6 +36,16 @@
 	let scheduleItemId = $state<number | null>(null);
 	let scheduleDate = $state('');
 	let scheduleError = $state('');
+	// Menu "Novo item": tolerância de tempo ao tirar o cursor — atravessar o espaçamento
+	// entre o botão e a caixa não fecha; só fecha se o cursor não voltar em ~350ms.
+	let newMenuClose: ReturnType<typeof setTimeout> | undefined;
+	function armNewMenuClose() {
+		clearTimeout(newMenuClose);
+		newMenuClose = setTimeout(() => (newMenu = false), 350);
+	}
+	function cancelNewMenuClose() {
+		clearTimeout(newMenuClose);
+	}
 
 	const path = $derived(page.url.pathname);
 	$effect(() => {
@@ -517,10 +527,14 @@
 				{#each data.areas as a (a.id)}<option value={String(a.id)}>{a.name}</option>{/each}
 				<option value="none">{t('Sem área')}</option>
 			</select>
-			<!-- Fecha ao tirar o cursor (conveniência de mouse; teclado segue com Esc/clique fora). -->
+			<!-- Fecha ao tirar o cursor com tolerância de 350ms (reentrar cancela); só mouse. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
-			<div class="menu-wrap" onpointerleave={(e) => { if (e.pointerType === 'mouse') newMenu = false; }}>
-				<button class="primary" onclick={() => (newMenu = !newMenu)}>＋ {t('Novo item')} ▾</button>
+			<div
+				class="menu-wrap"
+				onpointerenter={cancelNewMenuClose}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') armNewMenuClose(); }}
+			>
+				<button class="primary" onclick={() => { cancelNewMenuClose(); newMenu = !newMenu; }}>＋ {t('Novo item')} ▾</button>
 				{#if newMenu}
 					<div class="menu" role="menu">
 						<span class="menu-title">{t('Criar novo…')}</span>
