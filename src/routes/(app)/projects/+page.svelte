@@ -76,7 +76,16 @@
 			{#if stalled}<span class="stat warn"><strong>{stalled}</strong> {t('sem próxima ação')}</span>{/if}
 			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
 		</div>
-		<input class="filter" type="search" bind:value={query} placeholder={t('Filtrar projetos…')} aria-label={t('Filtrar projetos…')} />
+		<label class="within">
+			<Icon name="search" size={15} />
+			<input
+				type="search"
+				bind:value={query}
+				placeholder={t('Filtrar projetos…')}
+				aria-label={t('Filtrar projetos…')}
+				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
+			/>
+		</label>
 	</div>
 {/if}
 
@@ -148,9 +157,29 @@
 	.stat.warn strong {
 		color: var(--danger);
 	}
-	.filter {
-		width: 14rem;
-		max-width: 100%;
+	/* Busca no mesmo padrão da página do projeto: ícone, sublinhada, Esc limpa. */
+	.within {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--muted);
+	}
+	.within input {
+		width: 13rem;
+		max-width: 45vw;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.2rem 0.15rem;
+		font-size: 0.85rem;
+	}
+	.within input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
+	}
+	.within input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
 	}
 	h3.section {
 		display: flex;
