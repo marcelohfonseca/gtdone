@@ -25,7 +25,8 @@
 	const FOCUS_MODES: [FocusView, string][] = [
 		['both', 'Ambos'],
 		['starred', 'Estrelado'],
-		['overdue', 'Vencido']
+		['overdue', 'Vencido'],
+		['waiting', 'Aguardando']
 	];
 
 	function groupingHref(group: ItemGrouping) {
