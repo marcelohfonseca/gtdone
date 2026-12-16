@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
 import { openDatabase, closeDatabase, type Database } from './client.ts';
-import { currentVersion } from './migrations.ts';
+import { currentVersion, runMigrations } from './migrations.ts';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,10 +11,34 @@ function freshDb(): Database {
 }
 
 describe('openDatabase', () => {
+	it('a migração 17 remove a tabela morta item_contacts preservando o resto', () => {
+		const db = new DatabaseSync(join(mkdtempSync(join(tmpdir(), 'gtdone-')), 'test.db'));
+		try {
+			runMigrations(db, 1);
+			const now = Date.now();
+			db.prepare('INSERT INTO areas (name, position, created_at, updated_at) VALUES (?, 0, ?, ?)').run(
+				'Casa',
+				now,
+				now
+			);
+			db.prepare("INSERT INTO contacts (name, created_at, updated_at) VALUES ('Ana', ?, ?)").run(now, now);
+			db.prepare('INSERT INTO items (title, created_at, updated_at) VALUES (?, ?, ?)').run('x', now, now);
+			db.prepare('INSERT INTO item_contacts (item_id, contact_id) VALUES (1, 1)').run();
+			runMigrations(db);
+			expect(currentVersion(db)).toBe(17);
+			expect(
+				db.prepare("SELECT COUNT(*) c FROM sqlite_master WHERE type='table' AND name='item_contacts'").get()
+			).toMatchObject({ c: 0 });
+			expect(db.prepare('SELECT name FROM areas').get()).toMatchObject({ name: 'Casa' });
+		} finally {
+			closeDatabase(db);
+		}
+	});
+
 	it('aplica as migrações e define a versão atual do schema', () => {
 		const db = freshDb();
 		try {
-			expect(currentVersion(db)).toBe(16);
+			expect(currentVersion(db)).toBe(17);
 		} finally {
 			closeDatabase(db);
 		}
@@ -25,11 +50,11 @@ describe('openDatabase', () => {
 		closeDatabase(db);
 		const reopened = openDatabase(path);
 		try {
-			expect(currentVersion(reopened)).toBe(16);
+			expect(currentVersion(reopened)).toBe(17);
 			const rows = reopened
 				.prepare('SELECT COUNT(*) AS c FROM schema_migrations')
 				.get() as { c: number };
-			expect(Number(rows.c)).toBe(16);
+			expect(Number(rows.c)).toBe(17);
 		} finally {
 			closeDatabase(reopened);
 		}
@@ -78,7 +103,6 @@ describe('schema v1', () => {
 				'items',
 				'item_tags',
 				'project_tags',
-				'item_contacts',
 				'checklist_items',
 				'recurrences',
 				'settings',
@@ -86,6 +110,8 @@ describe('schema v1', () => {
 			]) {
 				expect(tables).toContain(t);
 			}
+			// A v17 removeu a tabela morta item_contacts.
+			expect(tables).not.toContain('item_contacts');
 		} finally {
 			closeDatabase(db);
 		}

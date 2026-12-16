@@ -409,6 +409,14 @@ const MIGRATIONS: Migration[] = [
 				AND (SELECT p.area_id FROM projects p WHERE p.id = items.project_id) IS NOT NULL
 			`);
 		}
+	},
+	{
+		version: 17,
+		name: 'drop-item-contacts',
+		up: (db) => {
+			// Tabela morta desde a v1: o vínculo com pessoas vive em items.delegated_to_id.
+			db.exec('DROP TABLE IF EXISTS item_contacts;');
+		}
 	}
 ];
 

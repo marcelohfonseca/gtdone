@@ -200,9 +200,8 @@
 		return limitedGrouping && !expanded.includes(group.key) ? group.items.slice(0, limitPerGroup) : group.items;
 	}
 
-	async function reorder(group: Group, ids: number[]) {
+	async function reorder(ids: number[]) {
 		error = (await postAction('reorder', { ids: ids.join(',') })) ?? '';
-		void group;
 	}
 
 	async function copy() {
@@ -236,7 +235,7 @@
 		dragId = null;
 		if (from < 0 || to < 0) return;
 		ids.splice(to, 0, ids.splice(from, 1)[0]);
-		void reorder(group, ids);
+		void reorder(ids);
 	}
 
 	function step(group: Group, id: number, dir: -1 | 1) {
@@ -245,7 +244,7 @@
 		const j = i + dir;
 		if (i < 0 || j < 0 || j >= ids.length) return;
 		[ids[i], ids[j]] = [ids[j], ids[i]];
-		void reorder(group, ids);
+		void reorder(ids);
 	}
 </script>
 
