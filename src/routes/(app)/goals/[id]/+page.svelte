@@ -4,6 +4,8 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import GoalEditor from '#lib/components/GoalEditor.svelte';
 	import Cover from '#lib/components/Cover.svelte';
+	import ItemRow from '#lib/components/ItemRow.svelte';
+	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import { formatDay } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -98,16 +100,25 @@
 		{#each data.candidateProjects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
 	</select>
 </div>
-<ul>
-	{#each data.links.projects as p (p.id)}
-		<li>
-			<a href={`/projects/${p.id}`} class:done={p.state === 'completed'}>{p.name}</a>
-			<button class="ghost" aria-label={t('Desvincular')} onclick={() => link('project', String(p.id), 'unlink')}><Icon name="close" size={14} /></button>
-		</li>
-	{:else}
-		<li class="muted">{t('Nenhum projeto vinculado.')}</li>
+{#if data.linkedProjects.length}
+	{#each data.linkedProjects as p (p.id)}
+		<ProjectRow
+			project={p}
+			today={data.today}
+			areas={data.areas}
+			tags={data.tags}
+			coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+		>
+			{#snippet trailing()}
+				<button class="unlink" aria-label={t('Desvincular')} title={t('Desvincular')} onclick={() => link('project', String(p.id), 'unlink')}>
+					<Icon name="close" size={14} />
+				</button>
+			{/snippet}
+		</ProjectRow>
 	{/each}
-</ul>
+{:else}
+	<p class="empty-line">{t('Nenhum projeto vinculado.')}</p>
+{/if}
 
 <h3 class="sect">{t('Ações')}</h3>
 <div class="add">
@@ -116,17 +127,28 @@
 		{#each data.candidateItems as i (i.id)}<option value={String(i.id)}>{i.title}</option>{/each}
 	</select>
 </div>
-<ul>
-	{#each data.links.items as i (i.id)}
-		<li>
-			<span class:done={i.state === 'completed'}>{i.title}</span>
-			<span class="muted small">{i.state}</span>
-			<button class="ghost" aria-label={t('Desvincular')} onclick={() => link('item', String(i.id), 'unlink')}><Icon name="close" size={14} /></button>
-		</li>
-	{:else}
-		<li class="muted">{t('Nenhuma ação vinculada.')}</li>
-	{/each}
-</ul>
+{#if data.linkedItems.length}
+	<div class="linked">
+		{#each data.linkedItems as i (i.id)}
+			<ItemRow
+				item={i}
+				today={data.today}
+				projects={data.projects}
+				areas={data.areas}
+				contacts={data.contacts}
+				tags={data.tags}
+			>
+				{#snippet trailing()}
+					<button class="unlink" aria-label={t('Desvincular')} title={t('Desvincular')} onclick={() => link('item', String(i.id), 'unlink')}>
+						<Icon name="close" size={14} />
+					</button>
+				{/snippet}
+			</ItemRow>
+		{/each}
+	</div>
+{:else}
+	<p class="empty-line">{t('Nenhuma ação vinculada.')}</p>
+{/if}
 
 <style>
 	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1, filete da área fechando o bloco. */
@@ -267,25 +289,26 @@
 		border-bottom-color: var(--accent);
 		color: var(--text);
 	}
-	ul {
-		list-style: none;
-		padding: 0;
-	}
-	li {
-		display: flex;
-		gap: 0.75rem;
-		align-items: center;
-		padding: 0.5rem 0;
-		border-bottom: 1px solid var(--border);
-	}
-	li > a,
-	li > span:first-child {
-		flex: 1;
-		min-width: 0;
-	}
-	.done {
-		text-decoration: line-through;
+	/* Vínculos: cartões e linhas reais; desvincular fica no fim, discreto até o hover. */
+	.unlink {
+		all: unset;
+		cursor: pointer;
+		display: inline-flex;
+		padding: 0.3rem;
+		border-radius: 50%;
 		color: var(--muted);
+	}
+	.unlink:hover {
+		background: var(--surface-2);
+		color: var(--danger);
+	}
+	.unlink:focus-visible {
+		outline: 2px solid var(--accent);
+	}
+	.empty-line {
+		margin: 0.3rem 0 0.6rem;
+		color: var(--muted);
+		font-size: 0.9rem;
 	}
 	.muted {
 		color: var(--muted);

@@ -135,6 +135,20 @@ export function getItem(db: DatabaseSync, id: number): Item {
 	return mapItem(row);
 }
 
+// Itens por ids, na ordem recebida (usado pelos vínculos de objetivo).
+export function listItemsByIds(db: DatabaseSync, ids: number[]): Item[] {
+	if (!ids.length) return [];
+	const marks = ids.map(() => '?').join(',');
+	const rows = db
+		.prepare(`${SELECT} WHERE i.id IN (${marks})`)
+		.all(...ids) as Record<string, unknown>[];
+	const byId = new Map(rows.map((r) => [Number(r.id), r]));
+	return ids
+		.map((id) => byId.get(id))
+		.filter((r): r is Record<string, unknown> => r != null)
+		.map(mapItem);
+}
+
 function cleanTitle(v: unknown): string {
 	const t = String(v ?? '').trim();
 	if (!t) throw new GtdError('informe um título');

@@ -91,6 +91,20 @@ export function getProject(db: DatabaseSync, id: number, today = startOfTodayUtc
 	return map(r);
 }
 
+// Projetos por ids, na ordem recebida (usado pelos vínculos de objetivo).
+export function listProjectsByIds(db: DatabaseSync, ids: number[], today = startOfTodayUtc()): Project[] {
+	if (!ids.length) return [];
+	const marks = ids.map(() => '?').join(',');
+	const rows = db
+		.prepare(`${SELECT} WHERE p.id IN (${marks})`)
+		.all(today, ...ids) as Record<string, unknown>[];
+	const byId = new Map(rows.map((r) => [Number(r.id), r]));
+	return ids
+		.map((id) => byId.get(id))
+		.filter((r): r is Record<string, unknown> => r != null)
+		.map(map);
+}
+
 function resolveState(state: string, startsAt: number | null, today: number): ProjectState {
 	if (!(PROJECT_STATES as readonly string[]).includes(state)) throw new GtdError('estado inválido');
 	if (state === 'scheduled') {
