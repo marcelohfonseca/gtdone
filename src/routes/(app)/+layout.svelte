@@ -592,6 +592,7 @@
 				{/if}
 			</div>
 			<form class="search" onsubmit={search}>
+				<Icon name="search" size={15} />
 				<input bind:this={searchInput} name="q" type="search" placeholder={t('Buscar') + ' ( / )'} value={page.url.searchParams.get('q') ?? ''} />
 			</form>
 			<!-- Mesma tolerância dos outros menus do cabeçalho: só mouse, reentrar cancela. -->
@@ -1182,8 +1183,44 @@
 		background: var(--bg);
 		z-index: 10;
 	}
+	/* Busca: pílula suave com ícone; o foco acende a borda no destaque e alonga o campo. */
 	.search {
 		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 1.2rem;
+		padding: 0.28rem 0.75rem;
+		color: var(--muted);
+		transition:
+			border-color 0.12s ease,
+			background 0.12s ease;
+	}
+	.search:focus-within {
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+		background: var(--surface);
+	}
+	.search:focus-within :global(svg) {
+		color: var(--accent);
+	}
+	.search input {
+		border: none;
+		background: none;
+		outline: none;
+		padding: 0;
+		font: inherit;
+		color: var(--text);
+		width: 11rem;
+		max-width: 42vw;
+		transition: width 0.15s ease;
+	}
+	.search:focus-within input {
+		width: 14rem;
+	}
+	.search input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
 	}
 	.burger {
 		display: none;
@@ -1385,6 +1422,12 @@
 	@media (max-width: 600px) {
 		main {
 			padding: 1rem;
+		}
+		.search input {
+			width: 6.5rem;
+		}
+		.search:focus-within input {
+			width: 9rem;
 		}
 	}
 </style>
