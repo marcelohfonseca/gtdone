@@ -40,6 +40,11 @@
 		if (!error) await goto('/goals');
 	}
 
+	// O checkbox do cabeçalho alterna alcançado/ativo, como o concluir dos projetos.
+	function toggleAchieved() {
+		setStatus(g.status === 'achieved' ? 'active' : 'achieved');
+	}
+
 	async function link(kind: 'item' | 'project', targetId: string, op = 'link') {
 		if (!targetId) return;
 		error = (await postAction('goalLink', { goalId: g.id, kind, targetId, op })) ?? '';
@@ -52,8 +57,9 @@
 <Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
-	<div class="phead" style:--area={area?.color ?? null}>
+	<div class="phead">
 		<h1 class="titlerow">
+			<input type="checkbox" checked={g.status === 'achieved'} aria-label={t('Marcar como alcançado')} onchange={toggleAchieved} />
 			<button class="name" onclick={() => (editing = true)}>{g.name}</button>
 			{#if area}
 				<span
@@ -74,29 +80,24 @@
 {/if}
 
 <div class="status">
-	<span class="chip">{t(g.status === 'active' ? 'Ativo' : g.status === 'achieved' ? 'Alcançado' : 'Arquivado')}</span>
+	<div class="seg" role="radiogroup" aria-label={t('Status')}>
+		{#each [['active', 'Ativo'], ['achieved', 'Alcançado'], ['archived', 'Arquivado']] as [v, label] (v)}
+			<button type="button" role="radio" aria-checked={g.status === v} class:on={g.status === v} onclick={() => setStatus(v)}>{t(label)}</button>
+		{/each}
+	</div>
 	<progress max="100" value={pct} aria-label={t('Progresso')}></progress>
 	<span class="muted small">{g.doneCount}/{g.linkCount} ({pct}%)</span>
-	{#if g.status !== 'achieved'}<button class="ghost" onclick={() => setStatus('achieved')}>{t('Marcar como alcançado')}</button>{/if}
-	{#if g.status !== 'active'}<button class="ghost" onclick={() => setStatus('active')}>{t('Reativar')}</button>{/if}
-	{#if g.status === 'active'}<button class="ghost" onclick={() => setStatus('archived')}>{t('Arquivar')}</button>{/if}
-	<button class="ghost" onclick={remove}>{t('Excluir')}</button>
+	<button class="ghost danger" onclick={remove}>{t('Excluir')}</button>
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<h3 class="sect">{t('Vincular')}</h3>
-<div class="pickers">
-	<select bind:value={itemPick} onchange={() => link('item', itemPick)} aria-label={t('Vincular ação')}>
-		<option value="">{t('+ Ação…')}</option>
-		{#each data.candidateItems as i (i.id)}<option value={String(i.id)}>{i.title}</option>{/each}
-	</select>
+<h3 class="sect">{t('Projetos')}</h3>
+<div class="add">
 	<select bind:value={projectPick} onchange={() => link('project', projectPick)} aria-label={t('Vincular projeto')}>
 		<option value="">{t('+ Projeto…')}</option>
 		{#each data.candidateProjects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
 	</select>
 </div>
-
-<h3 class="sect">{t('Projetos')}</h3>
 <ul>
 	{#each data.links.projects as p (p.id)}
 		<li>
@@ -109,6 +110,12 @@
 </ul>
 
 <h3 class="sect">{t('Ações')}</h3>
+<div class="add">
+	<select bind:value={itemPick} onchange={() => link('item', itemPick)} aria-label={t('Vincular ação')}>
+		<option value="">{t('+ Ação…')}</option>
+		{#each data.candidateItems as i (i.id)}<option value={String(i.id)}>{i.title}</option>{/each}
+	</select>
+</div>
 <ul>
 	{#each data.links.items as i (i.id)}
 		<li>
@@ -122,10 +129,9 @@
 </ul>
 
 <style>
-	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1, filete da área fechando o bloco. */
+	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1 (sem filete — o chip marca a área). */
 	.phead {
-		padding: 0.9rem 0.1rem 0.75rem;
-		box-shadow: inset 0 -3px 0 var(--area, transparent);
+		padding: 0.9rem 0.1rem 0;
 	}
 	.titlerow {
 		display: flex;
@@ -182,13 +188,41 @@
 		background: var(--surface-2);
 		color: var(--muted);
 	}
-	/* Linha de status/progresso: primeira fileira após o filete, como a entrada na página de projeto. */
+	/* Status como estados visíveis (não botões soltos): segmentado como o FilterBar, progresso e Excluir à direita. */
 	.status {
 		display: flex;
-		gap: 0.5rem;
+		gap: 0.6rem;
 		align-items: center;
 		flex-wrap: wrap;
-		margin-top: 0.7rem;
+		margin-top: 0.75rem;
+	}
+	.seg {
+		display: flex;
+		padding: 2px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.45rem;
+	}
+	.seg button {
+		padding: 0.2rem 0.5rem;
+		background: none;
+		border: 0;
+		border-radius: 0.3rem;
+		color: var(--text);
+		font-size: 0.82rem;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.seg button:hover:not(.on) {
+		background: color-mix(in srgb, var(--text) 8%, transparent);
+	}
+	.seg button.on {
+		background: var(--accent);
+		color: #fff;
+	}
+	.seg button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
 	}
 	.status progress {
 		flex: none;
@@ -196,6 +230,14 @@
 		max-width: 40vw;
 		height: 0.55rem;
 		accent-color: var(--accent);
+	}
+	.status .danger {
+		margin-left: auto;
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.status .danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
 	}
 	.sect {
 		margin: 1.5rem 0 0.5rem;
@@ -205,14 +247,24 @@
 		letter-spacing: 0.055em;
 		color: var(--muted);
 	}
-	.pickers {
-		display: flex;
-		gap: 0.5rem;
-		align-items: center;
-		flex-wrap: wrap;
+	/* Vínculo como fileira sublinhada no topo de cada seção, na linguagem da entrada rápida. */
+	.add {
+		margin: 0 0 0.6rem;
 	}
-	.pickers select {
-		max-width: 100%;
+	.add select {
+		width: 100%;
+		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.35rem 0.1rem;
+		font-size: 0.9rem;
+		color: var(--muted);
+	}
+	.add select:focus {
+		border-bottom-color: var(--accent);
+		color: var(--text);
 	}
 	ul {
 		list-style: none;

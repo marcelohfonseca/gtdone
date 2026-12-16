@@ -30,6 +30,7 @@ export const EN_UI: Record<string, string> = {
 	Selecionar: 'Select',
 	'Ações da lista': 'List actions',
 	'Buscar no projeto…': 'Search in project…',
+	Status: 'Status',
 	'Nenhuma ação corresponde à busca.': 'No action matches the search.',
 	Todos: 'All',
 	'{n} selecionado(s)': '{n} selected',
