@@ -26,6 +26,7 @@ import {
 	createProject,
 	projectFromItem,
 	updateProject,
+	alignProjectArea,
 	completeProject,
 	reopenProject,
 	trashProject,
@@ -280,6 +281,10 @@ export const appActions = {
 		}
 		redirect(303, `/projects/${id}`);
 	},
+	alignProjectArea: act((db, fd, _ev, today) => {
+		const v = String(fd.get('areaId') ?? '');
+		alignProjectArea(db, reqId(fd), v === 'none' ? null : optId(fd, 'areaId'), today);
+	}),
 	createProject: async (ev: RequestEvent) => {
 		let id: number;
 		try {

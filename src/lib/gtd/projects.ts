@@ -161,6 +161,47 @@ export function createProject(db: DatabaseSync, input: ProjectInput, today: numb
 	return id;
 }
 
+// Revisão: alinha a área do projeto e das ações que divergem dela.
+// Toca só em itens com área explícita diferente da escolhida; quem herda (sem área própria) segue herdando.
+export function alignProjectArea(db: DatabaseSync, id: number, areaId: number | null, today: number): void {
+	if (areaId != null && !db.prepare('SELECT id FROM areas WHERE id = ?').get(areaId)) {
+		throw new GtdError('área inválida');
+	}
+	db.exec('BEGIN;');
+	try {
+		updateProject(db, id, { areaId }, today);
+		db.prepare(
+			`UPDATE items SET area_id = ?, updated_at = ?
+			 WHERE project_id = ? AND state NOT IN ('completed', 'trash')
+			 AND area_id IS NOT NULL AND (? IS NULL OR area_id != ?)`
+		).run(areaId, Date.now(), id, areaId, areaId);
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
+}
+
+// Projetos ativos e, para cada um, as áreas de ações abertas que divergem da área do projeto.
+export function divergentItemAreas(db: DatabaseSync): Map<number, { areaId: number; count: number }[]> {
+	const rows = db
+		.prepare(
+			`SELECT i.project_id AS pid, i.area_id AS aid, COUNT(*) AS n
+			 FROM items i JOIN projects p ON p.id = i.project_id
+			 WHERE p.state = 'active' AND i.state NOT IN ('completed', 'trash')
+			 AND i.area_id IS NOT NULL AND (p.area_id IS NULL OR i.area_id != p.area_id)
+			 GROUP BY i.project_id, i.area_id`
+		)
+		.all() as { pid: number; aid: number; n: number }[];
+	const out = new Map<number, { areaId: number; count: number }[]>();
+	for (const r of rows) {
+		const list = out.get(Number(r.pid)) ?? [];
+		list.push({ areaId: Number(r.aid), count: Number(r.n) });
+		out.set(Number(r.pid), list);
+	}
+	return out;
+}
+
 export function updateProject(
 	db: DatabaseSync,
 	id: number,

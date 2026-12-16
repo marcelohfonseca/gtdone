@@ -39,6 +39,15 @@
 		errors[id] = err ? t.msg(err) : '';
 		if (!err) drafts[id] = '';
 	}
+
+	// Alinha a área do projeto e das ações divergentes dela ('none' remove a área).
+	async function alignArea(projectId: number, value: string) {
+		if (!value) return;
+		const err = await postAction('alignProjectArea', { id: projectId, areaId: value === 'none' ? 'none' : value });
+		errors[projectId] = err ? t.msg(err) : '';
+	}
+
+	const areaLabel = (id: number) => data.areas.find((a) => a.id === id)?.name ?? '';
 	const copy = $derived(COPY[data.name]);
 	const last = $derived(data.name === 'summary');
 	const areaName = $derived(
@@ -87,6 +96,24 @@
 				</div>
 				{#if p.desiredOutcome}<p class="outcome">{t('Resultado desejado')}: {p.desiredOutcome}</p>{/if}
 				<p class="muted small">{t('{n} ações abertas', { n: p.openCount })}</p>
+				{#if p.divergentAreas?.length}
+					<div class="area-fix">
+						<span class="warn small">{t('Ações com área diferente do projeto:')}</span>
+						{#each p.divergentAreas as d (d.areaId)}
+							<span class="chip warn">!{areaLabel(d.areaId)} · {d.count}</span>
+						{/each}
+						<select
+							aria-label={t('Alinhar área de {name}', { name: p.name })}
+							onchange={(e) => void alignArea(p.id, e.currentTarget.value)}
+						>
+							<option value="">{t('Alinhar área…')}</option>
+							{#if p.areaId}<option value="none">{t('Sem área')}</option>{/if}
+							{#each data.areas as a (a.id)}
+								{#if a.id !== p.areaId}<option value={String(a.id)}>!{a.name}</option>{/if}
+							{/each}
+						</select>
+					</div>
+				{/if}
 				{#if p.stalled}
 					<input
 						class="add"
@@ -252,6 +279,21 @@
 	.chip.warn {
 		background: var(--danger);
 		color: #fff;
+	}
+	/* Aviso de área divergente: chips + seletor de alinhamento na mesma fileira. */
+	.area-fix {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		margin-top: 0.35rem;
+	}
+	.area-fix select {
+		padding: 0.2rem 0.45rem;
+		font-size: 0.85rem;
+	}
+	.warn.small {
+		font-size: 0.82rem;
 	}
 	.nav {
 		display: flex;

@@ -24,7 +24,7 @@ import {
 	listReferences
 } from './items.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject } from './projects.ts';
+import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas } from './projects.ts';
 import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, setNamedColor, resolveTagField } from './organize.ts';
 import { GtdError, parseDateInput, advanceDate, parseRecurrence } from './core.ts';
 
@@ -223,6 +223,27 @@ describe('projetos e encerramento', () => {
 		const done = captureItem(db, { title: 'concluída atrasada', state: 'next', projectId: p, dueAt: TODAY - DAY }, TODAY);
 		completeItem(db, done);
 		expect(listProjects(db, ['active'], undefined, TODAY)[0].overdueCount).toBe(2);
+	});
+
+	it('alinha a área do projeto e das ações divergentes, poupando as que herdam', () => {
+		const db = memDb();
+		const casa = createNamed(db, 'areas', 'Casa');
+		const trabalho = createNamed(db, 'areas', 'Trabalho');
+		const p = createProject(db, { name: 'P', areaId: casa }, TODAY);
+		const divergent = captureItem(db, { title: 'd', state: 'next', projectId: p, areaId: trabalho }, TODAY);
+		const inheriting = captureItem(db, { title: 'i', state: 'next', projectId: p }, TODAY);
+		expect(divergentItemAreas(db).get(p)).toEqual([{ areaId: trabalho, count: 1 }]);
+		alignProjectArea(db, p, casa, TODAY);
+		expect(getProject(db, p, TODAY).areaId).toBe(casa);
+		expect(getItem(db, divergent).areaId).toBe(casa);
+		// Sem área própria segue herdando o projeto.
+		expect(getItem(db, inheriting).areaId).toBeNull();
+		expect(divergentItemAreas(db).get(p)).toBeUndefined();
+		// Área inexistente é rejeitada; 'none' (null) limpa projeto e divergentes.
+		expect(() => alignProjectArea(db, p, 999, TODAY)).toThrow(GtdError);
+		alignProjectArea(db, p, null, TODAY);
+		expect(getProject(db, p, TODAY).areaId).toBeNull();
+		expect(getItem(db, divergent).areaId).toBeNull();
 	});
 
 	it('projeto sequencial expõe só a primeira ação e destaca projetos sem próxima', () => {
