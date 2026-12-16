@@ -75,7 +75,8 @@ export const ICONS = {
 	'chevron-right': [{ d: 'M9 6l6 6-6 6' }],
 	'panel-close': [{ r: [3, 3, 18, 18, 2] }, { d: 'M9 3v18M16 15l-3-3 3-3' }],
 	'panel-open': [{ r: [3, 3, 18, 18, 2] }, { d: 'M9 3v18M14 9l3 3-3 3' }],
-	menu: [{ d: 'M4 6h16M4 12h16M4 18h16' }]
+	menu: [{ d: 'M4 6h16M4 12h16M4 18h16' }],
+	ellipsis: [{ c: [5, 12, 1.1] }, { c: [12, 12, 1.1] }, { c: [19, 12, 1.1] }]
 } as const satisfies Record<string, readonly Shape[]>;
 
 export type IconName = keyof typeof ICONS;

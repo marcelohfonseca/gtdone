@@ -61,13 +61,20 @@
 {#if !closed}
 	<Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 	{#if !editing}
-		<div class="card" style:--area={areaColor}>
-			<input type="checkbox" aria-label={t('Concluir projeto')} onchange={complete} />
-			<button class="title" onclick={() => (editing = true)}>{p.name}{#if p.notes}<span class="muted note-ico" title={t('Tem notas')}><Icon name="edit" size={14} /></span>{/if}</button>
-			{#if p.dueAt}<span class="muted small">{t('Prazo')}: {formatDay(p.dueAt, prefs().dateFormat)}</span>{/if}
-			<button class="ghost" aria-label={t('Editar projeto')} aria-expanded="false" onclick={() => (editing = true)}><Icon name="chevron-down" size={15} /></button>
+		<div class="phead" style:--area={areaColor}>
+			<div class="titlerow">
+				<input type="checkbox" aria-label={t('Concluir projeto')} onchange={complete} />
+				<button class="name" onclick={() => (editing = true)}>
+					{p.name}
+					{#if p.notes}<span class="note-ico" title={t('Tem notas')}><Icon name="edit" size={14} /></span>{/if}
+				</button>
+				{#if p.dueAt}
+					<span class="due" class:late={p.dueAt < data.today}>{t('Prazo')}: {formatDay(p.dueAt, prefs().dateFormat)}</span>
+				{/if}
+				<button class="chev" aria-label={t('Editar projeto')} onclick={() => (editing = true)}><Icon name="chevron-down" size={16} /></button>
+			</div>
+			{#if p.desiredOutcome}<p class="outcome"><Icon name="goal" size={15} />{p.desiredOutcome}</p>{/if}
 		</div>
-		{#if p.desiredOutcome}<p class="outcome"><Icon name="goal" size={16} />{p.desiredOutcome}</p>{/if}
 	{:else}
 		<ProjectEditor
 			project={p}
@@ -110,6 +117,58 @@
 />
 
 <style>
+	/* Cabeçalho limpo abaixo da capa: sem cartão, só tipografia; o filete da área fecha o bloco. */
+	.phead {
+		padding: 0.9rem 0.1rem 0.75rem;
+		box-shadow: inset 0 -3px 0 var(--area, transparent);
+	}
+	.titlerow {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		flex-wrap: wrap;
+	}
+	.name {
+		all: unset;
+		cursor: pointer;
+		font-size: 1.35rem;
+		font-weight: 650;
+		letter-spacing: -0.02em;
+		line-height: 1.15;
+	}
+	.note-ico {
+		display: inline-flex;
+		vertical-align: middle;
+		margin-left: 0.35rem;
+		color: var(--muted);
+	}
+	.due {
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.due.late {
+		color: var(--danger);
+	}
+	.chev {
+		all: unset;
+		cursor: pointer;
+		display: inline-flex;
+		padding: 0.3rem;
+		border-radius: 50%;
+		color: var(--muted);
+	}
+	.chev:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.outcome {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0.45rem 0 0;
+		color: var(--muted);
+		font-size: 0.92rem;
+	}
 	.card {
 		display: flex;
 		align-items: center;
@@ -132,22 +191,8 @@
 	.card .title.static {
 		cursor: default;
 	}
-	.outcome,
 	.muted {
 		color: var(--muted);
-	}
-	.outcome {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.note-ico {
-		display: inline-flex;
-		vertical-align: middle;
-		margin-left: 0.35rem;
-	}
-	.small {
-		font-size: 0.8rem;
 	}
 	.warn,
 	.error {
