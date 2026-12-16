@@ -36,16 +36,24 @@
 	let scheduleItemId = $state<number | null>(null);
 	let scheduleDate = $state('');
 	let scheduleError = $state('');
-	// Menu "Novo item": tolerância de tempo ao tirar o cursor — atravessar o espaçamento
-	// entre o botão e a caixa não fecha; só fecha se o cursor não voltar em ~350ms.
-	let newMenuClose: ReturnType<typeof setTimeout> | undefined;
-	function armNewMenuClose() {
-		clearTimeout(newMenuClose);
-		newMenuClose = setTimeout(() => (newMenu = false), 350);
+	// Menus do cabeçalho ("Novo item", seletor de área): tolerância de tempo ao tirar o
+	// cursor — atravessar o espaçamento entre o botão e a caixa não fecha; só fecha se o
+	// cursor não voltar em ~350ms (só mouse; reentrar cancela).
+	function createGraceClose(close: () => void) {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		return {
+			arm() {
+				clearTimeout(timer);
+				timer = setTimeout(close, 350);
+			},
+			cancel() {
+				clearTimeout(timer);
+			}
+		};
 	}
-	function cancelNewMenuClose() {
-		clearTimeout(newMenuClose);
-	}
+	let areaMenu = $state(false);
+	const newMenuClose = createGraceClose(() => (newMenu = false));
+	const areaMenuClose = createGraceClose(() => (areaMenu = false));
 
 	const path = $derived(page.url.pathname);
 	$effect(() => {
@@ -169,7 +177,11 @@
 			toggleSidebar();
 			return;
 		}
-		if (e.key === 'Escape') help = false;
+		if (e.key === 'Escape') {
+			help = false;
+			newMenu = false;
+			areaMenu = false;
+		}
 		if (GO_KEYS[e.key] && !(GO_KEYS[e.key] === '/reference' && data.prefs.reference === 'hide')) {
 			e.preventDefault();
 			void goto(GO_KEYS[e.key]);
@@ -329,10 +341,15 @@
 		if (err) alert(translateMessage(data.prefs.lang, err));
 	}
 
-	async function changeArea(e: Event) {
-		const value = (e.currentTarget as HTMLSelectElement).value;
+	async function pickArea(value: string) {
+		areaMenu = false;
 		await postAction('setArea', { area: value });
 	}
+	const areaLabel = $derived(
+		data.filter.area === 'none'
+			? t('Sem área')
+			: data.areas.find((a) => a.id === data.filter.area)?.name ?? t('Todas as áreas')
+	);
 
 	function search(e: SubmitEvent) {
 		e.preventDefault();
@@ -521,20 +538,46 @@
 	<div class="main">
 		<header>
 			<button class="ghost burger" aria-label={t('Menu')} onclick={() => (sidebarOpen = !sidebarOpen)}><Icon name="menu" /></button>
-			{#if currentAreaColor}<span class="swatch" style:background={currentAreaColor} aria-hidden="true"></span>{/if}
-			<select aria-label={t('Área')} value={data.filter.area == null ? '' : String(data.filter.area)} onchange={changeArea}>
-				<option value="">{t('Todas as áreas')}</option>
-				{#each data.areas as a (a.id)}<option value={String(a.id)}>{a.name}</option>{/each}
-				<option value="none">{t('Sem área')}</option>
-			</select>
+			<!-- Mesma tolerância do menu "Novo item": só mouse, reentrar cancela. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="menu-wrap"
+				onpointerenter={areaMenuClose.cancel}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') areaMenuClose.arm(); }}
+			>
+				<button class="areabtn" aria-haspopup="menu" aria-expanded={areaMenu} onclick={() => { areaMenuClose.cancel(); areaMenu = !areaMenu; }}>
+					{#if currentAreaColor}<span class="dot" style:background={currentAreaColor} aria-hidden="true"></span>{/if}
+					<span class="lbl">{areaLabel}</span>
+					<Icon name="chevron-down" size={14} />
+				</button>
+				{#if areaMenu}
+					<div class="menu" role="menu">
+						<span class="menu-title">{t('Filtrar por área…')}</span>
+						<button role="menuitem" class:on={data.filter.area == null} onclick={() => pickArea('')}>
+							<span>{t('Todas as áreas')}</span>
+							{#if data.filter.area == null}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+						{#each data.areas as a (a.id)}
+							<button role="menuitem" class:on={data.filter.area === a.id} onclick={() => pickArea(String(a.id))}>
+								<span class="opt"><span class="dot" style:background={a.color ?? 'var(--muted)'} aria-hidden="true"></span>{a.name}</span>
+								{#if data.filter.area === a.id}<span class="chk" aria-hidden="true">✓</span>{/if}
+							</button>
+						{/each}
+						<button role="menuitem" class:on={data.filter.area === 'none'} onclick={() => pickArea('none')}>
+							<span>{t('Sem área')}</span>
+							{#if data.filter.area === 'none'}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					</div>
+				{/if}
+			</div>
 			<!-- Fecha ao tirar o cursor com tolerância de 350ms (reentrar cancela); só mouse. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
 			<div
 				class="menu-wrap"
-				onpointerenter={cancelNewMenuClose}
-				onpointerleave={(e) => { if (e.pointerType === 'mouse') armNewMenuClose(); }}
+				onpointerenter={newMenuClose.cancel}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') newMenuClose.arm(); }}
 			>
-				<button class="primary" onclick={() => { cancelNewMenuClose(); newMenu = !newMenu; }}>＋ {t('Novo item')} ▾</button>
+				<button class="primary" onclick={() => { newMenuClose.cancel(); newMenu = !newMenu; }}>＋ {t('Novo item')} ▾</button>
 				{#if newMenu}
 					<div class="menu" role="menu">
 						<span class="menu-title">{t('Criar novo…')}</span>
@@ -1030,11 +1073,46 @@
 		box-shadow: none;
 		color: #fff;
 	}
-	.swatch {
-		width: 0.8rem;
-		height: 0.8rem;
+	/* Seletor de área do cabeçalho: botão com bolinha da cor + rótulo, menu igual ao "Novo item". */
+	.areabtn {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+		padding: 0.3rem 0.6rem;
+		color: var(--text);
+		cursor: pointer;
+		font: inherit;
+		max-width: 15rem;
+	}
+	.areabtn:hover {
+		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
+	}
+	.areabtn .lbl {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.areabtn .dot,
+	.menu .dot {
+		width: 0.75rem;
+		height: 0.75rem;
 		border-radius: 50%;
 		flex: none;
+	}
+	.menu .opt {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.menu .chk {
+		color: var(--accent);
+		font-weight: 700;
 	}
 	nav a.inactive {
 		opacity: 0.65;

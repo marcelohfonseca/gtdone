@@ -32,6 +32,7 @@ export const EN_UI: Record<string, string> = {
 	'Buscar no projeto…': 'Search in project…',
 	Status: 'Status',
 	'Nome do objetivo': 'Goal name',
+	'Filtrar por área…': 'Filter by area…',
 	'Descrição (opcional)': 'Description (optional)',
 	'Criar objetivo': 'Create goal',
 	'Ações com área diferente do projeto:': 'Actions with an area different from the project:',
