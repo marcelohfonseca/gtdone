@@ -13,8 +13,9 @@ import {
 export const BOARD_GROUPINGS = ['state', 'project', 'area', 'custom'] as const;
 export type BoardGrouping = (typeof BOARD_GROUPINGS)[number];
 
-// Estados que podem virar coluna; os padrões não incluem "Agendadas" (mover para lá exige uma data).
-export const BOARD_STATES = ['inbox', 'next', 'waiting', 'later', 'scheduled', 'someday', 'completed'] as const;
+// Estados que podem virar coluna. "Agendadas" ficou de fora: mover para lá
+// exige uma data de início que o arraste não pergunta (o editor da ação define).
+export const BOARD_STATES = ['inbox', 'next', 'waiting', 'later', 'someday', 'completed'] as const;
 export const DEFAULT_STATE_COLUMNS: [string, string][] = [
 	['inbox', 'Entrada'],
 	['next', 'Próximas'],
@@ -264,6 +265,10 @@ export function moveCard(
 	if (item.state === 'trash') throw new GtdError('item na lixeira');
 	if (board.groupBy === 'state') {
 		if (columnKey === item.state) return;
+		// Colunas legadas de "Agendadas" (criadas antes de o estado sair de BOARD_STATES).
+		if (columnKey === 'scheduled') {
+			throw new GtdError('para agendar, defina a data de início no editor da ação');
+		}
 		if (columnKey === 'completed') completeItem(db, itemId, today);
 		else if (!(BOARD_STATES as readonly string[]).includes(columnKey)) throw new GtdError('estado inválido');
 		else moveItem(db, itemId, columnKey, today);

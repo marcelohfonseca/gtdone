@@ -66,4 +66,12 @@ describe('kanban', () => {
 		expect(boardView(db, b, NO_FILTER, TODAY, names).columns.length).toBeGreaterThan(3);
 		expect(() => addColumn(db, b, 'x', 'next')).toThrow();
 	});
+
+	it('rejeita coluna "Agendadas" e orienta o arraste de colunas legadas', () => {
+		const db = memDb();
+		const b = createBoard(db, { name: 'Estados' });
+		expect(() => addColumn(db, b, 'Agendadas', 'scheduled')).toThrow('estado inválido');
+		const a = captureItem(db, { title: 'A', state: 'next' }, TODAY);
+		expect(() => moveCard(db, b, a, 'scheduled', TODAY)).toThrow('para agendar');
+	});
 });
