@@ -54,6 +54,7 @@
 	let areaMenu = $state(false);
 	const newMenuClose = createGraceClose(() => (newMenu = false));
 	const areaMenuClose = createGraceClose(() => (areaMenu = false));
+	const settingsMenuClose = createGraceClose(() => (settingsMenu = false));
 
 	const path = $derived(page.url.pathname);
 	$effect(() => {
@@ -181,6 +182,7 @@
 			help = false;
 			newMenu = false;
 			areaMenu = false;
+			settingsMenu = false;
 		}
 		if (GO_KEYS[e.key] && !(GO_KEYS[e.key] === '/reference' && data.prefs.reference === 'hide')) {
 			e.preventDefault();
@@ -592,13 +594,26 @@
 			<form class="search" onsubmit={search}>
 				<input bind:this={searchInput} name="q" type="search" placeholder={t('Buscar') + ' ( / )'} value={page.url.searchParams.get('q') ?? ''} />
 			</form>
-			<div class="menu-wrap">
-				<button class="ghost" aria-label={t('Configurações')} onclick={() => (settingsMenu = !settingsMenu)}>⚙</button>
+			<!-- Mesma tolerância dos outros menus do cabeçalho: só mouse, reentrar cancela. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="menu-wrap"
+				onpointerenter={settingsMenuClose.cancel}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') settingsMenuClose.arm(); }}
+			>
+				<button class="ghost" aria-label={t('Configurações')} aria-haspopup="menu" aria-expanded={settingsMenu} onclick={() => { settingsMenuClose.cancel(); settingsMenu = !settingsMenu; }}><Icon name="gear" /></button>
 				{#if settingsMenu}
 					<div class="menu" role="menu">
-						<button role="menuitem" onclick={() => { manageTags = true; settingsMenu = false; }}>{t('Gerenciar tags…')}</button>
-						<a href="/settings">{t('Preferências')}</a>
-						<form method="POST" action="/logout"><button role="menuitem">{t('Sair')}</button></form>
+						<span class="menu-title">{t('Configurações')}</span>
+						<button role="menuitem" onclick={() => { manageTags = true; settingsMenu = false; }}>
+							<span class="opt"><Icon name="tag" size={15} />{t('Gerenciar tags…')}</span>
+						</button>
+						<a role="menuitem" href="/settings">
+							<span class="opt"><Icon name="sliders" size={15} />{t('Preferências')}</span>
+						</a>
+						<form method="POST" action="/logout">
+							<button role="menuitem"><span class="opt"><Icon name="logout" size={15} />{t('Sair')}</span></button>
+						</form>
 					</div>
 				{/if}
 			</div>
@@ -1109,6 +1124,9 @@
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.menu .opt :global(svg) {
+		color: var(--muted);
 	}
 	.menu .chk {
 		color: var(--accent);
