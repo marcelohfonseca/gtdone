@@ -42,6 +42,7 @@
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		error = (await postAction('createProject', { name })) ?? '';
+		if (!error) name = '';
 	}
 
 	function dragProject(e: DragEvent, id: number) {
@@ -57,7 +58,13 @@
 <p class="subtitle">{t('Resultados que exigem mais de uma ação. Projetos ativos sem próxima ação ficam destacados.')}</p>
 
 <form class="add" onsubmit={create}>
-	<input bind:value={name} placeholder={t('Novo projeto… (Enter para criar)')} aria-label={t('Novo projeto')} required />
+	<input
+		bind:value={name}
+		placeholder={t('Novo projeto… (Enter para criar)')}
+		aria-label={t('Novo projeto')}
+		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
+		required
+	/>
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -105,6 +112,14 @@
 	.add input {
 		width: 100%;
 		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.add input:focus {
+		border-bottom-color: var(--accent);
 	}
 	.toolbar {
 		display: flex;

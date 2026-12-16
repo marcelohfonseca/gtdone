@@ -36,6 +36,7 @@
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		error = (await postAction('createGoal', { name })) ?? '';
+		if (!error) name = '';
 	}
 </script>
 
@@ -45,7 +46,13 @@
 <p class="subtitle">{t('Aonde você quer chegar. Vincule ações e projetos a cada objetivo para acompanhar o progresso.')}</p>
 
 <form class="add" onsubmit={create}>
-	<input bind:value={name} placeholder={t('Novo objetivo… (Enter para criar)')} aria-label={t('Novo objetivo')} required />
+	<input
+		bind:value={name}
+		placeholder={t('Novo objetivo… (Enter para criar)')}
+		aria-label={t('Novo objetivo')}
+		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
+		required
+	/>
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -83,6 +90,14 @@
 	.add input {
 		width: 100%;
 		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.add input:focus {
+		border-bottom-color: var(--accent);
 	}
 	.toolbar {
 		display: flex;
