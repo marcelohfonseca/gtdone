@@ -17,7 +17,7 @@ import {
 	verifyInboundToken,
 	digestStatus
 } from './integrations.ts';
-import { GtdError } from './core.ts';
+import { GtdError, startOfTodayUtc } from './core.ts';
 import { itemsAsText } from '../format.ts';
 
 const TODAY = Date.UTC(2025, 5, 10);
@@ -177,5 +177,20 @@ describe('email periódico do Foco', () => {
 		const db = memDb();
 		saveDigestConfig(db, { enabled: true, days: [2], time: '08:00', to: 'eu@x.com' });
 		expect(await runDigestTick(db, at(8, 0), async () => {})).toBe('empty');
+	});
+
+	it('agenda de hoje vira Foco antes de montar o email', async () => {
+		const db = memDb();
+		const now = at(8, 0);
+		const today = startOfTodayUtc(now.getTime());
+		const yday = today - 86_400_000;
+		captureItem(db, { title: 'Agendada com prazo', state: 'scheduled', startsAt: today, dueAt: today }, yday);
+		const p = createProject(db, { name: 'P', state: 'scheduled', startsAt: today }, yday);
+		captureItem(db, { title: 'Estrelada do projeto', state: 'next', projectId: p, starred: true }, yday);
+		saveDigestConfig(db, { enabled: true, days: [2], time: '08:00', to: 'eu@x.com' });
+		const sent: string[] = [];
+		expect(await runDigestTick(db, now, async (m) => void sent.push(m.text))).toBe('sent');
+		expect(sent[0]).toContain('Agendada com prazo');
+		expect(sent[0]).toContain('Estrelada do projeto');
 	});
 });

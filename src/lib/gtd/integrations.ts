@@ -1,7 +1,8 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError, startOfTodayUtc } from './core.ts';
-import { captureItem, listItems, NO_FILTER } from './items.ts';
+import { activateScheduled, captureItem, listItems, NO_FILTER } from './items.ts';
+import { activateScheduledProjects } from './projects.ts';
 import { getSetting, setSetting } from './organize.ts';
 
 const K = {
@@ -162,7 +163,12 @@ export async function runDigestTick(
 	if (prev?.date === today && (prev.count >= MAX_DIGEST_ATTEMPTS || now.getTime() - prev.at < DIGEST_RETRY_MS)) {
 		return 'skipped';
 	}
-	const digest = buildDigest(db, startOfTodayUtc(now.getTime()));
+	// O scheduler roda antes de qualquer load de página: itens e projetos
+	// agendados para hoje viram Next aqui, com o mesmo papel do load do layout.
+	const todayMs = startOfTodayUtc(now.getTime());
+	activateScheduled(db, todayMs);
+	activateScheduledProjects(db, todayMs);
+	const digest = buildDigest(db, todayMs);
 	if (digest.count === 0) {
 		setSetting(db, K.lastSent, today);
 		return 'empty';
