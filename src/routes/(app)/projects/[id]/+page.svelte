@@ -62,7 +62,7 @@
 	<Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 	{#if !editing}
 		<div class="phead" style:--area={areaColor}>
-			<div class="titlerow">
+			<h1 class="titlerow">
 				<input type="checkbox" aria-label={t('Concluir projeto')} onchange={complete} />
 				<button class="name" onclick={() => (editing = true)}>
 					{p.name}
@@ -72,8 +72,8 @@
 					<span class="due" class:late={p.dueAt < data.today}>{t('Prazo')}: {formatDay(p.dueAt, prefs().dateFormat)}</span>
 				{/if}
 				<button class="chev" aria-label={t('Editar projeto')} onclick={() => (editing = true)}><Icon name="chevron-down" size={16} /></button>
-			</div>
-			{#if p.desiredOutcome}<p class="outcome"><Icon name="goal" size={15} />{p.desiredOutcome}</p>{/if}
+			</h1>
+			{#if p.desiredOutcome}<p class="outcome"><Icon name="goal" size={16} />{p.desiredOutcome}</p>{/if}
 		</div>
 	{:else}
 		<ProjectEditor
@@ -88,13 +88,15 @@
 	{/if}
 	{#if error}<p class="error">{t.msg(error)}</p>{/if}
 	{#if p.stalled}<p class="warn">{t('Projeto ativo sem próxima ação — defina a próxima ação abaixo.')}</p>{/if}
-	{#if p.executionMode === 'sequential' && !editing}<p class="muted">{t('Execução sequencial: só a primeira ação aberta fica disponível em Próximas.')}</p>{/if}
-	{#if prefs().rapidEntry === 'show'}<RapidEntry listState="next" placeholder={t('Nova ação do projeto…')} projectId={p.id} />{/if}
+	{#if p.executionMode === 'sequential' && !editing}<p class="muted note">{t('Execução sequencial: só a primeira ação aberta fica disponível em Próximas.')}</p>{/if}
+	{#if prefs().rapidEntry === 'show'}
+		<div class="entry"><RapidEntry listState="next" placeholder={t('Nova ação do projeto…')} projectId={p.id} /></div>
+	{/if}
 {:else}
-	<div class="card">
-		<span class="title static">{p.name}</span>
+	<div class="phead" style:--area={areaColor}>
+		<h1 class="titlerow"><span class="name static">{p.name}</span></h1>
 	</div>
-	<p class="muted">{p.state === 'completed' ? t('Projeto concluído.') : t('Projeto na lixeira.')}</p>
+	<p class="muted note">{p.state === 'completed' ? t('Projeto concluído.') : t('Projeto na lixeira.')}</p>
 	{#if p.state === 'completed'}<button class="ghost" onclick={reopen}>{t('Reabrir projeto')}</button>{/if}
 	{#if p.state === 'trash'}
 		<button class="ghost" onclick={restore}>{t('Restaurar')}</button>
@@ -123,19 +125,33 @@
 		padding: 0.9rem 0.1rem 0.75rem;
 		box-shadow: inset 0 -3px 0 var(--area, transparent);
 	}
+	/* O nome do projeto é o h1 da página (o layout global estiliza main > h1; aqui só organizamos a linha). */
 	.titlerow {
 		display: flex;
 		align-items: center;
 		gap: 0.55rem;
 		flex-wrap: wrap;
+		margin: 0;
+		font-size: 1rem;
+		font-weight: 400;
+		letter-spacing: 0;
 	}
 	.name {
 		all: unset;
 		cursor: pointer;
-		font-size: 1.35rem;
-		font-weight: 650;
-		letter-spacing: -0.02em;
-		line-height: 1.15;
+		font-size: 1.5rem;
+		font-weight: 600;
+		letter-spacing: -0.025em;
+		line-height: 1.2;
+	}
+	.name.static {
+		cursor: default;
+	}
+	.name:focus-visible,
+	.chev:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+		border-radius: 3px;
 	}
 	.note-ico {
 		display: inline-flex;
@@ -170,33 +186,22 @@
 		color: var(--muted);
 		font-size: 0.92rem;
 	}
-	.card {
-		display: flex;
-		align-items: center;
-		gap: 0.6rem;
-		padding: 1.1rem 1rem 1.1rem 1.2rem;
-		margin: 0.5rem 0 1rem;
-		background: var(--surface);
-		border-radius: 0.6rem;
-		box-shadow:
-			inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent)),
-			0 1px 4px rgb(0 0 0 / 0.14);
+	/* Respiro entre o filete da área e a entrada sublinhada: duas linhas não colidem. */
+	.entry {
+		margin-top: 0.7rem;
 	}
-	.card .title {
-		all: unset;
-		flex: 1;
-		cursor: pointer;
-		font-size: 1.15rem;
-		font-weight: 600;
-	}
-	.card .title.static {
-		cursor: default;
-	}
-	.muted {
-		color: var(--muted);
+	.warn,
+	.error,
+	.note {
+		margin: 0.45rem 0 0;
+		font-size: 0.9rem;
+		line-height: 1.4;
 	}
 	.warn,
 	.error {
 		color: var(--danger);
+	}
+	.muted {
+		color: var(--muted);
 	}
 </style>

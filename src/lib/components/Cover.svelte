@@ -55,7 +55,7 @@
 <style>
 	.coverwrap {
 		position: relative;
-		margin: 0.5rem 0 0;
+		margin: 0;
 	}
 	.cover {
 		height: 8.5rem;
