@@ -3,11 +3,15 @@ import {
 	TIME_FILTER_OPTIONS,
 	TIME_OPTIONS,
 	dayFormatHint,
+	dayLabel,
 	dayTextToIso,
 	formatDay,
 	minutesLabel,
-	recurrenceLabel
+	quickDay,
+	recurrenceLabel,
+	startDayLabel
 } from './format.ts';
+import { startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 
 describe('estimativas de tempo', () => {
 	it('oferece a escala de estimativas solicitada', () => {
@@ -73,5 +77,26 @@ describe('formato de data por preferência', () => {
 		expect(recurrenceLabel(rule, 'pt-BR', 'dmy')).toContain('até 31/12/2026');
 		expect(recurrenceLabel(rule, 'en-US', 'mdy')).toContain('until 12/31/2026');
 		expect(recurrenceLabel(rule, 'pt-BR')).toContain('até 2026-12-31');
+	});
+});
+
+describe('atalhos e rótulos de data dos editores', () => {
+	it('quickDay conta a partir do dia local de hoje', () => {
+		expect(quickDay(0)).toBe(toDateInput(startOfTodayUtc()));
+		expect(quickDay(7)).toBe(toDateInput(startOfTodayUtc() + 7 * 86_400_000));
+	});
+
+	it('dayLabel rotula inputs de data e vira vazio sem data', () => {
+		expect(dayLabel('2026-12-16', 'dmy')).toBe('16/12/2026');
+		expect(dayLabel('2026-12-16', 'mdy')).toBe('12/16/2026');
+		expect(dayLabel('', 'dmy')).toBe('');
+	});
+
+	it('startDayLabel abrevia o mês e só mostra o ano quando difere', () => {
+		const today = Date.UTC(2026, 5, 10);
+		expect(startDayLabel(Date.UTC(2026, 11, 16), today, 'dmy', 'pt-BR')).toBe('16 dez');
+		expect(startDayLabel(Date.UTC(2027, 0, 2), today, 'dmy', 'pt-BR')).toBe('2 jan 2027');
+		expect(startDayLabel(Date.UTC(2027, 0, 2), today, 'mdy', 'pt-BR')).toBe('Jan 2 2027');
+		expect(startDayLabel(Date.UTC(2027, 0, 2), today, 'ymd', 'pt-BR')).toBe('2027-01-02');
 	});
 });

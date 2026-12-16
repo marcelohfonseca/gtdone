@@ -2,7 +2,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
-	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel } from '#lib/format.ts';
+	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Snippet } from 'svelte';
@@ -51,20 +51,12 @@
 			lang: prefs().lang
 		})
 	);
-	const startLabel = $derived.by(() => {
-		if ((item.state !== 'scheduled' && item.state !== 'waiting') || item.startsAt == null) return '';
-		const fmt = prefs().dateFormat;
-		if (fmt === 'ymd') return formatDay(item.startsAt, 'ymd');
-		const sameYear = new Date(item.startsAt).getUTCFullYear() === new Date(today).getUTCFullYear();
-		const month = new Intl.DateTimeFormat(prefs().lang, { timeZone: 'UTC', month: 'short' })
-			.format(item.startsAt)
-			.replace('.', '');
-		const day = new Date(item.startsAt).getUTCDate();
-		const year = sameYear ? '' : ` ${new Date(item.startsAt).getUTCFullYear()}`;
-		const label = fmt === 'mdy' ? `${month} ${day}` : `${day} ${month}`;
-		return `${label.charAt(0).toUpperCase()}${label.slice(1)}${year}`;
-	});
 	// Em itens aguardando, a data de início é o follow-up: no dia, destaca e entra no Foco.
+	const startLabel = $derived(
+		(item.state !== 'scheduled' && item.state !== 'waiting') || item.startsAt == null
+			? ''
+			: startDayLabel(item.startsAt, today, prefs().dateFormat, prefs().lang)
+	);
 	const followupDue = $derived(item.state === 'waiting' && item.startsAt != null && item.startsAt <= today);
 	const tagColor = (name: string) => tags.find((x) => x.name === name)?.color ?? null;
 	const contactColor = $derived(contacts.find((c) => c.id === item.contactId)?.color ?? null);

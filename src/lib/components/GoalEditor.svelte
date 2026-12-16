@@ -1,11 +1,11 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput, parseDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
-	import { formatDay } from '#lib/format.ts';
+	import { toDateInput } from '#lib/gtd/core.ts';
 	import type { Goal } from '#lib/gtd/goals.ts';
 	import EditorCard from './EditorCard.svelte';
 	import Icon from './Icon.svelte';
 	import PropPopover from './PropPopover.svelte';
+	import DuePopover from './DuePopover.svelte';
 	import { createDirty, createEditorUi } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
@@ -41,15 +41,6 @@
 		onclose: () => onclose(),
 		confirmDiscard: () => confirm(t('Descartar as alterações?'))
 	});
-
-	const DAY = 86_400_000;
-	const quickDay = (n: number) => toDateInput(startOfTodayUtc() + n * DAY);
-	const QUICK: [string, number][] = [
-		['Hoje', 0],
-		['Amanhã', 1],
-		['Em 1 semana', 7]
-	];
-	const dayLabel = (iso: string) => (iso ? formatDay(parseDateInput(iso) as number, prefs().dateFormat) : '');
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -100,17 +91,14 @@
 		</div>
 	</PropPopover>
 
-	<PropPopover id="due" icon="due" label={t('Prazo')} value={dayLabel(dueAt)} open={ui.panel === 'due'} ontoggle={() => ui.toggle('due')} onescape={() => ui.closePanel()}>
-		<div class="pbody pad">
-			<div class="quick">
-				{#each QUICK as [label, n] (n)}
-					<button type="button" class="chip-btn" onclick={() => { dueAt = quickDay(n); ui.closePanel(); }}>{t(label)}</button>
-				{/each}
-			</div>
-			<input type="date" data-autofocus bind:value={dueAt} aria-label={t('Prazo')} />
-			{#if dueAt}<button type="button" class="opt danger" onclick={() => { dueAt = ''; ui.closePanel(); }}>{t('Remover data')}</button>{/if}
-		</div>
-	</PropPopover>
+	<DuePopover
+		bind:value={dueAt}
+		format={prefs().dateFormat}
+		open={ui.panel === 'due'}
+		ontoggle={() => ui.toggle('due')}
+		onescape={() => ui.closePanel()}
+		onclose={ui.closePanel}
+	/>
 {/snippet}
 
 <EditorCard bind:form {areaColor} onsubmit={submit} onclose={ui.closeClicked} {main} {side} />
