@@ -297,7 +297,7 @@
 		font-size: 1rem;
 	}
 	.star.on {
-		color: #e8b400;
+		color: var(--star);
 	}
 	.menu-wrap {
 		position: relative;

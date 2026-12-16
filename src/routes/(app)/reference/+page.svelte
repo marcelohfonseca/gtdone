@@ -50,8 +50,18 @@
 		gap: 0.6rem;
 		margin: 0.75rem 0;
 	}
+	/* Entrada sublinhada, como a entrada rápida e as buscas locais. */
 	.bar input {
 		flex: 1;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.bar input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
 	}
 	.error {
 		color: var(--danger);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
 	import type { PageProps } from './$types';
 	import { useT } from '#lib/prefs-context.ts';
@@ -9,7 +10,7 @@
 
 <svelte:head><title>{t('Busca')} · GTDone</title></svelte:head>
 
-<h1>{t('Busca')}</h1>
+<h1 class="titled"><Icon name="search" size={24} />{t('Busca')}</h1>
 <p class="subtitle">{data.q ? t('Resultados para “{q}”', { q: data.q }) : t('Digite algo na busca.')}</p>
 
 <ItemList

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Icon from '#lib/components/Icon.svelte';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { ACCENTS, type PrefKey } from '#lib/gtd/preferences.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -94,7 +95,7 @@
 
 <svelte:head><title>{t('Preferências')} · GTDone</title></svelte:head>
 
-<h1>{t('Preferências')}</h1>
+<h1 class="titled"><Icon name="gear" size={24} />{t('Preferências')}</h1>
 
 <div class="layout">
 	<nav aria-label={t('Seções')}>

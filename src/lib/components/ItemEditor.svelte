@@ -165,7 +165,7 @@
 	const sub = $derived(ui.sub);
 	const more = $derived(ui.more);
 
-	// Atalho "t" (layout): abre o popup de tags (o campo de busca recebe o foco).
+	// Atalho "e" (layout): abre o popup de tags (o campo de busca recebe o foco).
 	$effect(() => {
 		const openTags = () => {
 			if (!readOnly) ui.panel = 'tags';
@@ -332,7 +332,7 @@
 								onchange={(e) => step('checkToggle', { id: c.id, done: e.currentTarget.checked ? 1 : 0 })}
 							/>
 							<span class:done={c.done}>{c.title}</span>
-							<button type="button" class="x" aria-label={t('Remover passo')} onclick={() => step('checkRemove', { id: c.id })}>×</button>
+							<button type="button" class="x" aria-label={t('Remover passo')} onclick={() => step('checkRemove', { id: c.id })}><Icon name="close" size={14} /></button>
 						</div>
 					{/each}
 					{#if !readOnly}
@@ -368,7 +368,7 @@
 						</button>
 					{/each}
 					<button type="button" role="option" class="opt" aria-selected={st === 'waiting'} onclick={() => (ui.sub = sub === 'waiting' ? '' : 'waiting')}>
-						{t(LIST_META.waiting.label)}<span class="arrow" aria-hidden="true">{sub === 'waiting' ? '▾' : '▸'}</span>
+						{t(LIST_META.waiting.label)}<span class="arrow" aria-hidden="true"><Icon name={sub === 'waiting' ? 'chevron-down' : 'chevron-right'} size={12} /></span>
 					</button>
 					{#if sub === 'waiting'}
 						<div class="sub">
@@ -378,11 +378,11 @@
 									<span class="dot ring" style:--c={c.color}></span>{c.name}
 								</button>
 							{/each}
-							<button type="button" role="option" class="opt" aria-selected="false" onclick={newContact}>＋ {t('Novo contato…')}</button>
+							<button type="button" role="option" class="opt" aria-selected="false" onclick={newContact}><Icon name="plus" size={14} /> {t('Novo contato…')}</button>
 						</div>
 					{/if}
 					<button type="button" role="option" class="opt" aria-selected={st === 'scheduled'} onclick={() => (ui.sub = sub === 'scheduled' ? '' : 'scheduled')}>
-						{t(LIST_META.scheduled.label)}<span class="arrow" aria-hidden="true">{sub === 'scheduled' ? '▾' : '▸'}</span>
+						{t(LIST_META.scheduled.label)}<span class="arrow" aria-hidden="true"><Icon name={sub === 'scheduled' ? 'chevron-down' : 'chevron-right'} size={12} /></span>
 					</button>
 					{#if sub === 'scheduled'}
 						<div class="sub">
@@ -419,7 +419,7 @@
 							{c.name}{#if catId === String(c.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
 						</button>
 					{/each}
-					<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}>＋ {t('Nova categoria…')}</button>
+					<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}><Icon name="plus" size={14} /> {t('Nova categoria…')}</button>
 				</div>
 			</PropPopover>
 			{/if}
@@ -589,7 +589,7 @@
 		border-radius: 0.3rem;
 	}
 	.fav.on {
-		color: #e8b400;
+		color: var(--star);
 	}
 	.fav:focus-visible {
 		outline: 2px solid var(--accent);

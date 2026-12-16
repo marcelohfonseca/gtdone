@@ -68,6 +68,7 @@ export const ICONS = {
 	select: [{ r: [3, 3, 18, 18, 4] }, { d: 'M8 12.5l3 3 5-6' }],
 	check: [{ d: 'M5 12.5l4.5 4.5L19 7.5' }],
 	close: [{ d: 'M6 6l12 12M18 6L6 18' }],
+	plus: [{ d: 'M12 5v14M5 12h14' }],
 	'arrow-left': [{ d: 'M19 12H5M11 6l-6 6 6 6' }],
 	'arrow-right': [{ d: 'M5 12h14M13 6l6 6-6 6' }],
 	'chevron-left': [{ d: 'M15 6l-6 6 6 6' }],

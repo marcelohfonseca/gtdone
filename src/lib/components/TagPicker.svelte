@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
 
 	type Entry = { id: number; name: string; color?: string | null };
@@ -109,7 +110,7 @@
 	{/each}
 	{#if canCreate}
 		<button type="button" role="option" aria-selected="false" class="opt" onclick={create}>
-			<span aria-hidden="true">＋</span>
+			<Icon name="plus" size={14} />
 			<span>{t('Criar')} {PREFIX[createKind]}{search.name}</span>
 		</button>
 	{:else if !sections.length}

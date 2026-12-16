@@ -199,7 +199,7 @@
 			{#each STATES as [v, label] (v)}
 				{#if v === 'scheduled'}
 					<button type="button" role="option" class="opt" aria-selected={st === 'scheduled'} onclick={() => (ui.sub = ui.sub === 'scheduled' ? '' : 'scheduled')}>
-						{t(label)}<span class="arrow" aria-hidden="true">{ui.sub === 'scheduled' ? '▾' : '▸'}</span>
+						{t(label)}<span class="arrow" aria-hidden="true"><Icon name={ui.sub === 'scheduled' ? 'chevron-down' : 'chevron-right'} size={12} /></span>
 					</button>
 					{#if ui.sub === 'scheduled'}
 						<div class="sub">
@@ -239,7 +239,7 @@
 						{c.name}{#if catId === String(c.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
 					</button>
 				{/each}
-				<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}>＋ {t('Nova categoria…')}</button>
+				<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}><Icon name="plus" size={14} /> {t('Nova categoria…')}</button>
 			</div>
 		</PropPopover>
 	{/if}
@@ -270,7 +270,7 @@
 		</div>
 	</PropPopover>
 
-	<PropPopover id="mode" icon="sequence" label={t('Execução')} value={mode === 'sequential' ? t(modeName) : ''} extra show={ui.more || mode === 'sequential' || ui.panel === 'mode'} open={ui.panel === 'mode'} ontoggle={() => ui.toggle('mode')} onescape={() => ui.closePanel()}>
+	<PropPopover id="mode" icon="sequence" label={t('Execução')} value={mode ? t(modeName) : ''} extra show={ui.more || mode === 'sequential' || ui.panel === 'mode'} open={ui.panel === 'mode'} ontoggle={() => ui.toggle('mode')} onescape={() => ui.closePanel()}>
 		<div class="pbody" role="listbox" aria-label={t('Execução')}>
 			{#each MODES as [v, label] (v)}
 				<button type="button" role="option" class="opt" aria-selected={mode === v} onclick={() => { mode = v; ui.closePanel(); }}>
