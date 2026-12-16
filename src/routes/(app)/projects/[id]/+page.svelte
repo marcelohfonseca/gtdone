@@ -112,6 +112,7 @@
 	tags={data.tags}
 	showArea={data.filter.area == null}
 	emptyText={t('Nenhuma ação neste projeto.')}
+	searchWithin={t('Buscar no projeto…')}
 	groupBy="state"
 	limitPerGroup={10}
 />

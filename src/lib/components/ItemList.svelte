@@ -19,6 +19,7 @@
 		groupBy = 'none',
 		limitPerGroup = 0,
 		showArea = true,
+		searchWithin,
 		emptyText
 	}: {
 		items: Item[];
@@ -31,13 +32,25 @@
 		// Em grupos de projeto, estado, contexto, tempo ou energia, limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
+		// Placeholder da busca local (ex.: "Buscar no projeto…"); filtra título e notas no cliente.
+		searchWithin?: string;
 		emptyText: string;
 	} = $props();
 
 	type Group = { key: string; title: string | null; href: string | null; items: Item[] };
 
+	const prefs = usePrefs();
+	const t = useT();
+	let query = $state('');
+	// Busca local (quando `searchWithin` vem preenchida): título e notas, em minúsculas.
+	const filtered = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		if (!q) return items;
+		return items.filter((i) => i.title.toLowerCase().includes(q) || (i.notes ?? '').toLowerCase().includes(q));
+	});
+
 	const groups = $derived.by<Group[]>(() => {
-		if (groupBy === 'none') return [{ key: 'all', title: null, href: null, items }];
+		if (groupBy === 'none') return [{ key: 'all', title: null, href: null, items: filtered }];
 		if (groupBy === 'state') {
 			const order = ['next', 'waiting', 'later', 'scheduled', 'someday', 'inbox', 'completed'];
 			return order
@@ -45,7 +58,7 @@
 					key: st,
 					title: st === 'completed' ? t('Concluídas') : st === 'next' ? t('Próximas ações') : t(LIST_META[st as 'inbox'].label),
 					href: null,
-					items: items.filter((i) => i.state === st)
+					items: filtered.filter((i) => i.state === st)
 				}))
 				.filter((g) => g.items.length > 0);
 		}
@@ -61,7 +74,7 @@
 					key,
 					title,
 					href: null,
-					items: items.filter((i) => scheduleBucket(i.startsAt ?? today, today, weekStart) === key)
+					items: filtered.filter((i) => scheduleBucket(i.startsAt ?? today, today, weekStart) === key)
 				}))
 				.filter((g) => g.items.length > 0);
 		}
@@ -72,12 +85,12 @@
 				['someday', t('Algum dia — vale revisar'), (i) => i.starred && i.state === 'someday']
 			];
 			return parts
-				.map(([key, title, test]) => ({ key, title, href: null, items: items.filter(test) }))
+				.map(([key, title, test]) => ({ key, title, href: null, items: filtered.filter(test) }))
 				.filter((g) => g.items.length > 0);
 		}
 		if (groupBy === 'context' || groupBy === 'time' || groupBy === 'energy') {
 			const map = new Map<string, Group>();
-			for (const it of items) {
+			for (const it of filtered) {
 				let values: { key: string; title: string }[];
 				if (groupBy === 'context') {
 					values = it.tags.length
@@ -109,7 +122,7 @@
 			});
 		}
 		const map = new Map<string, Group>();
-		for (const it of items) {
+		for (const it of filtered) {
 			const byProject = groupBy === 'project';
 			const key = byProject ? `p${it.projectId ?? 0}` : `c${it.contactId ?? 0}`;
 			const title = byProject ? it.projectName : it.contactName;
@@ -126,8 +139,6 @@
 		return [...map.values()].sort((a, b) => Number(b.key === 'p0') - Number(a.key === 'p0'));
 	});
 
-	const prefs = usePrefs();
-	const t = useT();
 	let copied = $state('');
 	let copyOk = $state(false);
 	let error = $state('');
@@ -151,7 +162,7 @@
 	}
 
 	async function copy() {
-		const chosen = selecting && selected.length ? items.filter((i) => selected.includes(i.id)) : items;
+		const chosen = selecting && selected.length ? filtered.filter((i) => selected.includes(i.id)) : filtered;
 		const ok = await copyText(itemsAsText(chosen, prefs().dateFormat));
 		copyOk = ok;
 		copied = ok ? t('{n} item(ns) copiado(s)', { n: chosen.length }) : t('não foi possível copiar');
@@ -196,6 +207,18 @@
 {#if items.length > 0}
 	<div class="bulkbar" class:selecting role="toolbar" aria-label={t('Ações da lista')}>
 		{#if !selecting}
+			{#if searchWithin}
+				<label class="within">
+					<Icon name="search" size={15} />
+					<input
+						type="search"
+						bind:value={query}
+						placeholder={searchWithin}
+						aria-label={searchWithin}
+						onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
+					/>
+				</label>
+			{/if}
 			<span class="status muted" role="status">{copied}</span>
 			<button class="tool" title={t('Selecionar')} aria-label={t('Selecionar')} onclick={() => (selecting = true)}>
 				<Icon name="select" size={16} />
@@ -211,8 +234,8 @@
 				<Icon name="close" size={16} />
 			</button>
 			<span class="count" role="status">{t('{n} selecionado(s)', { n: selected.length })}</span>
-			<button class="ghost small" onclick={() => (selected = selected.length === items.length ? [] : items.map((i) => i.id))}>
-				{selected.length === items.length ? t('Nenhum') : t('Todos')}
+			<button class="ghost small" onclick={() => (selected = selected.length === filtered.length ? [] : filtered.map((i) => i.id))}>
+				{selected.length === filtered.length ? t('Nenhum') : t('Todos')}
 			</button>
 			<select bind:value={op} onchange={() => (arg = op === 'move' ? 'next' : '')} aria-label={t('Operação em lote')}>
 				<option value="complete">{t('Concluir')}</option>
@@ -255,8 +278,8 @@
 		{/if}
 	</div>
 {/if}
-{#if items.length === 0}
-	<p class="empty">{t(emptyText)}</p>
+{#if filtered.length === 0}
+	<p class="empty">{query.trim() ? t('Nenhuma ação corresponde à busca.') : t(emptyText)}</p>
 {/if}
 {#each groups as group (group.key)}
 	{#if group.title}
@@ -332,6 +355,31 @@
 	}
 	.status {
 		margin-right: 0.35rem;
+	}
+	/* Busca local: alinhada à esquerda, empurra os botões para a direita; sublinhada como a entrada rápida. */
+	.within {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		margin-right: auto;
+		color: var(--muted);
+	}
+	.within input {
+		width: 13rem;
+		max-width: 45vw;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.2rem 0.15rem;
+		font-size: 0.85rem;
+	}
+	.within input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
+	}
+	.within input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
 	}
 	.tool {
 		display: inline-grid;
