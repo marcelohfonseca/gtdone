@@ -2,7 +2,7 @@
 
 App GTD (SvelteKit + TypeScript, adapter-node, SQLite via `node:sqlite`, single-user, acesso via VPN). Interface primária em português. Fluxos inspirados no Nirvana (apenas referência de produto); marca, código e identidade próprios.
 
-Semântica GTD essencial: Inbox = captura sem classificação; Next = ação disponível; Waiting = delegada/aguardando — a data de início num item aguardando é o follow-up ("acompanhar em"): no dia, o item entra no Foco e na lista Aguardando destaca a data em vermelho; Scheduled = indisponível até a data de início (vira Next no dia); Someday = sem compromisso atual. Projetos exibem a próxima ação concreta; data de início e prazo final são campos distintos.
+Semântica GTD essencial: Inbox = captura sem classificação; Next = ação disponível; Waiting = delegada/aguardando — a data de início num item aguardando é o follow-up ("acompanhar em"): no dia, o item entra no Foco (em grupo próprio "Aguardando", separado das vencidas, salvo se estrelado) e na lista Aguardando destaca a data em vermelho; Scheduled = indisponível até a data de início (vira Next no dia); Someday = sem compromisso atual. Projetos exibem a próxima ação concreta; data de início e prazo final são campos distintos.
 
 ## Comandos
 

@@ -79,8 +79,10 @@
 				.filter((g) => g.items.length > 0);
 		}
 		if (groupBy === 'focus') {
+			// Follow-ups de aguardando ganham grupo próprio; estrelados seguem em "Em foco".
 			const parts: [string, string, (i: Item) => boolean][] = [
-				['auto', t('Vencidas e para hoje'), (i) => !i.starred],
+				['auto', t('Vencidas e para hoje'), (i) => !i.starred && i.state !== 'waiting'],
+				['waiting', t('Aguardando'), (i) => !i.starred && i.state === 'waiting'],
 				['manual', t('Em foco'), (i) => i.starred && i.state !== 'someday'],
 				['someday', t('Algum dia — vale revisar'), (i) => i.starred && i.state === 'someday']
 			];
