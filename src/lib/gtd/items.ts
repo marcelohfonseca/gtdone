@@ -645,9 +645,10 @@ export function listItems(
 			break;
 		case 'focus':
 			where = `(i.starred = 1 OR (i.kind = 'task' AND i.due_at IS NOT NULL AND i.due_at < ?)
-				OR (i.state = 'next' AND i.due_at = ?))
+				OR (i.state = 'next' AND i.due_at = ?)
+				OR (i.kind = 'task' AND i.state = 'waiting' AND i.starts_at IS NOT NULL AND i.starts_at <= ?))
 				AND i.state NOT IN ('completed', 'trash')${ACTIONABLE}${SEQUENTIAL}`;
-			params.push(today, today);
+			params.push(today, today, today);
 			break;
 		case 'inbox':
 			where = "i.state = 'inbox'";

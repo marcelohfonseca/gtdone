@@ -427,14 +427,14 @@
 
 			<PropPopover id="more" icon={undefined} label={t('Mais propriedades')} text="···" narrowOnly open={more} ontoggle={() => (ui.more = !more)} />
 
-			<PropPopover id="start" icon="start" label={t('Início')} value={dayLabel(startsAt)} extra show={more || !!startsAt || panel === 'start'} disabled={readOnly} open={panel === 'start'} ontoggle={() => toggle('start')} onescape={() => closePanel()}>
+			<PropPopover id="start" icon="start" label={st === 'waiting' ? t('Acompanhar') : t('Início')} value={dayLabel(startsAt)} extra show={more || !!startsAt || panel === 'start'} disabled={readOnly} open={panel === 'start'} ontoggle={() => toggle('start')} onescape={() => closePanel()}>
 				<div class="pbody pad">
 					<div class="quick">
 						{#each QUICK as [name, n] (n)}
 							<button type="button" class="chip-btn" onclick={() => { setStart(quickDay(n)); closePanel(); }}>{t(name)}</button>
 						{/each}
 					</div>
-					<input type="date" data-autofocus value={startsAt} aria-label={t('Data de início')} onchange={(e) => setStart(e.currentTarget.value)} />
+					<input type="date" data-autofocus value={startsAt} aria-label={st === 'waiting' ? t('Data para acompanhar') : t('Data de início')} onchange={(e) => setStart(e.currentTarget.value)} />
 					{#if startsAt}<button type="button" class="opt danger" onclick={() => { setStart(''); closePanel(); }}>{t('Remover data')}</button>{/if}
 				</div>
 			</PropPopover>
