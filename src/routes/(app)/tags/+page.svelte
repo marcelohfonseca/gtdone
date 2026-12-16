@@ -47,7 +47,13 @@
 	<select bind:value={newKind} aria-label={t('Tipo')}>
 		{#each SECTIONS as s (s.key)}<option value={s.key}>{t(NEW_LABEL[s.key])}</option>{/each}
 	</select>
-	<input bind:value={name} placeholder={t('Nova tag… (Enter para criar)')} aria-label={t('Nova tag')} required />
+	<input
+		bind:value={name}
+		placeholder={t('Nova tag… (Enter para criar)')}
+		aria-label={t('Nova tag')}
+		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
+		required
+	/>
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -58,7 +64,16 @@
 				<span class="stat"><strong>{s.total}</strong> {t(s.label).toLocaleLowerCase()}</span>
 			{/each}
 		</div>
-		<input class="filter" type="search" bind:value={query} placeholder={t('Filtrar tags…')} aria-label={t('Filtrar tags…')} />
+		<label class="within">
+			<Icon name="search" size={15} />
+			<input
+				type="search"
+				bind:value={query}
+				placeholder={t('Filtrar tags…')}
+				aria-label={t('Filtrar tags…')}
+				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
+			/>
+		</label>
 	</div>
 {/if}
 
@@ -110,6 +125,14 @@
 		flex: 1;
 		min-width: 0;
 		box-sizing: border-box;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.add input:focus {
+		border-bottom-color: var(--accent);
 	}
 	.toolbar {
 		display: flex;
@@ -134,9 +157,29 @@
 	.stat strong {
 		color: var(--text);
 	}
-	.filter {
-		width: 14rem;
-		max-width: 100%;
+	/* Busca no mesmo padrão das outras páginas: ícone, sublinhada, Esc limpa. */
+	.within {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--muted);
+	}
+	.within input {
+		width: 13rem;
+		max-width: 45vw;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.2rem 0.15rem;
+		font-size: 0.85rem;
+	}
+	.within input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
+	}
+	.within input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
 	}
 	h3.section {
 		display: flex;
