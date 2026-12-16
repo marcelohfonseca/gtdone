@@ -57,7 +57,7 @@
 <Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
-	<div class="phead">
+	<div class="phead" style:--area={area?.color ?? null}>
 		<h1 class="titlerow">
 			<input type="checkbox" checked={g.status === 'achieved'} aria-label={t('Marcar como alcançado')} onchange={toggleAchieved} />
 			<button class="name" onclick={() => (editing = true)}>{g.name}</button>
@@ -129,9 +129,10 @@
 </ul>
 
 <style>
-	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1 (sem filete — o chip marca a área). */
+	/* Mesmo cabeçalho limpo da página de projeto: capa em cima, nome como h1, filete da área fechando o bloco. */
 	.phead {
-		padding: 0.9rem 0.1rem 0;
+		padding: 0.9rem 0.1rem 0.75rem;
+		box-shadow: inset 0 -3px 0 var(--area, transparent);
 	}
 	.titlerow {
 		display: flex;
@@ -188,13 +189,13 @@
 		background: var(--surface-2);
 		color: var(--muted);
 	}
-	/* Status como estados visíveis (não botões soltos): segmentado como o FilterBar, progresso e Excluir à direita. */
+	/* Linha de status/progresso: primeira fileira após o filete, como a entrada na página de projeto. */
 	.status {
 		display: flex;
 		gap: 0.6rem;
 		align-items: center;
 		flex-wrap: wrap;
-		margin-top: 0.75rem;
+		margin-top: 0.7rem;
 	}
 	.seg {
 		display: flex;
