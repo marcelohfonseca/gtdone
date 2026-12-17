@@ -206,7 +206,7 @@
 		</div>
 	{/if}
 
-	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data'}>
+	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
 		{#each TABS as tb (tb.id)}
 			<section hidden={tab !== tb.id}>
 				{#if tb.id === 'appearance'}
