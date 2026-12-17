@@ -3,6 +3,34 @@ import { translate, translateMessage } from './index.ts';
 import { loadPreferences, savePreferences } from '#lib/gtd/preferences.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations } from '#lib/db/migrations.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { EN_CORE } from './en-core.ts';
+import { EN_SERVER } from './en-server.ts';
+import { EN_SHELL } from './en-shell.ts';
+import { EN_UI } from './en-ui.ts';
+
+const EN: Record<string, string> = { ...EN_CORE, ...EN_SERVER, ...EN_SHELL, ...EN_UI };
+
+// Chaves t('…') literais usadas no código: toda uma deve existir no dicionário inglês.
+function literalKeys(): Set<string> {
+	const walk = (dir: string): string[] =>
+		readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+			const p = join(dir, e.name);
+			return e.isDirectory() ? walk(p) : p;
+		});
+	const keys = new Set<string>();
+	for (const f of walk(join(process.cwd(), 'src'))) {
+		if (!f.endsWith('.svelte') && !f.endsWith('.ts')) continue;
+		// linhas de comentário não contam (o texto do comentário não é chave de tela)
+		const code = readFileSync(f, 'utf8')
+			.split('\n')
+			.filter((l) => !l.trimStart().startsWith('//'))
+			.join('\n');
+		for (const m of code.matchAll(/(?<![\w.$])t\(\s*'([^'\n]+)'/g)) keys.add(m[1]);
+	}
+	return keys;
+}
 
 describe('i18n', () => {
 	it('mantém português e traduz para inglês com parâmetros', () => {
@@ -29,5 +57,10 @@ describe('i18n', () => {
 		savePreferences(db, { lang: 'en-US', reference: 'hide' });
 		expect(loadPreferences(db)).toMatchObject({ lang: 'en-US', reference: 'hide' });
 		expect(() => savePreferences(db, { lang: 'fr' })).toThrow();
+	});
+
+	it('toda chave t(…) literal do código tem tradução em inglês', () => {
+		const missing = [...literalKeys()].filter((k) => !(k in EN));
+		expect(missing).toEqual([]);
 	});
 });

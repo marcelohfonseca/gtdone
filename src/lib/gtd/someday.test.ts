@@ -56,6 +56,26 @@ describe('categorias de algum dia', () => {
 		}
 	});
 
+	it('a migração 15 adiciona someday_category_id a projects preservando os dados', () => {
+		const db = new DatabaseSync(':memory:');
+		db.exec('PRAGMA foreign_keys = ON;');
+		try {
+			runMigrations(db, 14);
+			const now = Date.now();
+			db.prepare(
+				"INSERT INTO projects (name, state, position, created_at, updated_at) VALUES ('P', 'active', 0, ?, ?)"
+			).run(now, now);
+			runMigrations(db, 15);
+			const pcols = (db.prepare('PRAGMA table_info(projects)').all() as { name: string }[]).map((r) => r.name);
+			expect(pcols).toContain('someday_category_id');
+			// v14 → v17 no mesmo banco: nada se perde no caminho completo
+			runMigrations(db);
+			expect(db.prepare('SELECT name FROM projects').get()).toMatchObject({ name: 'P' });
+		} finally {
+			db.close();
+		}
+	});
+
 	it('a migração 16 torna explícita a área herdada do projeto', () => {
 		const db = new DatabaseSync(':memory:');
 		db.exec('PRAGMA foreign_keys = ON;');

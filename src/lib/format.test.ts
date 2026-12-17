@@ -5,7 +5,10 @@ import {
 	dayFormatHint,
 	dayLabel,
 	dayTextToIso,
+	dueInfo,
+	extractLinks,
 	formatDay,
+	linkHost,
 	minutesLabel,
 	quickDay,
 	recurrenceLabel,
@@ -98,5 +101,28 @@ describe('atalhos e rótulos de data dos editores', () => {
 		expect(startDayLabel(Date.UTC(2027, 0, 2), today, 'dmy', 'pt-BR')).toBe('2 jan 2027');
 		expect(startDayLabel(Date.UTC(2027, 0, 2), today, 'mdy', 'pt-BR')).toBe('Jan 2 2027');
 		expect(startDayLabel(Date.UTC(2027, 0, 2), today, 'ymd', 'pt-BR')).toBe('2027-01-02');
+	});
+});
+
+describe('prazos e links', () => {
+	it('dueInfo marca atraso, hoje e amanhã, e respeita o formato absoluto', () => {
+		const today = Date.UTC(2026, 11, 16);
+		expect(dueInfo(null, today)).toBeNull();
+		expect(dueInfo(today - 3 * 86_400_000, today)).toEqual({ text: '3 dias de atraso', late: true });
+		expect(dueInfo(today, today)).toEqual({ text: 'Hoje', late: false });
+		expect(dueInfo(today + 86_400_000, today)).toEqual({ text: 'Amanhã', late: false });
+		expect(dueInfo(today + 5 * 86_400_000, today, { format: 'dmy' })).toEqual({ text: '21/12/2026', late: false });
+		expect(dueInfo(today - 3 * 86_400_000, today, { absolute: true, format: 'mdy' })).toEqual({
+			text: '12/13/2026',
+			late: true
+		});
+		expect(dueInfo(today - 2 * 86_400_000, today, { lang: 'en-US' })).toEqual({ text: '2 days overdue', late: true });
+	});
+
+	it('extractLinks acha urls no texto e linkHost extrai o domínio', () => {
+		const text = 'veja https://exemplo.com/a/b e http://outro.org/x, mas não x.com';
+		expect(extractLinks(text)).toEqual(['https://exemplo.com/a/b', 'http://outro.org/x']);
+		expect(linkHost('https://exemplo.com/a/b')).toBe('exemplo.com');
+		expect(extractLinks('sem links aqui')).toEqual([]);
 	});
 });

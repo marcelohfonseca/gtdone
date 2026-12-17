@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, getItem, listItems, addChecklistEntry } from './items.ts';
 import { createNamed } from './organize.ts';
 import { createProject } from './projects.ts';
-import { exportData, importData } from './portability.ts';
+import { exportData, importData, parseExport } from './portability.ts';
 import {
 	captureFromEmail,
 	generateInboundToken,
@@ -38,6 +38,12 @@ function seed(db: DatabaseSync) {
 }
 
 describe('exportação e importação', () => {
+	it('parseExport aceita JSON e recusa texto ilegível', () => {
+		expect(parseExport('{"a":1}')).toEqual({ a: 1 });
+		expect(() => parseExport('não é json')).toThrow('JSON legível');
+		expect(() => parseExport('')).toThrow('JSON legível');
+	});
+
 	it('round-trip preserva itens, relações e checklists e ignora contas', () => {
 		const a = memDb();
 		const id = seed(a);

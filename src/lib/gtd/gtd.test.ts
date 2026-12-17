@@ -24,7 +24,7 @@ import {
 	listReferences
 } from './items.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas, deleteProjectPermanently } from './projects.ts';
+import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas, deleteProjectPermanently, activateScheduledProjects } from './projects.ts';
 import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, renameNamed, setNamedColor, resolveTagField, createSomedayCategory } from './organize.ts';
 import { GtdError, parseDateInput, advanceDate, parseRecurrence } from './core.ts';
 
@@ -212,6 +212,21 @@ describe('projetos e encerramento', () => {
 		expect(getProject(db, p, TODAY).state).toBe('someday');
 		updateProject(db, p, { state: 'active' }, TODAY);
 		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'active', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+	});
+
+	it('projeto agendado: exige data futura, vira ativo no dia e sem data volta a ativo', () => {
+		const db = memDb();
+		expect(() => createProject(db, { name: 'P', state: 'scheduled' }, TODAY)).toThrow('informe a data de início');
+		const p = createProject(db, { name: 'P', state: 'scheduled', startsAt: TODAY + DAY }, TODAY);
+		expect(getProject(db, p, TODAY).state).toBe('scheduled');
+		// no dia, o load do layout ativa o projeto
+		activateScheduledProjects(db, TODAY + DAY);
+		expect(getProject(db, p, TODAY + DAY).state).toBe('active');
+		// agendar sem data não passa; tirar a data de um agendado volta a ativo
+		expect(() => updateProject(db, p, { state: 'scheduled', startsAt: null }, TODAY + DAY)).toThrow('informe a data');
+		updateProject(db, p, { state: 'scheduled', startsAt: TODAY + 2 * DAY }, TODAY + DAY);
+		updateProject(db, p, { state: 'active', startsAt: null }, TODAY + DAY);
+		expect(getProject(db, p, TODAY + DAY)).toMatchObject({ state: 'active', startsAt: null });
 	});
 
 	it('conta apenas tarefas abertas e vencidas por projeto', () => {
