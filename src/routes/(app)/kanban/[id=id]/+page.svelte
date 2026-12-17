@@ -2,7 +2,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
-	import { formatDay } from '#lib/format.ts';
+	import { dueInfo } from '#lib/format.ts';
 	import { BOARD_STATES } from '#lib/gtd/kanban.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -95,7 +95,7 @@
 				</select>
 			</label>
 			<button type="submit">{t('Salvar')}</button>
-			<button type="button" class="ghost" onclick={removeBoard}>{t('Excluir')}</button>
+			<button type="button" class="ghost danger" onclick={removeBoard}>{t('Excluir')}</button>
 		</form>
 		<p class="muted small">{t('Trocar o agrupamento recria as colunas.')}</p>
 
@@ -144,6 +144,11 @@
 		>
 			<h3>{col.name} <span class="muted small">{col.items.length}</span></h3>
 			{#each col.items as item (item.id)}
+				{@const due = dueInfo(item.dueAt, data.today, {
+					format: prefs().dateFormat,
+					absolute: prefs().dueDisplay === 'absolute',
+					lang: prefs().lang
+				})}
 				<article
 					class="card"
 					class:done={item.state === 'completed'}
@@ -153,7 +158,7 @@
 					<span class="title">{item.title}</span>
 					<span class="meta">
 						{#if item.projectName && !board.projectId && board.groupBy !== 'project'}<span class="chip">{item.projectName}</span>{/if}
-						{#if item.dueAt}<span class="chip">{formatDay(item.dueAt, prefs().dateFormat)}</span>{/if}
+						{#if due}<span class="chip" class:late={due.late} title={t('Prazo')}>{due.text}</span>{/if}
 						{#each item.tags as tg (tg)}<span class="chip">#{tg}</span>{/each}
 					</span>
 					<select aria-label={t('Mover para')} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) void move(item.id, v); }}>
@@ -265,6 +270,9 @@
 		padding: 0.1rem 0.5rem;
 		color: var(--muted);
 	}
+	.chip.late {
+		color: var(--danger);
+	}
 	.muted {
 		color: var(--muted);
 	}
@@ -273,5 +281,13 @@
 	}
 	.error {
 		color: var(--danger);
+	}
+	/* Ação destrutiva: destaque como o "Excluir" da página de objetivo. */
+	.danger {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
 	}
 </style>

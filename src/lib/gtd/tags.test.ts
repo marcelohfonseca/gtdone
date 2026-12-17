@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations } from '#lib/db/migrations.ts';
-import { captureItem, completeItem } from './items.ts';
+import { captureItem, completeItem, NO_FILTER } from './items.ts';
 import { createNamed } from './organize.ts';
 import { createProject } from './projects.ts';
 import { getTagStats, listTagItems, listTagProjects, listTagStats } from './tags.ts';
@@ -65,5 +65,22 @@ describe('tag overview', () => {
 		expect(getTagStats(db, 'tags', ctx, TODAY).projectCount).toBe(1);
 		expect(listTagProjects(db, 'tags', ctx, TODAY)).toHaveLength(1);
 		expect(() => getTagStats(db, 'tags', 999, TODAY)).toThrow();
+	});
+
+	it('context and people pages follow the global area filter', () => {
+		const db = memDb();
+		const casa = createNamed(db, 'areas', 'Casa');
+		const outro = createNamed(db, 'areas', 'Trabalho');
+		const ctx = createNamed(db, 'tags', 'Foco');
+		captureItem(db, { title: 'em casa', state: 'next', tags: 'Foco', areaId: casa }, TODAY);
+		captureItem(db, { title: 'no trabalho', state: 'next', tags: 'Foco', areaId: outro }, TODAY);
+		// O filtro global (cookie de área) chega como base e recorta as ações.
+		expect(listTagItems(db, 'tags', ctx, TODAY, { ...NO_FILTER, area: casa }).map((i) => i.title)).toEqual([
+			'em casa'
+		]);
+		// Na página de uma área, o id dela é o recorte: a base não sobrepõe.
+		expect(
+			listTagItems(db, 'areas', casa, TODAY, { ...NO_FILTER, area: outro }).map((i) => i.title)
+		).toEqual(['em casa']);
 	});
 });

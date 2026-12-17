@@ -6,7 +6,7 @@
 	import Cover from '#lib/components/Cover.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { goto } from '$app/navigation';
-	import { formatDay } from '#lib/format.ts';
+	import { dueInfo } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -20,6 +20,16 @@
 	const area = $derived(data.areas.find((a) => a.id === p.areaId) ?? null);
 	const areaColor = $derived(area?.color ?? null);
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
+	// Mesma exibição das linhas/cartões: respeita "Relativo/Absoluto" e fica vermelho quando vencido.
+	const due = $derived(
+		p.dueAt == null
+			? null
+			: dueInfo(p.dueAt, data.today, {
+					format: prefs().dateFormat,
+					absolute: prefs().dueDisplay === 'absolute',
+					lang: prefs().lang
+				})
+	);
 
 	// Capa do projeto: upload/remoção via actions; a banda usa a capa salva ou a padrão embutida.
 	const coverUrl = $derived(
@@ -53,7 +63,11 @@
 	}
 
 	async function complete() {
-		error = (await postAction('updateProject', { id: p.id, complete: '1' })) ?? '';
+		// Ações abertas: o usuário decide se fecham junto (senão ficam fora das listas
+		// enquanto o projeto estiver concluído).
+		const items =
+			p.openCount > 0 && confirm(t('Concluir também as {n} ação(ões) abertas deste projeto?', { n: p.openCount }));
+		error = (await postAction('updateProject', { id: p.id, complete: '1', items: items ? '1' : '0' })) ?? '';
 	}
 </script>
 
@@ -77,9 +91,7 @@
 						style:color={area.color ?? undefined}
 					>!{area.name}</span>
 				{/if}
-				{#if p.dueAt}
-					<span class="due" class:late={p.dueAt < data.today}>{t('Prazo')}: {formatDay(p.dueAt, prefs().dateFormat)}</span>
-				{/if}
+				{#if due}<span class="due" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}
 				<button class="chev" aria-label={t('Editar projeto')} onclick={() => (editing = true)}><Icon name="chevron-down" size={16} /></button>
 			</h1>
 			{#if p.desiredOutcome}<p class="outcome"><Icon name="goal" size={16} />{p.desiredOutcome}</p>{/if}
@@ -92,6 +104,7 @@
 			tags={data.tags}
 			onclose={() => (editing = false)}
 			oncomplete={complete}
+			onreopen={reopen}
 			ontrash={trash}
 		/>
 	{/if}
@@ -217,6 +230,14 @@
 	.warn,
 	.error {
 		color: var(--danger);
+	}
+	/* Ação destrutiva: destaque como o "Excluir" da página de objetivo. */
+	.danger {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
 	}
 	.muted {
 		color: var(--muted);

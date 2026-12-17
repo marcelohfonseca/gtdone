@@ -148,17 +148,25 @@
 				/>
 			{/each}
 		{:else}
-		<ul class="projects">
 			{#each data.groupedProjects as p (p.id)}
-				<li><span class="actions-badge">{p.openCount} {p.openCount === 1 ? t('ação') : t('ações')}</span> <a href={`/projects/${p.id}`}>{p.name}</a>
-					{#if data.list === 'logbook'}<button class="ghost" onclick={() => reopen(p.id)}>{t('Reabrir')}</button>{/if}
-				{#if data.list === 'trash'}
-					<button class="ghost" onclick={() => restoreProject(p.id)}>{t('Restaurar')}</button>
-					<button class="ghost danger" onclick={() => purgeProject(p.id)}>{t('Excluir definitivamente')}</button>
-				{/if}
-				</li>
+				<ProjectRow
+					project={p}
+					today={data.today}
+					areas={data.areas}
+					tags={data.tags}
+					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+				>
+					{#snippet trailing()}
+						{#if data.list === 'logbook'}
+							<button class="ghost small" onclick={() => reopen(p.id)}>{t('Reabrir')}</button>
+						{/if}
+						{#if data.list === 'trash'}
+							<button class="ghost small" onclick={() => restoreProject(p.id)}>{t('Restaurar')}</button>
+							<button class="ghost small danger" onclick={() => purgeProject(p.id)}>{t('Excluir definitivamente')}</button>
+						{/if}
+					{/snippet}
+				</ProjectRow>
 			{/each}
-		</ul>
 		{/if}
 	{/if}
 {/snippet}
@@ -192,14 +200,6 @@
 {#if inactiveList && !(data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory'))}{@render projectGroup()}{/if}
 
 <style>
-	.actions-badge {
-		font-size: 0.8rem;
-		padding: 0.1rem 0.45rem;
-		border-radius: 4px;
-		background: var(--surface-2);
-		color: var(--muted);
-		white-space: nowrap;
-	}
 	.subtitle {
 		color: var(--muted);
 		font-size: 0.9rem;
@@ -232,6 +232,14 @@
 	.error {
 		color: var(--danger);
 	}
+	/* Ação destrutiva: destaque como o "Excluir" da página de objetivo. */
+	.danger {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
+	}
 	.group {
 		font-size: 0.85rem;
 		line-height: 1.35;
@@ -240,15 +248,9 @@
 		color: var(--muted);
 		margin: 1.5rem 0 0.5rem;
 	}
-	.projects {
-		list-style: none;
-		padding: 0;
-	}
-	.projects li {
-		padding: 0.5rem 0;
-		border-bottom: 1px solid var(--border);
-		display: flex;
-		gap: 0.75rem;
-		align-items: center;
+	/* Botões do trailing dos cartões (Reabrir/Restaurar/Excluir definitivamente). */
+	.small {
+		padding: 0.25rem 0.65rem;
+		font-size: 0.85rem;
 	}
 </style>

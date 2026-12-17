@@ -2,6 +2,8 @@
 
 GTD task and project management app. The server stores data in SQLite and is intended to run on a privately owned machine, accessed through a VPN.
 
+Requires **Node.js 24+** (`node:sqlite`).
+
 ## Development
 
 ```sh
@@ -49,6 +51,7 @@ The published port is bound to `127.0.0.1` by default. For VPN-only access, keep
 
 ## Integrations (optional)
 
-- `GTDONE_SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`) and `GTDONE_MAIL_FROM`: enable the periodic Focus email. Credentials stay in the environment, never in the database or exports. The schedule is configured in Preferences › Dados e integrações and uses the server's local time.
-- Email capture: generate a token in Preferences, add allowed senders, and have an inbound-email service POST JSON `{from, subject, text}` (Postmark `From/Subject/TextBody` also work) to `/api/inbound-email` with `Authorization: Bearer <token>`. Behind a VPN, expose only that path to the email service.
+- `GTDONE_SMTP_URL` (e.g. `smtps://user:pass@smtp.example.com:465`) and `GTDONE_MAIL_FROM`: enable the periodic Focus email **and the password-reset flow**. Credentials stay in the environment, never in the database or exports. The schedule is configured in Preferences › Dados e integrações and uses the server's local time.
+- Password reset: `/forgot-password` emails a single-use link that expires in one hour (`/reset-password` consumes it). Without SMTP configured, a development build returns the link in the form response instead of sending it. In production behind a VPN, SMTP is required.
+- Email capture: generate a token in Preferences, add allowed senders, and have an inbound-email service POST JSON `{from, subject, text}` (Postmark `From/Subject/TextBody` also work) to `/api/inbound-email` with `Authorization: Bearer <token>`. Failed token attempts are rate-limited per IP (HTTP 429). Behind a VPN, expose only that path to the email service.
 - Import files larger than 512 kB require raising `BODY_SIZE_LIMIT` for the Node server (e.g. `BODY_SIZE_LIMIT=20M npm start`).

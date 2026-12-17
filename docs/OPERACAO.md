@@ -24,13 +24,15 @@ O serviço reinicia sozinho (`Restart=always`) e sobe no boot. Requer Node 24 (`
 3. Use `deploy/Caddyfile` (certificado interno; instale a CA do Caddy nos dispositivos) ou outro proxy com certificado válido.
 4. Defina `ORIGIN=https://<endereço>` no `.env`. Com isso o cookie de sessão sai com `Secure`. Sem proxy, `GTDONE_COOKIE_SECURE=1` força o atributo.
 
-O e-mail de entrada (`/api/inbound-email`) é a única rota sem sessão além de login/setup; se usar, publique só esse caminho para o serviço de e-mail.
+As rotas sem sessão são `/login`, `/setup`, `/forgot-password`, `/reset-password` (autenticam por token próprio de uso único, expira em 1 h) e o webhook `/api/inbound-email` (token próprio por cabeçalho, com rate-limit por IP). Se usar captura por email, publique só esse caminho para o serviço de e-mail.
 
 ## 3. Segurança de acesso
 
 - Login: 5 falhas em 15 min (por IP e por e-mail) bloqueiam por 15 min, com HTTP 429. O contador fica em memória e zera ao reiniciar.
+- Redefinição de senha (`/forgot-password` → link por email → `/reset-password`): exige `GTDONE_SMTP_URL`/`GTDONE_MAIL_FROM` em produção; sem SMTP em dev, o link volta na resposta do formulário. Token de uso único, expira em 1 h; o mesmo rate-limit de 5 tentativas/15 min por IP se aplica.
+- `/api/inbound-email`: 5 tokens inválidos em 15 min por IP bloqueiam por 15 min (HTTP 429 com `Retry-After`).
 - Sessões duram 30 dias; sair (logout) invalida a sessão no servidor e sessões expiradas são removidas a cada login.
-- Logs (`journalctl -u gtdone`): uma linha por evento (`login.ok`, `login.failed`, `login.blocked`, `backup.ok`, `request.error`) com IP e rota. Nunca incluem senhas, tokens nem conteúdo de tarefas. Nível em `GTDONE_LOG_LEVEL`.
+- Logs (`journalctl -u gtdone`): uma linha por evento (`login.ok`, `login.failed`, `login.blocked`, `forgot.sent`, `forgot.not-found`, `forgot.blocked`, `forgot.smtp-missing`, `forgot.dev-link`, `forgot.send-failed`, `reset.ok`, `reset.failed`, `reset.blocked`, `backup.ok`, `request.error`) com IP e rota. Nunca incluem senhas, tokens nem conteúdo de tarefas. Nível em `GTDONE_LOG_LEVEL`.
 
 ## 4. Backups
 
@@ -43,7 +45,7 @@ O e-mail de entrada (`/api/inbound-email`) é a única rota sem sessão além de
 ```
 
 O destino deve ser outro dispositivo, com acesso por chave SSH restrita e retenção própria (ex.: snapshots semanais).
-Exportações JSON em Preferências › Dados também servem como cópia lógica.
+Exportações JSON em Preferências › Dados e integrações também servem como cópia lógica.
 
 ## 5. Restauração após falha
 
@@ -63,4 +65,4 @@ Exportações JSON em Preferências › Dados também servem como cópia lógica
 | `GTDONE_LOG_LEVEL` | `info` | `info`, `warn` ou `error` |
 | `GTDONE_COOKIE_SECURE` | — | `1` força cookie `Secure` |
 | `ORIGIN`, `HOST`, `PORT`, `BODY_SIZE_LIMIT` | — | adapter-node |
-| `GTDONE_SMTP_URL`, `GTDONE_MAIL_FROM` | — | e-mail do Foco |
+| `GTDONE_SMTP_URL`, `GTDONE_MAIL_FROM` | — | e-mail do Foco e redefinição de senha |

@@ -579,7 +579,7 @@
 				onpointerenter={newMenuClose.cancel}
 				onpointerleave={(e) => { if (e.pointerType === 'mouse') newMenuClose.arm(); }}
 			>
-				<button class="primary" onclick={() => { newMenuClose.cancel(); newMenu = !newMenu; }}>＋ {t('Novo item')} ▾</button>
+				<button class="primary newitem" onclick={() => { newMenuClose.cancel(); newMenu = !newMenu; }}><Icon name="plus" size={15} /> {t('Novo item')} <Icon name="chevron-down" size={14} /></button>
 				{#if newMenu}
 					<div class="menu" role="menu">
 						<span class="menu-title">{t('Criar novo…')}</span>
@@ -698,6 +698,7 @@
 		--accent-base: #4fb98a;
 		--accent: var(--accent-pick, var(--accent-base));
 		--danger: #ef6b6b;
+		--star: #e8b400;
 		--row-pad: 0.45rem;
 		--row-font: 0.98rem;
 		--row-gap: 0.55rem;
@@ -711,6 +712,7 @@
 		--muted: #6b7280;
 		--accent-base: #1b7f5c;
 		--danger: #c0392b;
+		--star: #e8b400;
 	}
 	@media (prefers-color-scheme: light) {
 		:global(:root:not([data-theme='dark']):not([data-theme='light'])),
@@ -723,6 +725,7 @@
 			--muted: #6b7280;
 			--accent-base: #1b7f5c;
 			--danger: #c0392b;
+			--star: #e8b400;
 		}
 	}
 	:global(:root[data-accent='blue']) { --accent-pick: #3b7de0; }
@@ -1291,6 +1294,12 @@
 	}
 	.menu-wrap {
 		position: relative;
+	}
+	/* Botão "Novo item" com ícones em vez de símbolos tipográficos. */
+	.newitem {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.menu {
 		position: absolute;

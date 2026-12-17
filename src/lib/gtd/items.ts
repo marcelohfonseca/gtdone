@@ -211,7 +211,9 @@ function setTags(db: DatabaseSync, itemId: number, tags: unknown) {
 	}
 }
 
-function tx<T>(db: DatabaseSync, fn: () => T): T {
+// Transação nest-safe (reuso em projects/goals/kanban/actions): dentro de outra
+// transação apenas executa; fora, embrulha com rollback antes do rethrow.
+export function tx<T>(db: DatabaseSync, fn: () => T): T {
 	if (db.isTransaction) return fn();
 	db.exec('BEGIN;');
 	try {
@@ -237,13 +239,16 @@ export function captureItem(
 		// Item em projeto com área e sem área própria: herda a área já na captura
 		// (a tag do item reflete o que a exibição mostraria por displayAreaId).
 		const areaId = input.areaId ?? (projectId != null ? projectAreaId(db, projectId) : null);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
+		const executionMode = input.executionMode === undefined ? null : cleanExecution(input.executionMode);
 		const now = Date.now();
 		const id = Number(
 			db
 				.prepare(
 					`INSERT INTO items (kind, title, notes, state, due_at, starts_at, energy, minutes, starred,
-						project_id, area_id, delegated_to_id, position, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+						project_id, area_id, delegated_to_id, someday_category_id, execution_mode, position, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 				)
 				.run(
 					input.kind === 'reference' ? 'reference' : 'task',
@@ -258,6 +263,8 @@ export function captureItem(
 					projectId,
 					areaId,
 					input.contactId ?? null,
+					somedayCategoryId,
+					executionMode,
 					nextPosition(db),
 					now,
 					now
@@ -420,8 +427,8 @@ function copyItem(
 		db
 			.prepare(
 				`INSERT INTO items (kind, title, notes, state, due_at, starts_at, energy, minutes, starred,
-					project_id, area_id, delegated_to_id, position, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+					project_id, area_id, delegated_to_id, someday_category_id, execution_mode, position, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.run(
 				src.kind,
@@ -436,6 +443,8 @@ function copyItem(
 				src.projectId,
 				src.areaId,
 				src.contactId,
+				src.somedayCategoryId,
+				src.executionMode,
 				nextPosition(db),
 				now,
 				now
@@ -455,7 +464,7 @@ export function duplicateItem(db: DatabaseSync, id: number, today = startOfToday
 	return tx(db, () => {
 		const cur = getItem(db, id);
 		const archived = cur.state === 'trash' || cur.state === 'completed';
-		return copyItem(db, cur, {
+		const copy = copyItem(db, cur, {
 			title: `${cur.title} (cópia)`,
 			state: archived ? (cur.previousState ?? 'inbox') : cur.state,
 			dueAt: cur.dueAt,
@@ -463,6 +472,11 @@ export function duplicateItem(db: DatabaseSync, id: number, today = startOfToday
 			resetChecklist: false,
 			today
 		});
+		// A cópia carrega a mesma regra de repetição do original.
+		db.prepare(
+			'INSERT INTO recurrences (item_id, rule) SELECT ?, rule FROM recurrences WHERE item_id = ?'
+		).run(copy, cur.id);
+		return copy;
 	});
 }
 
@@ -533,7 +547,12 @@ export function reorderItems(db: DatabaseSync, ids: number[]): void {
 			.all(...ids);
 		if (rows.length !== new Set(ids).size) throw new GtdError('itens inválidos');
 		let positions = rows.map((r) => Number(r.position)).sort((a, b) => a - b);
-		if (new Set(positions).size !== positions.length) positions = ids.map((_, i) => i);
+		if (new Set(positions).size !== positions.length) {
+			// Dados já inconsistentes: em vez de colidir do zero, redistribui a partir
+			// da menor posição do conjunto.
+			const base = positions[0] ?? 0;
+			positions = ids.map((_, i) => base + i);
+		}
 		ids.forEach((id, i) => {
 			db.prepare('UPDATE items SET position = ? WHERE id = ?').run(positions[i], id);
 		});
@@ -545,25 +564,35 @@ export function deleteItemPermanently(db: DatabaseSync, id: number): void {
 	db.prepare('DELETE FROM items WHERE id = ?').run(id);
 }
 
+// Esvazia a lixeira de itens e de projetos. Ações concluídas de um projeto
+// excluído ficam no Diário, desvinculadas (items.project_id não tem ON DELETE).
 export function emptyTrash(db: DatabaseSync): number {
-	const n = Number(db.prepare("DELETE FROM items WHERE state = 'trash'").run().changes);
-	db.prepare("DELETE FROM projects WHERE state = 'trash'").run();
-	return n;
+	return tx(db, () => {
+		const n = Number(db.prepare("DELETE FROM items WHERE state = 'trash'").run().changes);
+		db.prepare(
+			`UPDATE items SET project_id = NULL, updated_at = ?
+			WHERE project_id IN (SELECT id FROM projects WHERE state = 'trash')`
+		).run(Date.now());
+		db.prepare("DELETE FROM projects WHERE state = 'trash'").run();
+		return n;
+	});
 }
 
 // Remove do Diário o que foi concluído há mais de `days` dias (0 = guardar para sempre).
 export function purgeLogbook(db: DatabaseSync, days: number, now = Date.now()): number {
 	if (!(days > 0)) return 0;
 	const cutoff = now - days * 86_400_000;
-	const removed = Number(
-		db.prepare("DELETE FROM items WHERE state = 'completed' AND completed_at < ?").run(cutoff).changes
-	);
-	// Projetos concluídos antigos saem junto, desde que nenhuma ação ainda aponte para eles.
-	db.prepare(
-		`DELETE FROM projects WHERE state = 'completed' AND completed_at < ?
-		AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id = projects.id)`
-	).run(cutoff);
-	return removed;
+	return tx(db, () => {
+		const removed = Number(
+			db.prepare("DELETE FROM items WHERE state = 'completed' AND completed_at < ?").run(cutoff).changes
+		);
+		// Projetos concluídos antigos saem junto, desde que nenhuma ação ainda aponte para eles.
+		db.prepare(
+			`DELETE FROM projects WHERE state = 'completed' AND completed_at < ?
+			AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id = projects.id)`
+		).run(cutoff);
+		return removed;
+	});
 }
 
 export const BULK_OPS = [

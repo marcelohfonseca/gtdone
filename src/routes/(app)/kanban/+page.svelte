@@ -20,7 +20,10 @@
 
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
-		error = (await postAction('createBoard', { name, groupBy, projectId })) ?? '';
+		const err = await postAction('createBoard', { name, groupBy, projectId });
+		error = err ?? '';
+		// Mesma regra das outras criações: o campo limpa só quando o quadro foi criado.
+		if (!err) name = '';
 	}
 </script>
 
@@ -46,7 +49,7 @@
 	{#each data.boards as b (b.id)}
 		<li><a href={`/kanban/${b.id}`}>{b.name}</a></li>
 	{:else}
-		<li class="muted">{t('Nenhum quadro.')}</li>
+		<li class="empty"><Icon name="kanban" size={28} /><p>{t('Nenhum quadro.')}</p></li>
 	{/each}
 </ul>
 
@@ -70,6 +73,17 @@
 	li {
 		padding: 0.4rem 0;
 		border-bottom: 1px solid var(--border);
+	}
+	/* Estado vazio no padrão de projects/goals/tags: ícone grande + frase. */
+	li.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 2.5rem 1rem;
+		color: var(--muted);
+		text-align: center;
+		border-bottom: none;
 	}
 	.error {
 		color: var(--danger);

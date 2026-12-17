@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
-	import { formatDay } from '#lib/format.ts';
+	import { dueInfo, formatDay } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
@@ -81,17 +82,22 @@
 		</a>
 	{/if}
 </div>
-<progress max={data.total} value={data.step + 1}></progress>
-<h1>{t(copy[0])}</h1>
+<progress max={data.total} value={data.step + 1} aria-label={t('Progresso')}></progress>
+<h1 class="titled"><Icon name="review" size={24} />{t(copy[0])}</h1>
 <p class="muted">{t(copy[1])}</p>
 
 {#if data.name === 'projects'}
 	<ul>
 		{#each data.reviewProjects as p (p.id)}
+			{@const due = dueInfo(p.dueAt, data.today, {
+				format: prefs().dateFormat,
+				absolute: prefs().dueDisplay === 'absolute',
+				lang: prefs().lang
+			})}
 			<li class:stalled={p.stalled}>
 				<div class="head">
 					<a href={`/projects/${p.id}`}>{p.name}</a>
-					{#if p.dueAt}<span class="chip">{t('Prazo')}: {formatDate(p.dueAt)}</span>{/if}
+					{#if due}<span class="chip" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}
 					{#if p.stalled}<span class="chip warn">{t('sem próxima ação')}</span>{/if}
 				</div>
 				{#if p.desiredOutcome}<p class="outcome">{t('Resultado desejado')}: {p.desiredOutcome}</p>{/if}
@@ -275,6 +281,10 @@
 		border-radius: 1rem;
 		background: var(--surface-2);
 		color: var(--muted);
+	}
+	/* Prazo vencido, como nas linhas e cartões do app. */
+	.chip.late {
+		color: var(--danger);
 	}
 	.chip.warn {
 		background: var(--danger);

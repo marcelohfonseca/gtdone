@@ -18,6 +18,7 @@ import {
 	setKind,
 	setStarred,
 	trashItem,
+	tx,
 	updateItem,
 	type ItemInput,
 	type ViewFilter
@@ -206,9 +207,16 @@ function areaOfFilter(ev: RequestEvent): number | null {
 	return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
 }
 
+// A área do cookie só é aplicada se ainda existir (o cookie pode sobreviver à
+// exclusão da área; aplicar o id morto violaria a FK).
+function validAreaOfFilter(db: DatabaseSync, ev: RequestEvent): number | null {
+	const area = areaOfFilter(ev);
+	return area != null && db.prepare('SELECT 1 FROM areas WHERE id = ?').get(area) ? area : null;
+}
+
 // Preferência "Inbox e áreas": ao tirar uma tarefa da Entrada, ela herda a área filtrada.
 function assignCurrentArea(db: DatabaseSync, ev: RequestEvent, id: number, fromInbox: boolean) {
-	const area = areaOfFilter(ev);
+	const area = validAreaOfFilter(db, ev);
 	if (!fromInbox || area == null || loadPreferences(db).inboxArea !== 'assign') return;
 	const cur = getItem(db, id);
 	if (cur.areaId == null && cur.projectId == null) updateItem(db, id, { areaId: area }, startOfTodayUtc());
@@ -223,16 +231,24 @@ function readTarget(fd: FormData): LinkTarget {
 
 export const appActions = {
 	capture: act((db, fd, ev, today) => {
-		const input = readItemInput(fd);
-		if (typeof input.tags === 'string') {
-			const split = resolveTagField(db, input.tags);
-			input.tags = split.tags;
-			if (input.areaId === undefined && split.areaId !== null) input.areaId = split.areaId;
-			if (input.contactId === undefined && split.contactId !== null) input.contactId = split.contactId;
-		}
-		if (fd.get('quick') === '1') applyQuickAdd(db, input, today);
-		if (input.areaId === undefined) input.areaId = areaOfFilter(ev);
-		captureItem(db, input, today);
+		// Cadastros criados pelas tags (resolveTagField) e a captura em si
+		// compartilham a transação: falha no item não deixa área/tag órfã.
+		tx(db, () => {
+			const input = readItemInput(fd);
+			if (typeof input.tags === 'string') {
+				const split = resolveTagField(db, input.tags);
+				input.tags = split.tags;
+				if (input.areaId === undefined && split.areaId !== null) input.areaId = split.areaId;
+				if (input.contactId === undefined && split.contactId !== null) input.contactId = split.contactId;
+			}
+			if (fd.get('quick') === '1') applyQuickAdd(db, input, today);
+			// A área filtrada só classifica a captura quando a preferência "Inbox e
+			// áreas" pede; o padrão mantém a Entrada sem classificação.
+			if (input.areaId === undefined && loadPreferences(db).inboxArea === 'assign') {
+				input.areaId = validAreaOfFilter(db, ev);
+			}
+			captureItem(db, input, today);
+		});
 	}),
 	edit: act((db, fd, _ev, today) => {
 		const input = readItemInput(fd);
@@ -245,11 +261,14 @@ export const appActions = {
 		updateItem(db, reqId(fd), input, today);
 	}),
 	move: act((db, fd, ev, today) => {
-		const starts = has(fd, 'startsAt') ? parseDateInput(fd.get('startsAt')) : undefined;
-		const id = reqId(fd);
-		const fromInbox = getItem(db, id).state === 'inbox';
-		moveItem(db, id, String(fd.get('state') ?? ''), today, starts);
-		assignCurrentArea(db, ev, id, fromInbox);
+		// A mudança de lista e a área herdada ("Inbox e áreas") são atômicas.
+		tx(db, () => {
+			const starts = has(fd, 'startsAt') ? parseDateInput(fd.get('startsAt')) : undefined;
+			const id = reqId(fd);
+			const fromInbox = getItem(db, id).state === 'inbox';
+			moveItem(db, id, String(fd.get('state') ?? ''), today, starts);
+			assignCurrentArea(db, ev, id, fromInbox);
+		});
 	}),
 	complete: act((db, fd, _ev, today) => completeItem(db, reqId(fd), today)),
 	duplicate: act((db, fd, _ev, today) => duplicateItem(db, reqId(fd), today)),
@@ -294,7 +313,7 @@ export const appActions = {
 				{
 					name: fd.get('name'),
 					desiredOutcome: fd.get('desiredOutcome'),
-					areaId: optId(fd, 'areaId') ?? areaOfFilter(ev)
+					areaId: optId(fd, 'areaId') ?? validAreaOfFilter(getDb(), ev)
 				},
 				startOfTodayUtc()
 			);
@@ -306,8 +325,8 @@ export const appActions = {
 	},
 	updateProject: act((db, fd, _ev, today) => {
 		const id = reqId(fd);
-		if (fd.get('complete') === '1') return completeProject(db, id);
-		if (fd.get('reopen') === '1') return reopenProject(db, id);
+		if (fd.get('complete') === '1') return completeProject(db, id, fd.get('items') === '1');
+		if (fd.get('reopen') === '1') return reopenProject(db, id, today);
 		if (fd.get('trash') === '1') return trashProject(db, id);
 		if (fd.get('restore') === '1') return restoreProject(db, id, today);
 		if (fd.get('purge') === '1') return deleteProjectPermanently(db, id);

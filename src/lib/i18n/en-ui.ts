@@ -73,6 +73,7 @@ export const EN_UI: Record<string, string> = {
 	Referência: 'Reference',
 	'Mostrar mais {n} ação(ões)': 'Show {n} more action(s)',
 	'Mostrar menos': 'Show less',
+	'Concluir também as {n} ação(ões) abertas deste projeto?': 'Also complete the {n} open action(s) of this project?',
 	Objetivos: 'Goals',
 	Objetivo: 'Goal',
 	Nenhum: 'None',
@@ -221,7 +222,6 @@ export const EN_UI: Record<string, string> = {
 	Filtros: 'Filters',
 	Qualquer: 'Any',
 	'Tempo disponível': 'Available time',
-	'até {n}': 'up to {n}',
 	Todas: 'All',
 	Atrasadas: 'Overdue',
 	'Esta semana': 'This week',
@@ -411,4 +411,22 @@ export const EN_UI: Record<string, string> = {
 	'Nenhuma ação aberta.': 'No open actions.',
 	objetivo: 'goal',
 	objetivos: 'goals',
+
+	// Configurações (aba Dados e integrações)
+	'Inclui itens, projetos, áreas, tags, contatos, checklists, recorrências, notas e histórico. Não inclui conta, sessões nem segredos de integração.':
+		'Includes items, projects, areas, tags, contacts, checklists, recurrences, notes and history. Does not include the account, sessions or integration secrets.',
+	'Arquivos grandes exigem aumentar': 'Large files require raising',
+	'do servidor Node.': 'in the Node server.',
+	'Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON':
+		'An email receiving service (Postmark, Cloudflare Email Worker, n8n…) should POST JSON',
+	para: 'to',
+	'com o cabeçalho': 'with the header',
+	'Assunto vira título, corpo vira notas, em Entrada.': 'The subject becomes the title and the body the notes, in the Inbox.',
+	'Gerar um novo token invalida o anterior. Continuar?': 'Generating a new token invalidates the previous one. Continue?',
+	'Sem remetentes cadastrados, nada é aceito. O token é a proteção principal: o campo “From” de um email pode ser forjado.':
+		'With no registered senders, nothing is accepted. The token is the main protection: an email “From” field can be forged.',
+	'Email de teste enviado.': 'Test email sent.',
+
+	// Calendário
+	Agenda: 'Schedule'
 };

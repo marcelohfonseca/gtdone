@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, getItem, listItems, addChecklistEntry } from './items.ts';
 import { createNamed } from './organize.ts';
 import { createProject } from './projects.ts';
-import { exportData, importData } from './portability.ts';
+import { exportData, importData, parseExport } from './portability.ts';
 import {
 	captureFromEmail,
 	generateInboundToken,
@@ -17,7 +17,7 @@ import {
 	verifyInboundToken,
 	digestStatus
 } from './integrations.ts';
-import { GtdError } from './core.ts';
+import { GtdError, startOfTodayUtc } from './core.ts';
 import { itemsAsText } from '../format.ts';
 
 const TODAY = Date.UTC(2025, 5, 10);
@@ -38,6 +38,12 @@ function seed(db: DatabaseSync) {
 }
 
 describe('exportação e importação', () => {
+	it('parseExport aceita JSON e recusa texto ilegível', () => {
+		expect(parseExport('{"a":1}')).toEqual({ a: 1 });
+		expect(() => parseExport('não é json')).toThrow('JSON legível');
+		expect(() => parseExport('')).toThrow('JSON legível');
+	});
+
 	it('round-trip preserva itens, relações e checklists e ignora contas', () => {
 		const a = memDb();
 		const id = seed(a);
@@ -62,6 +68,8 @@ describe('exportação e importação', () => {
 	it('dados inválidos são rejeitados sem alterar o banco', () => {
 		const db = memDb();
 		seed(db);
+		// Uma regra de recorrência no arquivo: o import precisa validá-la.
+		captureItem(db, { title: 'R', state: 'next', dueAt: TODAY, recurrence: 'weekly:1' }, TODAY);
 		const good = JSON.parse(JSON.stringify(exportData(db)));
 		const before = JSON.stringify(exportData(db).tables);
 
@@ -78,6 +86,7 @@ describe('exportação e importação', () => {
 		bad((f) => (f.tables.mystery = []));
 		bad((f) => (f.tables.items[0].project_id = 999));
 		bad((f) => f.tables.settings.push({ key: 'integration.x', value: '1' }));
+		bad((f) => (f.tables.recurrences[0].rule = 'banana:1'));
 		expect(() => importData(db, null)).toThrow(GtdError);
 	});
 
@@ -177,5 +186,20 @@ describe('email periódico do Foco', () => {
 		const db = memDb();
 		saveDigestConfig(db, { enabled: true, days: [2], time: '08:00', to: 'eu@x.com' });
 		expect(await runDigestTick(db, at(8, 0), async () => {})).toBe('empty');
+	});
+
+	it('agenda de hoje vira Foco antes de montar o email', async () => {
+		const db = memDb();
+		const now = at(8, 0);
+		const today = startOfTodayUtc(now.getTime());
+		const yday = today - 86_400_000;
+		captureItem(db, { title: 'Agendada com prazo', state: 'scheduled', startsAt: today, dueAt: today }, yday);
+		const p = createProject(db, { name: 'P', state: 'scheduled', startsAt: today }, yday);
+		captureItem(db, { title: 'Estrelada do projeto', state: 'next', projectId: p, starred: true }, yday);
+		saveDigestConfig(db, { enabled: true, days: [2], time: '08:00', to: 'eu@x.com' });
+		const sent: string[] = [];
+		expect(await runDigestTick(db, now, async (m) => void sent.push(m.text))).toBe('sent');
+		expect(sent[0]).toContain('Agendada com prazo');
+		expect(sent[0]).toContain('Estrelada do projeto');
 	});
 });

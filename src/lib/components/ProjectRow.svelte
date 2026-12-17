@@ -107,7 +107,11 @@
 		box-shadow: inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent));
 		transition: border-color 0.12s ease, background 0.12s ease;
 	}
+	/* Acima do overlay do link esticado (.name::after): o botão de desvincular
+	   (trailing) e o alça de arraste precisam responder ao clique. */
 	.trail {
+		position: relative;
+		z-index: 1;
 		display: flex;
 		align-items: center;
 		color: var(--muted);
@@ -133,6 +137,8 @@
 		color: var(--muted);
 		opacity: 0;
 		transition: opacity 0.12s ease;
+		/* Acima do overlay do link esticado para o arraste começar aqui. */
+		z-index: 1;
 	}
 	.card:hover .handle {
 		opacity: 1;

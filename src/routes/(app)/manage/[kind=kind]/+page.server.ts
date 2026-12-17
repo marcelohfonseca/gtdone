@@ -21,17 +21,23 @@ function run(fn: (kind: NamedKind, fd: FormData) => void) {
 	};
 }
 
+function fdId(fd: FormData, key = 'id'): number {
+	const v = String(fd.get(key) ?? '');
+	if (!/^[1-9]\d*$/.test(v)) throw new GtdError('identificador inválido');
+	return Number(v);
+}
+
 export const actions: Actions = {
 	create: run((kind, fd) => {
 		createNamed(getDb(), kind, fd.get('name'));
 	}),
-	rename: run((kind, fd) => renameNamed(getDb(), kind, Number(fd.get('id')), fd.get('name'))),
+	rename: run((kind, fd) => renameNamed(getDb(), kind, fdId(fd), fd.get('name'))),
 	color: run((kind, fd) => {
-		setNamedColor(getDb(), kind, Number(fd.get('id')), fd.get('color'));
+		setNamedColor(getDb(), kind, fdId(fd), fd.get('color'));
 	}),
 	convert: run((kind, fd) => {
 		if (kind !== 'tags' && kind !== 'contacts') throw new GtdError('operação inválida');
-		convertNamed(getDb(), kind, Number(fd.get('id')));
+		convertNamed(getDb(), kind, fdId(fd));
 	}),
-	delete: run((kind, fd) => deleteNamed(getDb(), kind, Number(fd.get('id'))))
+	delete: run((kind, fd) => deleteNamed(getDb(), kind, fdId(fd)))
 };

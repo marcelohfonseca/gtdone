@@ -6,7 +6,7 @@
 	import Cover from '#lib/components/Cover.svelte';
 	import ItemRow from '#lib/components/ItemRow.svelte';
 	import ProjectRow from '#lib/components/ProjectRow.svelte';
-	import { formatDay } from '#lib/format.ts';
+	import { dueInfo } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -20,6 +20,16 @@
 	const g = $derived(data.goal);
 	const area = $derived(data.areas.find((a) => a.id === g.areaId));
 	const pct = $derived(g.linkCount ? Math.round((g.doneCount / g.linkCount) * 100) : 0);
+	// Mesma exibição das linhas/cartões: respeita "Relativo/Absoluto" e fica vermelho quando vencido.
+	const due = $derived(
+		g.dueAt == null
+			? null
+			: dueInfo(g.dueAt, data.today, {
+					format: prefs().dateFormat,
+					absolute: prefs().dueDisplay === 'absolute',
+					lang: prefs().lang
+				})
+	);
 
 	// Capa do objetivo: mesma mecânica dos projetos (actions com kind=goal).
 	const coverUrl = $derived(
@@ -61,7 +71,12 @@
 {#if !editing}
 	<div class="phead" style:--area={area?.color ?? null}>
 		<h1 class="titlerow">
-			<input type="checkbox" checked={g.status === 'achieved'} aria-label={t('Marcar como alcançado')} onchange={toggleAchieved} />
+			<input
+				type="checkbox"
+				checked={g.status === 'achieved'}
+				aria-label={g.status === 'achieved' ? t('Reativar') : t('Marcar como alcançado')}
+				onchange={toggleAchieved}
+			/>
 			<button class="name" onclick={() => (editing = true)}>{g.name}</button>
 			{#if area}
 				<span
@@ -70,9 +85,7 @@
 					style:color={area.color ?? undefined}
 				>!{area.name}</span>
 			{/if}
-			{#if g.dueAt}
-				<span class="due" class:late={g.dueAt < data.today}>{t('Prazo')}: {formatDay(g.dueAt, prefs().dateFormat)}</span>
-			{/if}
+			{#if due}<span class="due" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}
 			<button class="chev" aria-label={t('Editar objetivo')} onclick={() => (editing = true)}><Icon name="chevron-down" size={16} /></button>
 		</h1>
 		{#if g.description}<p class="desc">{g.description}</p>{/if}

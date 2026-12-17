@@ -23,12 +23,16 @@ Thumbs.db
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
+# Relatório de cobertura (npm run test:coverage)
+coverage/
+
 # Banco de dados local do GTDone
 data/
 data-docker/
 
 # Referências visuais locais; não publicar imagens de templates
 template/
+exemple/
 
 # Config local do opencode/ai-memory (MCP aponta para servidor da máquina)
 opencode.jsonc

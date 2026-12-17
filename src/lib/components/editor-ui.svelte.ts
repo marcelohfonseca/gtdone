@@ -109,3 +109,36 @@ export function createDirty(current: () => string) {
 		}
 	};
 }
+
+// Criação de categoria de Algum dia, compartilhada pelos editores de item e projeto:
+// pergunta o nome, posta a action e seleciona a categoria criada.
+export function createCategoryCreate(o: {
+	translate: (key: string) => string;
+	post: (name: string) => Promise<string | null>;
+	categories: () => { id: number; name: string }[];
+	oncreated: (id: string) => void;
+	onerror: (message: string) => void;
+}) {
+	return async function newCategory() {
+		const name = prompt(o.translate('Nome da categoria:'))?.trim();
+		if (!name) return;
+		const err = await o.post(name);
+		if (err) return void o.onerror(err);
+		const made = o.categories().find((c) => c.name.toLowerCase() === name.toLowerCase());
+		if (made) o.oncreated(String(made.id));
+	};
+}
+
+// Regra comum de Início dos editores: data futura em estado "de lista" agenda;
+// sem data, o agendado volta ao estado base. O servidor segue arbitrárando via resolveState.
+export function nextStartState(
+	state: string,
+	value: string,
+	todayIso: string,
+	listStates: readonly string[],
+	fallback: string
+): string {
+	if (value && value > todayIso && listStates.includes(state)) return 'scheduled';
+	if (!value && state === 'scheduled') return fallback;
+	return state;
+}

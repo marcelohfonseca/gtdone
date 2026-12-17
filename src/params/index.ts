@@ -17,5 +17,7 @@ function matcher(test: (value: string) => boolean) {
 
 export const params = {
 	list: matcher(isList),
-	kind: matcher(isNamedKind)
+	kind: matcher(isNamedKind),
+	// Ids numéricos positivos: rota com [id=id] rejeita "abc"/vazio com 404.
+	id: matcher((v) => /^[1-9]\d*$/.test(v))
 };

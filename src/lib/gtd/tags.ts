@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError, startOfTodayUtc } from './core.ts';
-import { listOpenItems, type Item, type ViewFilter } from './items.ts';
+import { listOpenItems, NO_FILTER, type Item, type ViewFilter } from './items.ts';
 import type { NamedKind } from './organize.ts';
 import { listProjects, type Project } from './projects.ts';
 
@@ -79,20 +79,35 @@ export function getTagStats(db: DatabaseSync, kind: NamedKind, id: number, today
 	return map(kind, r);
 }
 
-function filterFor(kind: NamedKind, id: number): ViewFilter {
+function filterFor(kind: NamedKind, id: number, base: ViewFilter = NO_FILTER): ViewFilter {
 	return {
-		area: kind === 'areas' ? id : null,
-		tagId: kind === 'tags' ? id : null,
-		contactId: kind === 'contacts' ? id : null
+		...base,
+		area: kind === 'areas' ? id : base.area,
+		tagId: kind === 'tags' ? id : base.tagId,
+		contactId: kind === 'contacts' ? id : base.contactId
 	};
 }
 
-export function listTagItems(db: DatabaseSync, kind: NamedKind, id: number, today = startOfTodayUtc()): Item[] {
-	return listOpenItems(db, filterFor(kind, id), today);
+// `base` traz o filtro global de área (cookie gtdone_area): a página de um
+// contexto/pessoa segue o mesmo recorte das outras listas.
+export function listTagItems(
+	db: DatabaseSync,
+	kind: NamedKind,
+	id: number,
+	today = startOfTodayUtc(),
+	base: ViewFilter = NO_FILTER
+): Item[] {
+	return listOpenItems(db, filterFor(kind, id, base), today);
 }
 
 // Pessoas não se aplicam a projetos.
-export function listTagProjects(db: DatabaseSync, kind: NamedKind, id: number, today = startOfTodayUtc()): Project[] {
+export function listTagProjects(
+	db: DatabaseSync,
+	kind: NamedKind,
+	id: number,
+	today = startOfTodayUtc(),
+	base: ViewFilter = NO_FILTER
+): Project[] {
 	if (kind === 'contacts') return [];
-	return listProjects(db, ['active', 'later', 'scheduled', 'someday'], filterFor(kind, id), today);
+	return listProjects(db, ['active', 'later', 'scheduled', 'someday'], filterFor(kind, id, base), today);
 }

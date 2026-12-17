@@ -1,4 +1,4 @@
-import { daysBetween, parseRecurrence, toDateInput } from '#lib/gtd/core.ts';
+import { daysBetween, parseDateInput, parseRecurrence, startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 import { translate } from '#lib/i18n/index.ts';
 
 export const TIME_OPTIONS = [
@@ -55,6 +55,33 @@ export function dayFormatHint(format: DateFormat = 'dmy'): string {
 	if (format === 'mdy') return 'MM/DD/AAAA';
 	if (format === 'ymd') return 'AAAA-MM-DD';
 	return 'DD/MM/AAAA';
+}
+
+// Atalhos de data dos editores (popups de Prazo/Início). O rótulo em português é a
+// chave de tradução; "Hoje" é o dia local, como o resto do app.
+export const QUICK_DAYS: [string, number][] = [
+	['Hoje', 0],
+	['Amanhã', 1],
+	['Em 1 semana', 7]
+];
+export const quickDay = (n: number) => toDateInput(startOfTodayUtc() + n * 86_400_000);
+
+// Rótulo de valor para inputs de data (iso AAAA-MM-DD ou vazio).
+export function dayLabel(iso: string, format: DateFormat = 'dmy'): string {
+	return iso ? formatDay(parseDateInput(iso) as number, format) : '';
+}
+
+// Rótulo de início exibido na linha do item: mês abreviado, ano só quando difere do atual.
+export function startDayLabel(ms: number, today: number, format: DateFormat = 'dmy', lang = 'pt-BR'): string {
+	if (format === 'ymd') return formatDay(ms, 'ymd');
+	const sameYear = new Date(ms).getUTCFullYear() === new Date(today).getUTCFullYear();
+	const month = new Intl.DateTimeFormat(lang, { timeZone: 'UTC', month: 'short' })
+		.format(ms)
+		.replace('.', '');
+	const day = new Date(ms).getUTCDate();
+	const year = sameYear ? '' : ` ${new Date(ms).getUTCFullYear()}`;
+	const label = format === 'mdy' ? `${month} ${day}` : `${day} ${month}`;
+	return `${label.charAt(0).toUpperCase()}${label.slice(1)}${year}`;
 }
 
 // Converte texto digitado no formato da preferência (ou ISO direto) para AAAA-MM-DD.

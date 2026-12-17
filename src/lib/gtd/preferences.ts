@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError } from './core.ts';
+import { tx } from './items.ts';
 import { getSetting, setSetting } from './organize.ts';
 
 export const ACCENTS = [
@@ -62,9 +63,12 @@ export function savePreferences(db: DatabaseSync, values: Record<string, unknown
 		if (values[k] === undefined || values[k] === null) continue;
 		const v = String(values[k]);
 		if (!(PREF_DEFS[k].options as readonly string[]).includes(v)) {
-			throw new GtdError(`valor inválido para ${k}`);
+			throw new GtdError(`valor inválido para: ${k}`);
 		}
 		updates.push([k, v]);
 	}
-	for (const [k, v] of updates) setSetting(db, settingKey(k), v);
+	// Todas ou nenhuma: a gravação inteira rola numa transação.
+	tx(db, () => {
+		for (const [k, v] of updates) setSetting(db, settingKey(k), v);
+	});
 }

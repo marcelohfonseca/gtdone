@@ -1,14 +1,17 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput, parseDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
-	import { formatDay } from '#lib/format.ts';
+	import { toDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
+	import { QUICK_DAYS, dayLabel, quickDay } from '#lib/format.ts';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import EditorCard from './EditorCard.svelte';
 	import Icon from './Icon.svelte';
 	import PropPopover from './PropPopover.svelte';
+	import CategoryPopover from './CategoryPopover.svelte';
+	import DuePopover from './DuePopover.svelte';
+	import GoalPopover from './GoalPopover.svelte';
 	import TagPicker from './TagPicker.svelte';
-	import { createDirty, createEditorUi } from './editor-ui.svelte.ts';
+	import { createCategoryCreate, createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
 	const t = useT();
@@ -22,6 +25,7 @@
 		tags,
 		onclose,
 		oncomplete,
+		onreopen,
 		ontrash
 	}: {
 		project: Project;
@@ -30,6 +34,8 @@
 		tags: Named[];
 		onclose: () => void;
 		oncomplete: () => void;
+		/** Desmarcar o checkbox concluído reabre o projeto (mesma alternância do ItemEditor). */
+		onreopen: () => void;
 		ontrash: () => void;
 	} = $props();
 
@@ -55,17 +61,16 @@
 	// svelte-ignore state_referenced_locally
 	let catId = $state(p.somedayCategoryId == null ? '' : String(p.somedayCategoryId));
 	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
-	const catSummary = $derived(somedayCategories.find((c) => String(c.id) === catId)?.name ?? '');
 	const isSomeday = $derived(st === 'someday');
 
-	async function newCategory() {
-		const name = prompt(t('Nome da categoria:'))?.trim();
-		if (!name) return;
-		const err = await postAction('createSomedayCategory', { name });
-		if (err) return void (error = err);
-		const made = somedayCategories.find((c) => c.name.toLowerCase() === name.toLowerCase());
-		if (made) catId = String(made.id);
-	}
+	// Criação de categoria compartilhada com o editor de item (prompt + action + seleção).
+	const newCategory = createCategoryCreate({
+		translate: (k) => t(k),
+		post: (name) => postAction('createSomedayCategory', { name }),
+		categories: () => somedayCategories,
+		oncreated: (id) => (catId = id),
+		onerror: (msg) => (error = msg)
+	});
 	// svelte-ignore state_referenced_locally
 	const areaName = areas.find((a) => a.id === p.areaId)?.name;
 	// svelte-ignore state_referenced_locally
@@ -87,14 +92,7 @@
 	});
 
 	// "Hoje" é o dia local (o app guarda datas como meia-noite UTC do dia local).
-	const DAY = 86_400_000;
 	const todayStr = toDateInput(startOfTodayUtc());
-	const quickDay = (n: number) => toDateInput(startOfTodayUtc() + n * DAY);
-	const QUICK: [string, number][] = [
-		['Hoje', 0],
-		['Amanhã', 1],
-		['Em 1 semana', 7]
-	];
 	const STATES: [string, string][] = [
 		['active', 'Ativo'],
 		['later', 'Depois'],
@@ -105,10 +103,9 @@
 		['parallel', 'Paralela'],
 		['sequential', 'Sequencial']
 	];
-	const dayLabel = (iso: string) => (iso ? formatDay(parseDateInput(iso) as number, prefs().dateFormat) : '');
 	const stateLabel = $derived.by(() => {
 		const base = t(STATES.find(([v]) => v === st)?.[1] ?? st);
-		return st === 'scheduled' && startsAt ? `${base} · ${dayLabel(startsAt)}` : base;
+		return st === 'scheduled' && startsAt ? `${base} · ${dayLabel(startsAt, prefs().dateFormat)}` : base;
 	});
 	const tagSummary = $derived(
 		tagText
@@ -120,7 +117,6 @@
 	const modeName = $derived(MODES.find(([v]) => v === mode)?.[1] ?? '');
 	const goals = $derived((page.data.goals ?? []) as { id: number; name: string }[]);
 	const goalCurrent = $derived(((page.data.goalLinks?.projects?.[p.id] ?? []) as number[])[0]);
-	const goalSummary = $derived(goals.find((g) => g.id === goalCurrent)?.name ?? '');
 
 	function pickState(next: string) {
 		st = next;
@@ -130,8 +126,7 @@
 	// Mesma regra dos itens: data futura agenda o projeto; sem data, volta a ativo.
 	function setStart(value: string) {
 		startsAt = value;
-		if (value && value > todayStr && (st === 'active' || st === 'later')) st = 'scheduled';
-		if (!value && st === 'scheduled') st = 'active';
+		st = nextStartState(st, value, todayStr, ['active', 'later'], 'active');
 	}
 	async function pickGoal(value: string) {
 		ui.closePanel();
@@ -163,7 +158,13 @@
 
 {#snippet main()}
 	<div class="head">
-		<input type="checkbox" class="check" aria-label={t('Concluir projeto')} onchange={oncomplete} />
+		<input
+			type="checkbox"
+			class="check"
+			checked={p.state === 'completed'}
+			aria-label={t('Concluir projeto')}
+			onchange={(e) => (e.currentTarget.checked ? oncomplete() : onreopen())}
+		/>
 		<!-- svelte-ignore a11y_autofocus -->
 		<input class="titlein" bind:value={name} required autofocus aria-label={t('Nome')} />
 	</div>
@@ -190,7 +191,7 @@
 			{#each STATES as [v, label] (v)}
 				{#if v === 'scheduled'}
 					<button type="button" role="option" class="opt" aria-selected={st === 'scheduled'} onclick={() => (ui.sub = ui.sub === 'scheduled' ? '' : 'scheduled')}>
-						{t(label)}<span class="arrow" aria-hidden="true">{ui.sub === 'scheduled' ? '▾' : '▸'}</span>
+						{t(label)}<span class="arrow" aria-hidden="true"><Icon name={ui.sub === 'scheduled' ? 'chevron-down' : 'chevron-right'} size={12} /></span>
 					</button>
 					{#if ui.sub === 'scheduled'}
 						<div class="sub">
@@ -220,39 +221,33 @@
 	</PropPopover>
 
 	{#if isSomeday || !!catId}
-		<PropPopover id="category" icon="category" label={t('Categoria')} value={catSummary} extra show={ui.more || isSomeday || !!catId || ui.panel === 'category'} open={ui.panel === 'category'} ontoggle={() => ui.toggle('category')} onescape={() => ui.closePanel()}>
-			<div class="pbody" role="listbox" aria-label={t('Categoria')}>
-				<button type="button" role="option" class="opt" aria-selected={catId === ''} onclick={() => { catId = ''; ui.closePanel(); }}>
-					{t('Sem categoria')}{#if catId === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
-				</button>
-				{#each somedayCategories as c (c.id)}
-					<button type="button" role="option" class="opt" aria-selected={catId === String(c.id)} onclick={() => { catId = String(c.id); ui.closePanel(); }}>
-						{c.name}{#if catId === String(c.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
-					</button>
-				{/each}
-				<button type="button" role="option" class="opt" aria-selected="false" onclick={newCategory}>＋ {t('Nova categoria…')}</button>
-			</div>
-		</PropPopover>
+		<CategoryPopover
+			catId={catId}
+			categories={somedayCategories}
+			show={ui.more || isSomeday || !!catId || ui.panel === 'category'}
+			open={ui.panel === 'category'}
+			ontoggle={() => ui.toggle('category')}
+			onescape={() => ui.closePanel()}
+			onpick={(id) => { catId = id; ui.closePanel(); }}
+			oncreate={newCategory}
+		/>
 	{/if}
 
-	<PropPopover id="due" icon="due" label={t('Prazo')} value={dayLabel(dueAt)} open={ui.panel === 'due'} ontoggle={() => ui.toggle('due')} onescape={() => ui.closePanel()}>
-		<div class="pbody pad">
-			<div class="quick">
-				{#each QUICK as [label, n] (n)}
-					<button type="button" class="chip-btn" onclick={() => { dueAt = quickDay(n); ui.closePanel(); }}>{t(label)}</button>
-				{/each}
-			</div>
-			<input type="date" data-autofocus bind:value={dueAt} aria-label={t('Prazo')} />
-			{#if dueAt}<button type="button" class="opt danger" onclick={() => { dueAt = ''; ui.closePanel(); }}>{t('Remover data')}</button>{/if}
-		</div>
-	</PropPopover>
+	<DuePopover
+		bind:value={dueAt}
+		format={prefs().dateFormat}
+		open={ui.panel === 'due'}
+		ontoggle={() => ui.toggle('due')}
+		onescape={() => ui.closePanel()}
+		onclose={ui.closePanel}
+	/>
 
 	<PropPopover id="more" label={t('Mais propriedades')} text="···" narrowOnly open={ui.more} ontoggle={() => (ui.more = !ui.more)} />
 
-	<PropPopover id="start" icon="start" label={t('Início')} value={dayLabel(startsAt)} extra show={ui.more || !!startsAt || ui.panel === 'start'} open={ui.panel === 'start'} ontoggle={() => ui.toggle('start')} onescape={() => ui.closePanel()}>
+	<PropPopover id="start" icon="start" label={t('Início')} value={dayLabel(startsAt, prefs().dateFormat)} extra show={ui.more || !!startsAt || ui.panel === 'start'} open={ui.panel === 'start'} ontoggle={() => ui.toggle('start')} onescape={() => ui.closePanel()}>
 		<div class="pbody pad">
 			<div class="quick">
-				{#each QUICK as [label, n] (n)}
+				{#each QUICK_DAYS as [label, n] (n)}
 					<button type="button" class="chip-btn" onclick={() => { setStart(quickDay(n)); ui.closePanel(); }}>{t(label)}</button>
 				{/each}
 			</div>
@@ -261,7 +256,7 @@
 		</div>
 	</PropPopover>
 
-	<PropPopover id="mode" icon="sequence" label={t('Execução')} value={mode === 'sequential' ? t(modeName) : ''} extra show={ui.more || mode === 'sequential' || ui.panel === 'mode'} open={ui.panel === 'mode'} ontoggle={() => ui.toggle('mode')} onescape={() => ui.closePanel()}>
+	<PropPopover id="mode" icon="sequence" label={t('Execução')} value={mode ? t(modeName) : ''} extra show={ui.more || mode === 'sequential' || ui.panel === 'mode'} open={ui.panel === 'mode'} ontoggle={() => ui.toggle('mode')} onescape={() => ui.closePanel()}>
 		<div class="pbody" role="listbox" aria-label={t('Execução')}>
 			{#each MODES as [v, label] (v)}
 				<button type="button" role="option" class="opt" aria-selected={mode === v} onclick={() => { mode = v; ui.closePanel(); }}>
@@ -271,18 +266,15 @@
 		</div>
 	</PropPopover>
 
-	<PropPopover id="goal" icon="goal" label={t('Objetivo')} value={goalSummary} extra show={ui.more || !!goalSummary || ui.panel === 'goal'} open={ui.panel === 'goal'} ontoggle={() => ui.toggle('goal')} onescape={() => ui.closePanel()}>
-		<div class="pbody" role="listbox" aria-label={t('Objetivo')}>
-			<button type="button" role="option" class="opt" aria-selected={goalCurrent == null} onclick={() => pickGoal('')}>
-				{t('Nenhum')}{#if goalCurrent == null}<span class="chk" aria-hidden="true">✓</span>{/if}
-			</button>
-			{#each goals as g (g.id)}
-				<button type="button" role="option" class="opt" aria-selected={goalCurrent === g.id} onclick={() => pickGoal(String(g.id))}>
-					{g.name}{#if goalCurrent === g.id}<span class="chk" aria-hidden="true">✓</span>{/if}
-				</button>
-			{/each}
-		</div>
-	</PropPopover>
+	<GoalPopover
+		current={goalCurrent}
+		goals={goals}
+		show={ui.more || goalCurrent != null || ui.panel === 'goal'}
+		open={ui.panel === 'goal'}
+		ontoggle={() => ui.toggle('goal')}
+		onescape={() => ui.closePanel()}
+		onpick={pickGoal}
+	/>
 {/snippet}
 
 <EditorCard bind:form {areaColor} onsubmit={submit} onclose={ui.closeClicked} {main} {side} />
