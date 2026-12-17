@@ -329,6 +329,94 @@ const MIGRATIONS: Migration[] = [
 				END;
 			`);
 		}
+	},
+	{
+		version: 11,
+		name: 'password-resets',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE password_resets (
+					id INTEGER PRIMARY KEY,
+					user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+					token_hash TEXT NOT NULL UNIQUE,
+					expires_at INTEGER NOT NULL,
+					created_at INTEGER NOT NULL
+				);
+				CREATE INDEX idx_password_resets_user ON password_resets(user_id);
+			`);
+		}
+	},
+	{
+		version: 12,
+		name: 'project-covers',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE covers (
+					project_id INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
+					mime TEXT NOT NULL,
+					data TEXT NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+			`);
+		}
+	},
+	{
+		version: 13,
+		name: 'goal-covers',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE goal_covers (
+					goal_id INTEGER PRIMARY KEY REFERENCES goals(id) ON DELETE CASCADE,
+					mime TEXT NOT NULL,
+					data TEXT NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+			`);
+		}
+	},
+	{
+		version: 14,
+		name: 'someday-categories',
+		up: (db) => {
+			db.exec(`
+				CREATE TABLE someday_categories (
+					id INTEGER PRIMARY KEY,
+					name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+					created_at INTEGER NOT NULL,
+					updated_at INTEGER NOT NULL
+				);
+			`);
+			db.exec(`ALTER TABLE items ADD COLUMN someday_category_id INTEGER REFERENCES someday_categories(id) ON DELETE SET NULL;`);
+			db.exec(`ALTER TABLE items ADD COLUMN execution_mode TEXT CHECK (execution_mode IN ('parallel', 'sequential'));`);
+		}
+	},
+	{
+		version: 15,
+		name: 'project-someday-category',
+		up: (db) => {
+			db.exec(`ALTER TABLE projects ADD COLUMN someday_category_id INTEGER REFERENCES someday_categories(id) ON DELETE SET NULL;`);
+		}
+	},
+	{
+		version: 16,
+		name: 'backfill-inherited-areas',
+		up: (db) => {
+			// Itens sem área própria em projetos com área: a herança vira área explícita,
+			// para a tag do item refletir o que a exibição já mostrava.
+			db.exec(`
+				UPDATE items SET area_id = (SELECT p.area_id FROM projects p WHERE p.id = items.project_id)
+				WHERE area_id IS NULL AND project_id IS NOT NULL
+				AND (SELECT p.area_id FROM projects p WHERE p.id = items.project_id) IS NOT NULL
+			`);
+		}
+	},
+	{
+		version: 17,
+		name: 'drop-item-contacts',
+		up: (db) => {
+			// Tabela morta desde a v1: o vínculo com pessoas vive em items.delegated_to_id.
+			db.exec('DROP TABLE IF EXISTS item_contacts;');
+		}
 	}
 ];
 

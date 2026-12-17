@@ -26,6 +26,7 @@ export const load: PageServerLoad = () => {
 	const db = getDb();
 	return {
 		retentionDays: Number(getSetting(db, 'logbook.retentionDays') ?? 0),
+		trashRetentionDays: Number(getSetting(db, 'trash.retentionDays') ?? 30),
 		inbound: { hasToken: hasInboundToken(db), senders: getAllowedSenders(db) },
 		digest: { config: loadDigestConfig(db), status: digestStatus(db), smtp: mailerConfigured() }
 	};
@@ -57,7 +58,7 @@ export const actions: Actions = {
 		guarded(ev, 'prefs', (fd) => {
 			const values: Record<string, unknown> = {};
 			fd.forEach((v, k) => {
-				if (k !== 'retentionDays') values[k] = v;
+				if (k !== 'retentionDays' && k !== 'trashRetentionDays') values[k] = v;
 			});
 			const db = getDb();
 			if (fd.has('retentionDays')) {
@@ -66,6 +67,13 @@ export const actions: Actions = {
 					throw new GtdError('informe um número de dias entre 0 e 3650');
 				}
 				setSetting(db, 'logbook.retentionDays', String(days));
+			}
+			if (fd.has('trashRetentionDays')) {
+				const days = Number(fd.get('trashRetentionDays'));
+				if (!Number.isInteger(days) || days < 0 || days > 3650) {
+					throw new GtdError('informe um número de dias entre 0 e 3650');
+				}
+				setSetting(db, 'trash.retentionDays', String(days));
 			}
 			savePreferences(db, values);
 		}),

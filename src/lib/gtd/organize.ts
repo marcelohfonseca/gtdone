@@ -14,6 +14,8 @@ const TABLE: Record<NamedKind, string> = { areas: 'areas', tags: 'tags', contact
 function cleanName(name: unknown): string {
 	const n = String(name ?? '').trim();
 	if (!n) throw new GtdError('informe um nome');
+	// Vírgula quebraria o round-trip dos campos de tags (separados por vírgula).
+	if (n.includes(',')) throw new GtdError('não use vírgulas no nome');
 	return n;
 }
 
@@ -118,6 +120,7 @@ export type TagField = { areaId: number | null; contactId: number | null; tags: 
 
 // Campo único de tags: "!área", "@pessoa", "#contexto"; sem prefixo vale o cadastro existente
 // (área, pessoa, contexto) ou cria um contexto. Nomes que não existem são criados.
+// Área, pessoa e contexto são únicos por item: vale o primeiro de cada tipo.
 export function resolveTagField(db: DatabaseSync, csv: unknown, allowContacts = true): TagField {
 	const out: TagField = { areaId: null, contactId: null, tags: '' };
 	const contexts: string[] = [];
@@ -134,7 +137,7 @@ export function resolveTagField(db: DatabaseSync, csv: unknown, allowContacts = 
 		if (kind === 'areas') out.areaId ??= ensure('areas', name);
 		else if (kind === 'contacts') {
 			if (allowContacts) out.contactId ??= ensure('contacts', name);
-		} else if (!contexts.some((c) => c.toLowerCase() === name.toLowerCase())) contexts.push(name);
+		} else if (contexts.length === 0) contexts.push(name);
 	}
 	out.tags = contexts.join(',');
 	return out;
@@ -157,4 +160,40 @@ export function setSetting(db: DatabaseSync, key: string, value: string): void {
 	db.prepare(
 		'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'
 	).run(key, value);
+}
+
+// Validação compartilhada de categoria de Algum dia (itens e projetos): vazio remove; id precisa existir.
+export function assertSomedayCategory(db: DatabaseSync, v: unknown): number | null {
+	if (v == null || v === '') return null;
+	const n = Number(v);
+	if (!Number.isInteger(n) || n < 1) throw new GtdError('categoria inválida');
+	if (!db.prepare('SELECT id FROM someday_categories WHERE id = ?').get(n)) {
+		throw new GtdError('categoria inválida');
+	}
+	return n;
+}
+
+// Categorias de Algum dia: classificação opcional de itens someday (ex.: "Viagens",
+// "Leitura") para agrupar a revisão — ideia das "categorias" de Someday/Maybe do GTD.
+// Entidade própria (não é área/contexto); nasce pelo editor, sem página de gerenciamento.
+export type SomedayCategory = { id: number; name: string };
+
+export function listSomedayCategories(db: DatabaseSync): SomedayCategory[] {
+	return db
+		.prepare('SELECT id, name FROM someday_categories ORDER BY name COLLATE NOCASE')
+		.all()
+		.map((r) => ({ id: Number(r.id), name: String(r.name) }));
+}
+
+export function createSomedayCategory(db: DatabaseSync, name: unknown): number {
+	const n = cleanName(name);
+	if (db.prepare('SELECT id FROM someday_categories WHERE lower(name) = lower(?)').get(n)) {
+		throw new GtdError('já existe com esse nome');
+	}
+	const now = Date.now();
+	return Number(
+		db
+			.prepare('INSERT INTO someday_categories (name, created_at, updated_at) VALUES (?, ?, ?)')
+			.run(n, now, now).lastInsertRowid
+	);
 }

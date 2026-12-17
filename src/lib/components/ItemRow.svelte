@@ -1,9 +1,12 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
-	import { dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel } from '#lib/format.ts';
+	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { Item } from '#lib/gtd/items.ts';
+	import type { Snippet } from 'svelte';
+	import Grip from './Grip.svelte';
 	import ItemEditor from './ItemEditor.svelte';
 
 	type Named = { id: number; name: string; color?: string | null };
@@ -15,6 +18,9 @@
 		contacts,
 		tags,
 		showProject = true,
+		showArea = true,
+		selecting = false,
+		trailing,
 		onmove
 	}: {
 		item: Item;
@@ -24,6 +30,10 @@
 		contacts: Named[];
 		tags: Named[];
 		showProject?: boolean;
+		showArea?: boolean;
+		selecting?: boolean;
+		// Ação extra no fim da linha (ex.: desvincular na página de um objetivo).
+		trailing?: Snippet;
 		onmove?: (id: number, dir: -1 | 1) => void;
 	} = $props();
 
@@ -31,6 +41,7 @@
 	const t = useT();
 	let open = $state(false);
 	let menu = $state(false);
+	let menuWrap: HTMLDivElement | undefined = $state();
 	let error = $state('');
 	const archived = $derived(item.state === 'trash' || item.state === 'completed');
 	const due = $derived(
@@ -40,19 +51,18 @@
 			lang: prefs().lang
 		})
 	);
-	const startLabel = $derived.by(() => {
-		if (item.state !== 'scheduled' || item.startsAt == null) return '';
-		const sameYear = new Date(item.startsAt).getUTCFullYear() === new Date(today).getUTCFullYear();
-		const month = new Intl.DateTimeFormat(prefs().lang, { timeZone: 'UTC', month: 'short' })
-			.format(item.startsAt)
-			.replace('.', '');
-		const day = new Date(item.startsAt).getUTCDate();
-		const year = sameYear ? '' : ` ${new Date(item.startsAt).getUTCFullYear()}`;
-		return `${day} ${month.charAt(0).toUpperCase()}${month.slice(1)}${year}`;
-	});
+	// Em itens aguardando, a data de início é o follow-up: no dia, destaca e entra no Foco.
+	const startLabel = $derived(
+		(item.state !== 'scheduled' && item.state !== 'waiting') || item.startsAt == null
+			? ''
+			: startDayLabel(item.startsAt, today, prefs().dateFormat, prefs().lang)
+	);
+	const followupDue = $derived(item.state === 'waiting' && item.startsAt != null && item.startsAt <= today);
 	const tagColor = (name: string) => tags.find((x) => x.name === name)?.color ?? null;
 	const contactColor = $derived(contacts.find((c) => c.id === item.contactId)?.color ?? null);
-	const areaColor = $derived(item.areaId == null ? null : (areas.find((a) => a.id === item.areaId)?.color ?? null));
+	const area = $derived(item.displayAreaId == null ? null : (areas.find((a) => a.id === item.displayAreaId) ?? null));
+	const areaColor = $derived(area?.color ?? null);
+	const areaName = $derived(area?.name ?? null);
 	const checkDone = $derived(item.checklist.filter((c) => c.done).length);
 
 	async function run(name: string, data: Record<string, string | number> = {}) {
@@ -61,20 +71,32 @@
 	}
 
 	async function schedule() {
-		const date = prompt(t('Data de início (AAAA-MM-DD):'));
-		if (date) await run('move', { state: 'scheduled', startsAt: date });
+		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
+		if (!date) return;
+		const iso = dayTextToIso(date, prefs().dateFormat);
+		if (!iso) {
+			error = 'data inválida';
+			return;
+		}
+		await run('move', { state: 'scheduled', startsAt: iso });
 	}
 </script>
+
+<!-- Menu "Mais ações": clique fora e Esc fecham, como os menus do cabeçalho. -->
+<svelte:window
+	onclick={(e) => menu && menuWrap && !menuWrap.contains(e.target as Node) && (menu = false)}
+	onkeydown={(e) => e.key === 'Escape' && menu && (menu = false)}
+/>
 
 <div
 	class="row"
 	class:done={item.state === 'completed'}
-	class:colored={areaColor}
+	class:open
 	style:--area={areaColor}
 	data-id={item.id}
 >
-	<span class="handle" title={t('Arrastar para reordenar')}>⋮⋮</span>
-	{#if item.kind === 'task' && item.state !== 'trash'}
+	<span class="handle" title={t('Arrastar para reordenar')}><Grip /></span>
+	{#if item.kind === 'task' && item.state !== 'trash' && !selecting}
 		<input
 			type="checkbox"
 			checked={item.state === 'completed'}
@@ -82,37 +104,44 @@
 			onchange={() => run(item.state === 'completed' ? 'restore' : 'complete')}
 		/>
 	{:else if item.kind === 'reference'}
-		<span class="badge" title={t('Referência')}>📎</span>
+		<span class="badge" title={t('Referência')}><Icon name="reference" size={16} /></span>
 	{/if}
 	<button class="title" onclick={() => (open = !open)}>
-		{#if startLabel}<span class="startdate" title={t('Data de início')}>{startLabel}</span>{/if}
-		{#if item.contactName}<span class="startdate" class:tinted={contactColor} style:--tint={contactColor} title={t('Contato')}>{item.contactName}</span>{/if}
+		{#if startLabel}<span class="startdate" class:late={followupDue} title={item.state === 'waiting' ? t('Acompanhar em') : t('Data de início')}>{startLabel}</span>{/if}
 		{item.title}
-		{#if item.notes}<span class="muted" title={t('Tem notas')}> ✎</span>{/if}
+		{#if item.notes}<span class="muted note-ico" title={t('Tem notas')}><Icon name="edit" size={13} /></span>{/if}
 	</button>
 	{#each extractLinks(item.notes).slice(0, 3) as url (url)}
-		<a class="muted small" href={url} target="_blank" rel="noopener noreferrer" title={url}>🔗 {linkHost(url)}</a>
+		<a class="muted small ico" href={url} target="_blank" rel="noopener noreferrer" title={url}><Icon name="link" size={13} />{linkHost(url)}</a>
 	{/each}
 	{#if item.checklist.length}
-		<span class="muted small" title={t('Checklist')}>☑ {checkDone}/{item.checklist.length}</span>
+		<span class="muted small ico" title={t('Checklist')}><Icon name="checklist" size={14} />{checkDone}/{item.checklist.length}</span>
 	{/if}
-	{#if item.recurrence}<span class="muted small" title={recurrenceLabel(item.recurrence, prefs().lang)}>🔁</span>{/if}
+	{#if item.recurrence}<span class="muted small ico" title={recurrenceLabel(item.recurrence, prefs().lang, prefs().dateFormat)}><Icon name="repeat" size={14} /></span>{/if}
 	{#if showProject && item.projectName}
 		<a class="chip" href={`/projects/${item.projectId}`}>{item.projectName}</a>
 	{/if}
-	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)}>#{tag}</span>{/each}
-	{#if item.minutes}<span class="muted small">{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
+	{#if showArea && areaName}<span class="chip tag" class:tinted={areaColor} style:--tint={areaColor} title={t('Área')}>!{areaName}</span>{/if}
+	{#if item.contactName}<span class="chip tag" class:tinted={contactColor} style:--tint={contactColor} title={t('Pessoa')}>@{item.contactName}</span>{/if}
+	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)} title={t('Contexto')}>#{tag}</span>{/each}
+	{#if item.minutes}<span class="muted small" class:two={item.minutes <= 2}>{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
 	{#if due}<span class="due" class:late={due.late}>{due.text}</span>{/if}
 	{#if !archived}
 		<button
 			class="star"
 			class:on={item.starred}
 			aria-label={item.starred ? t('Remover do Foco') : t('Adicionar ao Foco')}
-			onclick={() => run('star', { starred: item.starred ? 0 : 1 })}>★</button
+			onclick={() => run('star', { starred: item.starred ? 0 : 1 })}><Icon name="focus" size={17} fill={item.starred} /></button
 		>
 	{/if}
-	<div class="menu-wrap">
-		<button class="ghost" aria-label={t('Mais ações')} onclick={() => (menu = !menu)}>▾</button>
+	<div class="menu-wrap" bind:this={menuWrap}>
+		<button
+			class="ghost"
+			aria-label={t('Mais ações')}
+			aria-haspopup="menu"
+			aria-expanded={menu}
+			onclick={() => (menu = !menu)}
+		><Icon name="chevron-down" size={15} /></button>
 		{#if menu}
 			<div class="menu" role="menu">
 				<button role="menuitem" onclick={() => run('duplicate')}>{t('Duplicar')}</button>
@@ -146,6 +175,9 @@
 			</div>
 		{/if}
 	</div>
+	{#if trailing}
+		<div class="trail">{@render trailing()}</div>
+	{/if}
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 {#if open}
@@ -153,41 +185,59 @@
 {/if}
 
 <style>
-	.chip.tinted,
-	.startdate.tinted {
+	.chip.tinted {
 		background: color-mix(in srgb, var(--tint) 22%, transparent);
 		color: var(--tint);
 	}
 	.startdate {
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		background: color-mix(in srgb, var(--accent) 18%, transparent);
 		color: var(--accent);
 		border-radius: 4px;
-		padding: 0.05rem 0.4rem;
-		margin-right: 0.3rem;
+		padding: 0.08rem 0.45rem;
+		margin-right: 0.35rem;
 		white-space: nowrap;
+	}
+	.startdate.late {
+		background: color-mix(in srgb, var(--danger) 18%, transparent);
+		color: var(--danger);
 	}
 	.row {
 		display: flex;
 		align-items: center;
 		gap: var(--row-gap);
-		padding: var(--row-pad) 0.5rem;
+		padding: var(--row-pad) 0.5rem var(--row-pad) 1.15rem;
 		font-size: var(--row-font);
 		border-bottom: 1px solid var(--border);
+		/* Mesmo raio dos cartões de projeto/objetivo: a faixa de área curva igual em linhas e cartões. */
+		border-radius: 10px;
 		position: relative;
+		box-shadow: inset 3px 0 0 var(--area, color-mix(in srgb, var(--muted) 45%, transparent));
 	}
-	.row.colored {
-		box-shadow: inset 3px 0 0 var(--area);
+	/* Aberto, o editor assume o lugar da linha; ela segue no DOM para os atalhos de teclado. */
+	.row.open {
+		display: none;
 	}
 	.row.done .title {
 		text-decoration: line-through;
 		color: var(--muted);
 	}
+	/* Fora do fluxo: ocupa só o recuo à esquerda, então não afasta o checkbox da faixa de área. */
 	.handle {
+		position: absolute;
+		left: 0.3rem;
+		top: 50%;
+		transform: translateY(-50%);
+		display: flex;
+		padding: 0.35rem 0.2rem;
 		cursor: grab;
 		color: var(--muted);
 		user-select: none;
-		font-size: 0.8rem;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	.row:hover .handle {
+		opacity: 1;
 	}
 	.title {
 		flex: 1;
@@ -200,18 +250,37 @@
 		cursor: pointer;
 	}
 	.chip {
-		font-size: 0.75rem;
-		padding: 0.1rem 0.5rem;
+		font-size: 0.8rem;
+		padding: 0.15rem 0.55rem;
 		border-radius: 1rem;
 		background: var(--surface-2);
 		color: var(--muted);
 		text-decoration: none;
 	}
 	.small {
-		font-size: 0.75rem;
+		font-size: 0.8rem;
+	}
+	/* Regra dos 2 minutos: destacada para ser resolvida na hora, não arquivada. */
+	.two {
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.ico,
+	.note-ico {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.note-ico {
+		vertical-align: middle;
+		margin-left: 0.35rem;
+	}
+	.badge {
+		display: inline-flex;
+		color: var(--muted);
 	}
 	.due {
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.due.late {
@@ -225,10 +294,15 @@
 		font-size: 1rem;
 	}
 	.star.on {
-		color: #e8b400;
+		color: var(--star);
 	}
 	.menu-wrap {
 		position: relative;
+	}
+	.trail {
+		display: flex;
+		align-items: center;
+		color: var(--muted);
 	}
 	.menu {
 		position: absolute;
@@ -260,7 +334,7 @@
 	}
 	.error {
 		color: var(--danger);
-		font-size: 0.85rem;
+		font-size: 0.9rem;
 		margin: 0.2rem 0;
 	}
 </style>

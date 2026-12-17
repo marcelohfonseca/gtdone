@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError } from './core.ts';
+import { tx } from './items.ts';
 
 export const GOAL_STATUSES = ['active', 'achieved', 'archived'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
@@ -13,6 +14,8 @@ export type Goal = {
 	areaId: number | null;
 	completedAt: number | null;
 	linkCount: number;
+	projectCount: number;
+	itemCount: number;
 	// Vínculos já concluídos (ações concluídas e projetos concluídos).
 	doneCount: number;
 };
@@ -27,6 +30,8 @@ export type GoalInput = { name?: unknown; description?: unknown; dueAt?: number 
 const SELECT = `
 	SELECT g.*,
 		(SELECT COUNT(*) FROM goal_links l WHERE l.goal_id = g.id) AS link_count,
+		(SELECT COUNT(*) FROM goal_links l WHERE l.goal_id = g.id AND l.project_id IS NOT NULL) AS project_count,
+		(SELECT COUNT(*) FROM goal_links l WHERE l.goal_id = g.id AND l.item_id IS NOT NULL) AS item_count,
 		(SELECT COUNT(*) FROM goal_links l LEFT JOIN items i ON i.id = l.item_id
 			LEFT JOIN projects p ON p.id = l.project_id
 			WHERE l.goal_id = g.id AND (i.state = 'completed' OR p.state = 'completed')) AS done_count
@@ -42,6 +47,8 @@ function map(r: Record<string, unknown>): Goal {
 		areaId: r.area_id == null ? null : Number(r.area_id),
 		completedAt: r.completed_at == null ? null : Number(r.completed_at),
 		linkCount: Number(r.link_count),
+		projectCount: Number(r.project_count),
+		itemCount: Number(r.item_count),
 		doneCount: Number(r.done_count)
 	};
 }
@@ -77,6 +84,15 @@ export function getGoal(db: DatabaseSync, id: number): Goal {
 	const r = db.prepare(`${SELECT} WHERE g.id = ?`).get(id);
 	if (!r) throw new GtdError('objetivo não encontrado', 404);
 	return map(r);
+}
+
+// Revisão semanal (horizontes): objetivos ativos sem nenhum vínculo (estagnados)
+// ou com prazo vencido/próximo (janela de 30 dias).
+export function horizonGoals(db: DatabaseSync, today: number, area: number | 'none' | null = null): Goal[] {
+	const soon = today + 30 * 86_400_000;
+	return listGoals(db, ['active'], area).filter(
+		(g) => g.linkCount === 0 || (g.dueAt != null && g.dueAt < soon)
+	);
 }
 
 export function createGoal(db: DatabaseSync, input: GoalInput): number {
@@ -148,17 +164,19 @@ export function unlinkGoal(db: DatabaseSync, goalId: number, target: LinkTarget)
 
 // Substitui o conjunto de objetivos de uma ação ou projeto.
 export function setGoalsFor(db: DatabaseSync, target: LinkTarget, goalIds: number[]): void {
-	assertTarget(db, target);
-	const wanted = new Set(goalIds);
-	for (const gid of wanted) getGoal(db, gid);
-	const col = 'itemId' in target ? 'item_id' : 'project_id';
-	const id = 'itemId' in target ? target.itemId : target.projectId;
-	const current = db
-		.prepare(`SELECT goal_id FROM goal_links WHERE ${col} = ?`)
-		.all(id)
-		.map((r) => Number(r.goal_id));
-	for (const gid of current) if (!wanted.has(gid)) unlinkGoal(db, gid, target);
-	for (const gid of wanted) if (!current.includes(gid)) linkGoal(db, gid, target);
+	tx(db, () => {
+		assertTarget(db, target);
+		const wanted = new Set(goalIds);
+		for (const gid of wanted) getGoal(db, gid);
+		const col = 'itemId' in target ? 'item_id' : 'project_id';
+		const id = 'itemId' in target ? target.itemId : target.projectId;
+		const current = db
+			.prepare(`SELECT goal_id FROM goal_links WHERE ${col} = ?`)
+			.all(id)
+			.map((r) => Number(r.goal_id));
+		for (const gid of current) if (!wanted.has(gid)) unlinkGoal(db, gid, target);
+		for (const gid of wanted) if (!current.includes(gid)) linkGoal(db, gid, target);
+	});
 }
 
 export function goalLinks(db: DatabaseSync, goalId: number): GoalLinks {

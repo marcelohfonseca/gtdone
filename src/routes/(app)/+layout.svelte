@@ -5,8 +5,10 @@
 	import { LIST_META, type ListName } from '#lib/gtd/core.ts';
 	import { MODES, type Mode } from '#lib/modes.ts';
 	import Composer from '#lib/components/Composer.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import { providePrefs } from '#lib/prefs-context.ts';
 	import { GO_KEYS, SHORTCUTS } from '#lib/shortcuts.ts';
+	import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '#lib/sidebar.ts';
 	import ManageTags from '#lib/components/ManageTags.svelte';
 	import { tick } from 'svelte';
 	import { translate, translateMessage } from '#lib/i18n/index.ts';
@@ -24,12 +26,35 @@
 	let settingsMenu = $state(false);
 	let manageTags = $state(false);
 	let sidebarOpen = $state(false);
+	let collapsedChoice = $state<boolean | null>(null);
+	let projectsCollapsed = $state(false);
+	let goalsCollapsed = $state(false);
+	let tagsCollapsed = $state(false);
 	let searchInput: HTMLInputElement | undefined = $state();
 	let scheduleDialog: HTMLDialogElement | undefined = $state();
 	let scheduleDateInput: HTMLInputElement | undefined = $state();
 	let scheduleItemId = $state<number | null>(null);
 	let scheduleDate = $state('');
 	let scheduleError = $state('');
+	// Menus do cabeçalho ("Novo item", seletor de área): tolerância de tempo ao tirar o
+	// cursor — atravessar o espaçamento entre o botão e a caixa não fecha; só fecha se o
+	// cursor não voltar em ~350ms (só mouse; reentrar cancela).
+	function createGraceClose(close: () => void) {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		return {
+			arm() {
+				clearTimeout(timer);
+				timer = setTimeout(close, 350);
+			},
+			cancel() {
+				clearTimeout(timer);
+			}
+		};
+	}
+	let areaMenu = $state(false);
+	const newMenuClose = createGraceClose(() => (newMenu = false));
+	const areaMenuClose = createGraceClose(() => (areaMenu = false));
+	const settingsMenuClose = createGraceClose(() => (settingsMenu = false));
 
 	const path = $derived(page.url.pathname);
 	$effect(() => {
@@ -43,7 +68,8 @@
 		root.dataset.theme = data.prefs.theme;
 		root.dataset.accent = data.prefs.accent;
 		root.dataset.density = data.prefs.density;
-		root.dataset.contentAlignment = data.prefs.contentAlignment;
+		// Kebab-case para casar com o atributo renderizado pelo hooks.server.
+		root.setAttribute('data-content-alignment', data.prefs.contentAlignment);
 		root.lang = data.prefs.lang;
 	});
 
@@ -68,13 +94,24 @@
 		});
 	});
 
+	const collapsed = $derived(collapsedChoice ?? data.sidebarCollapsed);
+	const tip = (label: string) => (collapsed ? t(label) : undefined);
+
+	function toggleSidebar() {
+		collapsedChoice = !collapsed;
+		const secure = location.protocol === 'https:' ? '; secure' : '';
+		document.cookie = `${SIDEBAR_COOKIE}=${collapsed ? SIDEBAR_COLLAPSED : 'expanded'}; path=/; max-age=31536000; samesite=lax${secure}`;
+	}
+
 	const tagQuery = $derived(data.filter.tagId ? `?tag=${data.filter.tagId}` : '');
+	const NO_TAGS = 'none';
 
 	const GROUP_A = $derived<ListName[]>(
 		(['inbox', 'next', 'later', 'waiting', 'scheduled', 'someday'] as ListName[]).filter(
 			(l) => !((l === 'later' && data.prefs.later === 'off') || (l === 'waiting' && data.prefs.waiting === 'off'))
 		)
 	);
+	const sidebarLists = $derived(GROUP_A.filter((list) => list !== 'inbox'));
 	let showInactive = $state(false);
 	$effect(() => {
 		showInactive = localStorage.getItem('gtdone.showInactive') === '1';
@@ -83,12 +120,29 @@
 		showInactive = !showInactive;
 		localStorage.setItem('gtdone.showInactive', showInactive ? '1' : '0');
 	}
+	$effect(() => {
+		projectsCollapsed = localStorage.getItem('gtdone.projectsCollapsed') === '1';
+		goalsCollapsed = localStorage.getItem('gtdone.goalsCollapsed') === '1';
+		tagsCollapsed = localStorage.getItem('gtdone.tagsCollapsed') === '1';
+	});
+	function toggleProjects() {
+		projectsCollapsed = !projectsCollapsed;
+		localStorage.setItem('gtdone.projectsCollapsed', projectsCollapsed ? '1' : '0');
+	}
+	function toggleGoals() {
+		goalsCollapsed = !goalsCollapsed;
+		localStorage.setItem('gtdone.goalsCollapsed', goalsCollapsed ? '1' : '0');
+	}
+	function toggleTags() {
+		tagsCollapsed = !tagsCollapsed;
+		localStorage.setItem('gtdone.tagsCollapsed', tagsCollapsed ? '1' : '0');
+	}
 	const currentAreaColor = $derived(data.areas.find((a) => a.id === data.filter.area)?.color ?? null);
 	const sidebarProjects = $derived(
 		data.sidebarProjects.filter((p) => data.prefs.sequentialSidebar === 'on' || !p.sequential)
 	);
 
-	function tagHref(id: number) {
+	function tagHref(id: number | 'none') {
 		const next = new URL(page.url.href);
 		if (data.filter.tagId === id) next.searchParams.delete('tag');
 		else next.searchParams.set('tag', String(id));
@@ -119,7 +173,17 @@
 			help = !help;
 			return;
 		}
-		if (e.key === 'Escape') help = false;
+		if (e.key === '[') {
+			e.preventDefault();
+			toggleSidebar();
+			return;
+		}
+		if (e.key === 'Escape') {
+			help = false;
+			newMenu = false;
+			areaMenu = false;
+			settingsMenu = false;
+		}
 		if (GO_KEYS[e.key] && !(GO_KEYS[e.key] === '/reference' && data.prefs.reference === 'hide')) {
 			e.preventDefault();
 			void goto(GO_KEYS[e.key]);
@@ -164,13 +228,11 @@
 			if ((e.target as HTMLElement).closest('button, a')) return false;
 			e.preventDefault();
 			row.querySelector<HTMLElement>('.title')?.click();
-		} else if (key === 't') {
+		} else if (key === 'e') {
 			e.preventDefault();
 			const opened = row.nextElementSibling?.matches('form.editor') ?? false;
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
-			void tick().then(() =>
-				document.querySelector<HTMLInputElement>('form.editor input[name="tags"]')?.focus()
-			);
+			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
 		} else if (key === 'c') void postAction('complete', { id });
 		else if (key === 'd') void postAction('duplicate', { id });
 		else if (e.key === '*') {
@@ -184,8 +246,15 @@
 
 	// Arrastar um item da lista para a barra lateral: move de lista, atribui projeto, foca, conclui ou exclui.
 	const DRAG_TYPE = 'application/x-gtdone-item';
+	const PROJECT_DRAG_TYPE = 'application/x-gtdone-project';
+	const PROJECT_DROP_STATES = { next: 'active', later: 'later', someday: 'someday' } as const;
 	let dropOver: HTMLElement | null = null;
 	const dropTarget = (e: DragEvent) => (e.target as HTMLElement).closest<HTMLElement>('[data-drop]');
+	const projectDropState = (drop?: string) => {
+		if (!drop?.startsWith('state:')) return null;
+		const list = drop.slice('state:'.length);
+		return list in PROJECT_DROP_STATES ? PROJECT_DROP_STATES[list as keyof typeof PROJECT_DROP_STATES] : null;
+	};
 
 	function clearOver() {
 		dropOver?.classList.remove('drop-over');
@@ -193,11 +262,13 @@
 	}
 
 	function dragOver(e: DragEvent) {
-		if (!e.dataTransfer?.types.includes(DRAG_TYPE)) return;
+		const types = e.dataTransfer?.types;
+		const projectDrag = types?.includes(PROJECT_DRAG_TYPE) ?? false;
+		if (!types?.includes(DRAG_TYPE) && !projectDrag) return;
 		const el = dropTarget(e);
-		if (!el) return clearOver();
+		if (!el || (projectDrag && !projectDropState(el.dataset.drop))) return clearOver();
 		e.preventDefault();
-		e.dataTransfer.dropEffect = 'move';
+		if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
 		if (el !== dropOver) {
 			clearOver();
 			dropOver = el;
@@ -244,10 +315,19 @@
 	}
 
 	async function dropOnSidebar(e: DragEvent) {
-		const id = Number(e.dataTransfer?.getData(DRAG_TYPE));
+		const projectDrag = e.dataTransfer?.types.includes(PROJECT_DRAG_TYPE) ?? false;
+		const id = Number(e.dataTransfer?.getData(projectDrag ? PROJECT_DRAG_TYPE : DRAG_TYPE));
 		const target = dropTarget(e)?.dataset.drop;
 		clearOver();
 		if (!id || !target) return;
+		if (projectDrag) {
+			const state = projectDropState(target);
+			if (!state) return;
+			e.preventDefault();
+			const error = await postAction('moveProject', { id, state });
+			if (error) alert(translateMessage(data.prefs.lang, error));
+			return;
+		}
 		e.preventDefault();
 		const [kind, arg] = target.split(':');
 		if (kind === 'state' && arg === 'scheduled') {
@@ -263,10 +343,15 @@
 		if (err) alert(translateMessage(data.prefs.lang, err));
 	}
 
-	async function changeArea(e: Event) {
-		const value = (e.currentTarget as HTMLSelectElement).value;
+	async function pickArea(value: string) {
+		areaMenu = false;
 		await postAction('setArea', { area: value });
 	}
+	const areaLabel = $derived(
+		data.filter.area === 'none'
+			? t('Sem área')
+			: data.areas.find((a) => a.id === data.filter.area)?.name ?? t('Todas as áreas')
+	);
 
 	function search(e: SubmitEvent) {
 		e.preventDefault();
@@ -278,124 +363,223 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="shell">
-	<aside class:open={sidebarOpen}>
-		<a class="brand" href="/inbox">GTDone</a>
-		<nav aria-label={t('Listas')} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropOnSidebar}>
-			{#if data.prefs.focusPosition === 'top'}
-				{@render focusLink()}
-				<hr />
-			{/if}
-			{#each GROUP_A as list (list)}
-				<a href={`/${list}${tagQuery}`} class:active={path === `/${list}`} data-drop={`state:${list}`}>
-					<span class="icon">{LIST_META[list].icon}</span>
-					<span class="label">{t(LIST_META[list].label)}</span>
-					{#if badge(list)}<span class="count">{badge(list)}</span>{/if}
+	<aside class:open={sidebarOpen} class:collapsed>
+		<div class="sidebar-head">
+			<a class="brand" href="/inbox">GTDone</a>
+			<button
+				type="button"
+				class="collapse-toggle"
+				aria-label={t('Barra lateral')}
+				aria-expanded={!collapsed}
+				aria-controls="sidebar-nav"
+				title={`${t(collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral')} ( [ )`}
+				onclick={toggleSidebar}><Icon name={collapsed ? 'panel-open' : 'panel-close'} /></button>
+		</div>
+		<nav id="sidebar-nav" aria-label={t('Listas')} ondragover={dragOver} ondragleave={dragLeave} ondrop={dropOnSidebar}>
+			<div class="sidebar-top">
+				<a href={`/inbox${tagQuery}`} class:active={path === '/inbox'} data-drop="state:inbox" title={tip(LIST_META.inbox.label)}>
+					<span class="icon"><Icon name="inbox" /></span>
+					<span class="label">{t(LIST_META.inbox.label)}</span>
+					{#if badge('inbox')}<span class="count">{badge('inbox')}</span>{/if}
 				</a>
-			{/each}
-			{#if data.prefs.focusPosition === 'bottom'}
 				<hr />
-				{@render focusLink()}
-			{/if}
-			{#if data.prefs.calendar === 'on' || data.prefs.kanban === 'on'}
-				<h4>{t('Visualizações')}</h4>
-				{#if data.prefs.calendar === 'on'}
-					<a href={`/calendar${tagQuery}`} class:active={path === '/calendar'}>
-						<span class="icon">🗓️</span>
-						<span class="label">{t('Calendário')}</span>
-					</a>
+				{#if data.prefs.focusPosition === 'top'}
+					{@render focusLink()}
 				{/if}
-				{#if data.prefs.kanban === 'on'}
-					<a href="/kanban" class:active={path === '/kanban'}>
-						<span class="icon">🗂️</span>
-						<span class="label">Kanban</span>
-					</a>
-					{#each data.boards as b (b.id)}
-						<a class="sub" href={`/kanban/${b.id}`} class:active={path === `/kanban/${b.id}`}>
-							<span class="label">{b.name}</span>
-						</a>
-					{/each}
-				{/if}
-			{/if}
-			<h4><a class="h4link" href="/projects">{t('Projetos')}</a></h4>
-			{#each sidebarProjects as p (p.id)}
-				<a href={`/projects/${p.id}`} class:active={path === `/projects/${p.id}`} data-drop={`project:${p.id}`}>
-					<span class="icon">▸</span>
-					<span class="label">{p.name}</span>
-					{#if p.openCount}<span class="count">{p.openCount}</span>{/if}
-				</a>
-			{:else}
-				{#if !data.inactiveProjects.length || !showInactive}<span class="hint">{t('Nenhum projeto ativo')}</span>{/if}
-			{/each}
-			{#if showInactive}
-				{#each data.inactiveProjects as p (p.id)}
-					<a class="inactive" href={`/projects/${p.id}`} class:active={path === `/projects/${p.id}`} data-drop={`project:${p.id}`}>
-						<span class="icon">▹</span>
-						<span class="label">{p.name}</span>
+				{#each sidebarLists as list (list)}
+					<a href={`/${list}${tagQuery}`} class:active={path === `/${list}`} data-drop={`state:${list}`} title={tip(LIST_META[list].label)}>
+						<span class="icon"><Icon name={list} /></span>
+						<span class="label">{t(LIST_META[list].label)}</span>
+						{#if badge(list)}<span class="count">{badge(list)}</span>{/if}
 					</a>
 				{/each}
-			{/if}
-			{#if data.inactiveProjects.length}
-				<button class="toggle-inactive" onclick={toggleInactive}>
-					{showInactive ? t('ocultar projetos inativos') : t('mostrar projetos inativos')}
-				</button>
-			{/if}
-			<h4><a class="h4link" href="/goals">{t('Objetivos')}</a></h4>
-			{#each data.sidebarGoals as g (g.id)}
-				<a href={`/goals/${g.id}`} class:active={path === `/goals/${g.id}`}>
-					<span class="icon">🎯</span>
-					<span class="label">{g.name}</span>
+				<hr />
+				{#if data.prefs.focusPosition === 'bottom'}
+					{@render focusLink()}
+				{/if}
+			</div>
+			<div class="sidebar-scroll">
+				{#if data.prefs.calendar === 'on' || data.prefs.kanban === 'on'}
+					<h4 class="expanded-only">{t('Visualizações')}</h4>
+					{#if data.prefs.calendar === 'on'}
+						<a href={`/calendar${tagQuery}`} class:active={path === '/calendar'} title={tip('Calendário')}>
+							<span class="icon"><Icon name="calendar" /></span>
+							<span class="label">{t('Calendário')}</span>
+						</a>
+					{/if}
+					{#if data.prefs.kanban === 'on'}
+						<a href="/kanban" class:active={path === '/kanban' || path.startsWith('/kanban/')} title={tip('Kanban')}>
+							<span class="icon"><Icon name="kanban" /></span>
+							<span class="label">Kanban</span>
+						</a>
+					{/if}
+				{/if}
+				<hr class="rail-only" />
+				<a class="rail-only" href="/projects" class:active={path === '/projects'} title={tip('Projetos')}>
+					<span class="icon"><Icon name="project" /></span>
+					<span class="label">{t('Projetos')}</span>
 				</a>
-			{:else}
-				<span class="hint">{t('Nenhum objetivo ativo')}</span>
-			{/each}
-			{#if data.tags.length}
-				<h4>{t('Tags')}</h4>
-				<div class="tags">
-					{#each data.tags as t (t.id)}
-						<a
-							class="tag"
-							class:tinted={t.color}
-							style:--tint={t.color}
-							class:active={data.filter.tagId === t.id}
-							href={tagHref(t.id)}>#{t.name}</a
-						>
-					{/each}
+				<a class="rail-only" href="/goals" class:active={path === '/goals'} title={tip('Objetivos')}>
+					<span class="icon"><Icon name="goal" /></span>
+					<span class="label">{t('Objetivos')}</span>
+				</a>
+				<a class="rail-only" href="/tags" class:active={path === '/tags' || path.startsWith('/tags/')} title={tip('Tags')}>
+					<span class="icon"><Icon name="tag" /></span>
+					<span class="label">{t('Tags')}</span>
+				</a>
+				<div class="expanded-only">
+					<h4 class="sidebar-section">
+						<a class="h4link" href="/projects">{t('Projetos')}</a>
+						<button
+							type="button"
+							class="section-toggle"
+							aria-label={`${t('Projetos')}: ${t(projectsCollapsed ? 'Mostrar' : 'Ocultar')}`}
+							aria-expanded={!projectsCollapsed}
+							onclick={toggleProjects}><Icon name={projectsCollapsed ? 'chevron-right' : 'chevron-down'} size={14} /></button>
+					</h4>
+					{#if !projectsCollapsed}
+						{#each sidebarProjects as p (p.id)}
+							{@const projectCount = data.prefs.counts === 'all' ? p.openCount : p.overdueCount}
+							<a
+								href={`/projects/${p.id}`}
+								class:active={path === `/projects/${p.id}`}
+								data-drop={`project:${p.id}`}
+								aria-label={p.stalled ? `${p.name}, ${t('sem próxima ação')}` : p.name}
+								title={p.stalled ? t('sem próxima ação') : undefined}
+							>
+								<span class="icon"><Icon name="project" /></span>
+								<span class="label">{p.name}</span>
+								{#if p.stalled}<span class="stalled-indicator" aria-hidden="true"></span>{/if}
+								{#if projectCount}<span class="count">{projectCount}</span>{/if}
+							</a>
+						{:else}
+							{#if !data.inactiveProjects.length || !showInactive}<span class="hint">{t('Nenhum projeto ativo')}</span>{/if}
+						{/each}
+						{#if showInactive}
+							{#each data.inactiveProjects as p (p.id)}
+								<a class="inactive" href={`/projects/${p.id}`} class:active={path === `/projects/${p.id}`} data-drop={`project:${p.id}`}>
+									<span class="icon"><Icon name="project" /></span>
+									<span class="label">{p.name}</span>
+								</a>
+							{/each}
+						{/if}
+						{#if data.inactiveProjects.length}
+							<button class="toggle-inactive" onclick={toggleInactive}>
+								{showInactive ? t('ocultar projetos inativos') : t('mostrar projetos inativos')}
+							</button>
+						{/if}
+					{/if}
+					<h4 class="sidebar-section">
+						<a class="h4link" href="/goals">{t('Objetivos')}</a>
+						<button
+							type="button"
+							class="section-toggle"
+							aria-label={`${t('Objetivos')}: ${t(goalsCollapsed ? 'Mostrar' : 'Ocultar')}`}
+							aria-expanded={!goalsCollapsed}
+							onclick={toggleGoals}><Icon name={goalsCollapsed ? 'chevron-right' : 'chevron-down'} size={14} /></button>
+					</h4>
+					{#if !goalsCollapsed}
+						{#each data.sidebarGoals as g (g.id)}
+							<a href={`/goals/${g.id}`} class:active={path === `/goals/${g.id}`}>
+								<span class="icon"><Icon name="goal" /></span>
+								<span class="label">{g.name}</span>
+							</a>
+						{:else}
+							<span class="hint">{t('Nenhum objetivo ativo')}</span>
+						{/each}
+					{/if}
+					<h4 class="sidebar-section">
+						<a class="h4link" href="/tags">{t('Tags')}</a>
+						<button
+							type="button"
+							class="section-toggle"
+							aria-label={`${t('Tags')}: ${t(tagsCollapsed ? 'Mostrar' : 'Ocultar')}`}
+							aria-expanded={!tagsCollapsed}
+							onclick={toggleTags}><Icon name={tagsCollapsed ? 'chevron-right' : 'chevron-down'} size={14} /></button>
+					</h4>
+					{#if data.tags.length && !tagsCollapsed}
+						<div class="tags">
+							<a class="tag none" class:active={data.filter.tagId === NO_TAGS} href={tagHref(NO_TAGS)}>{t('Sem tags')}</a>
+							{#each data.tags as t (t.id)}
+								<a
+									class="tag"
+									class:tinted={t.color}
+									style:--tint={t.color}
+									class:active={data.filter.tagId === t.id}
+									href={tagHref(t.id)}>#{t.name}</a
+								>
+							{/each}
+						</div>
+					{/if}
 				</div>
-			{/if}
-			<div class="spacer"></div>
-			<hr />
-			{#if data.prefs.reference === 'show'}
-				<a href="/reference" class:active={path === '/reference'}>
-				<span class="icon">📎</span>
-				<span class="label">{t('Referência')}</span>
-			</a>
-			{/if}
-			<a href="/review" class:active={path === '/review'}>
-				<span class="icon">🔁</span>
-				<span class="label">{t('Revisão semanal')}</span>
-			</a>
-			<a href="/logbook" class:active={path === '/logbook'} data-drop="completed">
-				<span class="icon">{LIST_META.logbook.icon}</span>
-				<span class="label">{t(LIST_META.logbook.label)}</span>
-			</a>
-			<a href="/trash" class:active={path === '/trash'} data-drop="trash">
-				<span class="icon">{LIST_META.trash.icon}</span>
-				<span class="label">{t(LIST_META.trash.label)}</span>
-			</a>
+			</div>
+			<div class="sidebar-bottom">
+				<hr />
+				{#if data.prefs.reference === 'show'}
+					<a href="/reference" class:active={path === '/reference'} title={tip('Referência')}>
+						<span class="icon"><Icon name="reference" /></span>
+						<span class="label">{t('Referência')}</span>
+					</a>
+				{/if}
+				<a href="/review" class:active={path === '/review'} title={tip('Revisão semanal')}>
+					<span class="icon"><Icon name="review" /></span>
+					<span class="label">{t('Revisão semanal')}</span>
+				</a>
+				<a href="/logbook" class:active={path === '/logbook'} data-drop="completed" title={tip(LIST_META.logbook.label)}>
+					<span class="icon"><Icon name="logbook" /></span>
+					<span class="label">{t(LIST_META.logbook.label)}</span>
+				</a>
+				<a href="/trash" class:active={path === '/trash'} data-drop="trash" title={tip(LIST_META.trash.label)}>
+					<span class="icon"><Icon name="trash" /></span>
+					<span class="label">{t(LIST_META.trash.label)}</span>
+				</a>
+			</div>
 		</nav>
 	</aside>
 
 	<div class="main">
 		<header>
-			<button class="ghost burger" aria-label={t('Menu')} onclick={() => (sidebarOpen = !sidebarOpen)}>☰</button>
-			{#if currentAreaColor}<span class="swatch" style:background={currentAreaColor} aria-hidden="true"></span>{/if}
-			<select aria-label={t('Área')} value={data.filter.area == null ? '' : String(data.filter.area)} onchange={changeArea}>
-				<option value="">{t('Todas as áreas')}</option>
-				{#each data.areas as a (a.id)}<option value={String(a.id)}>{a.name}</option>{/each}
-				<option value="none">{t('Sem área')}</option>
-			</select>
-			<div class="menu-wrap">
-				<button class="primary" onclick={() => (newMenu = !newMenu)}>＋ {t('Novo item')} ▾</button>
+			<button class="ghost burger" aria-label={t('Menu')} onclick={() => (sidebarOpen = !sidebarOpen)}><Icon name="menu" /></button>
+			<!-- Mesma tolerância do menu "Novo item": só mouse, reentrar cancela. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="menu-wrap"
+				onpointerenter={areaMenuClose.cancel}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') areaMenuClose.arm(); }}
+			>
+				<button class="areabtn" aria-haspopup="menu" aria-expanded={areaMenu} onclick={() => { areaMenuClose.cancel(); areaMenu = !areaMenu; }}>
+					{#if currentAreaColor}<span class="dot" style:background={currentAreaColor} aria-hidden="true"></span>{/if}
+					<span class="lbl">{areaLabel}</span>
+					<Icon name="chevron-down" size={14} />
+				</button>
+				{#if areaMenu}
+					<div class="menu" role="menu">
+						<span class="menu-title">{t('Filtrar por área…')}</span>
+						<button role="menuitem" class:on={data.filter.area == null} onclick={() => pickArea('')}>
+							<span>{t('Todas as áreas')}</span>
+							{#if data.filter.area == null}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+						{#each data.areas as a (a.id)}
+							<button role="menuitem" class:on={data.filter.area === a.id} onclick={() => pickArea(String(a.id))}>
+								<span class="opt"><span class="dot" style:background={a.color ?? 'var(--muted)'} aria-hidden="true"></span>{a.name}</span>
+								{#if data.filter.area === a.id}<span class="chk" aria-hidden="true">✓</span>{/if}
+							</button>
+						{/each}
+						<button role="menuitem" class:on={data.filter.area === 'none'} onclick={() => pickArea('none')}>
+							<span>{t('Sem área')}</span>
+							{#if data.filter.area === 'none'}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					</div>
+				{/if}
+			</div>
+			<!-- Fecha ao tirar o cursor com tolerância de 350ms (reentrar cancela); só mouse. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="menu-wrap"
+				onpointerenter={newMenuClose.cancel}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') newMenuClose.arm(); }}
+			>
+				<button class="primary newitem" onclick={() => { newMenuClose.cancel(); newMenu = !newMenu; }}><Icon name="plus" size={15} /> {t('Novo item')} <Icon name="chevron-down" size={14} /></button>
 				{#if newMenu}
 					<div class="menu" role="menu">
 						<span class="menu-title">{t('Criar novo…')}</span>
@@ -408,15 +592,29 @@
 				{/if}
 			</div>
 			<form class="search" onsubmit={search}>
+				<Icon name="search" size={15} />
 				<input bind:this={searchInput} name="q" type="search" placeholder={t('Buscar') + ' ( / )'} value={page.url.searchParams.get('q') ?? ''} />
 			</form>
-			<div class="menu-wrap">
-				<button class="ghost" aria-label={t('Configurações')} onclick={() => (settingsMenu = !settingsMenu)}>⚙</button>
+			<!-- Mesma tolerância dos outros menus do cabeçalho: só mouse, reentrar cancela. -->
+			<!-- svelte-ignore a11y_no_static_element_interactions -->
+			<div
+				class="menu-wrap"
+				onpointerenter={settingsMenuClose.cancel}
+				onpointerleave={(e) => { if (e.pointerType === 'mouse') settingsMenuClose.arm(); }}
+			>
+				<button class="ghost" aria-label={t('Configurações')} aria-haspopup="menu" aria-expanded={settingsMenu} onclick={() => { settingsMenuClose.cancel(); settingsMenu = !settingsMenu; }}><Icon name="gear" size={16} /></button>
 				{#if settingsMenu}
 					<div class="menu" role="menu">
-						<button role="menuitem" onclick={() => { manageTags = true; settingsMenu = false; }}>{t('Gerenciar tags…')}</button>
-						<a href="/settings">{t('Preferências')}</a>
-						<form method="POST" action="/logout"><button role="menuitem">{t('Sair')}</button></form>
+						<span class="menu-title">{t('Configurações')}</span>
+						<button role="menuitem" onclick={() => { manageTags = true; settingsMenu = false; }}>
+							<span class="opt"><Icon name="tag" size={15} />{t('Gerenciar tags…')}</span>
+						</button>
+						<a role="menuitem" href="/settings">
+							<span class="opt"><Icon name="sliders" size={15} />{t('Preferências')}</span>
+						</a>
+						<form method="POST" action="/logout">
+							<button role="menuitem"><span class="opt"><Icon name="logout" size={15} />{t('Sair')}</span></button>
+						</form>
 					</div>
 				{/if}
 			</div>
@@ -424,7 +622,7 @@
 		<main class:wide={path.startsWith('/kanban/')}>
 			{#if data.filter.tagId}
 				<p class="filterbar">
-					{t('Filtrando pela tag')} #{data.tags.find((t) => t.id === data.filter.tagId)?.name}
+					{#if data.filter.tagId === NO_TAGS}{t('Filtrando itens sem tags')}{:else}{t('Filtrando pela tag')} #{data.tags.find((t) => t.id === data.filter.tagId)?.name}{/if}
 					<a href={path}>{t('limpar')}</a>
 				</p>
 			{/if}
@@ -434,8 +632,8 @@
 </div>
 
 {#snippet focusLink()}
-	<a href={`/focus${tagQuery}`} class:active={path === '/focus'} data-drop="focus">
-		<span class="icon">{LIST_META.focus.icon}</span>
+	<a href={`/focus${tagQuery}`} class:active={path === '/focus'} data-drop="focus" title={tip(LIST_META.focus.label)}>
+		<span class="icon"><Icon name="focus" /></span>
 		<span class="label">{t(LIST_META.focus.label)}</span>
 		{#if data.counts.overdue}<span class="count late">{data.counts.overdue}</span>{/if}
 		{#if data.counts.focus}<span class="count">{data.counts.focus}</span>{/if}
@@ -466,7 +664,7 @@
 
 {#if manageTags}
 	<div class="overlay" role="presentation" onclick={() => (manageTags = false)}>
-		<div class="help manage" role="dialog" aria-label={t('Gerenciar tags…')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape') manageTags = false; }}>
+		<div class="help manage" role="dialog" aria-label={t('Gerenciar tags…')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); manageTags = false; } }}>
 			<h3>{t('Gerenciar tags…')}</h3>
 			<ManageTags areas={data.areas} contacts={data.contacts} tags={data.tags} onclose={() => (manageTags = false)} />
 		</div>
@@ -500,9 +698,17 @@
 		--accent-base: #4fb98a;
 		--accent: var(--accent-pick, var(--accent-base));
 		--danger: #ef6b6b;
-		--row-pad: 0.6rem;
-		--row-font: 1rem;
-		--row-gap: 0.5rem;
+		/* Texto sobre fundos de destaque: o verde base (claro) pede texto escuro (WCAG ≥ 4.5). */
+		--on-accent: #15171c;
+		--star: #e8b400;
+		--row-pad: 0.45rem;
+		--row-font: 0.98rem;
+		--row-gap: 0.55rem;
+	}
+	/* A barra de rolagem tem espaço reservado sempre: conteúdo que cruza o fundo
+	   da página não muda a largura útil da janela (nada "anda" ao trocar de aba). */
+	:global(html) {
+		scrollbar-gutter: stable;
 	}
 	:global(:root[data-theme='light']) {
 		--bg: #f6f7f9;
@@ -513,6 +719,9 @@
 		--muted: #6b7280;
 		--accent-base: #1b7f5c;
 		--danger: #c0392b;
+		--star: #e8b400;
+		/* O verde base (escuro) aceita texto branco. */
+		--on-accent: #fff;
 	}
 	@media (prefers-color-scheme: light) {
 		:global(:root:not([data-theme='dark']):not([data-theme='light'])),
@@ -525,20 +734,26 @@
 			--muted: #6b7280;
 			--accent-base: #1b7f5c;
 			--danger: #c0392b;
+			--star: #e8b400;
+			--on-accent: #fff;
 		}
 	}
-	:global(:root[data-accent='blue']) { --accent-pick: #3b7de0; }
-	:global(:root[data-accent='purple']) { --accent-pick: #8b5ce0; }
-	:global(:root[data-accent='pink']) { --accent-pick: #d9548f; }
-	:global(:root[data-accent='red']) { --accent-pick: #d94c47; }
-	:global(:root[data-accent='orange']) { --accent-pick: #d97a22; }
-	:global(:root[data-accent='yellow']) { --accent-pick: #b8991a; }
-	:global(:root[data-accent='teal']) { --accent-pick: #2a9db0; }
-	:global(:root[data-accent='gray']) { --accent-pick: #6f7785; }
+	/* Cores de destaque escolhíveis: o texto sobre elas (--on-accent) garante contraste
+	   WCAG ≥ 4.5 em ambas as direções. Azul, roxo e vermelho escureceram levemente
+	   (nenhum texto legível sobre os tons originais); os demais seguem com o tom
+	   escolhido e o texto certo por cima. */
+	:global(:root[data-accent='blue']) { --accent-pick: #2e74de; --on-accent: #fff; }
+	:global(:root[data-accent='purple']) { --accent-pick: #895ae0; --on-accent: #fff; }
+	:global(:root[data-accent='pink']) { --accent-pick: #d9548f; --on-accent: #15171c; }
+	:global(:root[data-accent='red']) { --accent-pick: #d6403a; --on-accent: #fff; }
+	:global(:root[data-accent='orange']) { --accent-pick: #d97a22; --on-accent: #15171c; }
+	:global(:root[data-accent='yellow']) { --accent-pick: #b8991a; --on-accent: #15171c; }
+	:global(:root[data-accent='teal']) { --accent-pick: #2a9db0; --on-accent: #15171c; }
+	:global(:root[data-accent='gray']) { --accent-pick: #6f7785; --on-accent: #fff; }
 	:global(:root[data-density='compact']) {
-		--row-pad: 0.1rem;
-		--row-font: 0.85rem;
-		--row-gap: 0.3rem;
+		--row-pad: 0.24rem;
+		--row-font: 0.9rem;
+		--row-gap: 0.4rem;
 	}
 	:global(.row.kbd-selected) {
 		outline: 2px solid var(--accent);
@@ -616,6 +831,7 @@
 		background: var(--bg);
 		color: var(--text);
 		font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+		line-height: 1.5;
 	}
 	:global(input, select, textarea) {
 		background: var(--surface);
@@ -625,12 +841,76 @@
 		padding: 0.45rem 0.6rem;
 		font: inherit;
 	}
+	:global(input[type='checkbox']) {
+		appearance: none;
+		-webkit-appearance: none;
+		flex: none;
+		display: inline-grid;
+		place-content: center;
+		box-sizing: border-box;
+		width: 1.1rem;
+		height: 1.1rem;
+		margin: 0;
+		padding: 0;
+		vertical-align: middle;
+		background: transparent;
+		border: 1.5px solid color-mix(in srgb, var(--muted) 75%, transparent);
+		border-radius: 0.32rem;
+		cursor: pointer;
+		transition:
+			background 0.12s ease,
+			border-color 0.12s ease;
+	}
+	:global(input[type='checkbox']::before) {
+		content: '';
+		width: 0.6rem;
+		height: 0.32rem;
+		border-left: 2px solid #fff;
+		border-bottom: 2px solid #fff;
+		transform: translateY(-1px) rotate(-45deg) scale(0);
+		transition: transform 0.12s ease;
+	}
+	:global(input[type='checkbox']:checked) {
+		background: var(--accent);
+		border-color: var(--accent);
+	}
+	:global(input[type='checkbox']:checked::before) {
+		transform: translateY(-1px) rotate(-45deg) scale(1);
+	}
+	:global(input[type='checkbox']:hover:not(:disabled)) {
+		border-color: var(--accent);
+	}
+	:global(input[type='checkbox']:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	:global(input[type='checkbox']:disabled) {
+		opacity: 0.5;
+		cursor: default;
+	}
 	:global(button) {
 		font: inherit;
 	}
+	/* Cabeçalho vira toolbar de pílulas: mesma curvatura da busca em todos os controles. */
+	header .primary {
+		border-radius: 999px;
+		padding-left: 1rem;
+		padding-right: 1rem;
+	}
+	/* Botões só de ícone: círculo com a mesma altura dos demais controles.
+	   O burger (gaveta mobile) fica de fora — o desktop o esconde em .burger { display: none }. */
+	header button.ghost:not(.burger) {
+		border-radius: 999px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 2.05rem;
+		width: 2.05rem;
+		padding: 0;
+	}
 	:global(button.primary, form button[type='submit']) {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 		border: none;
 		border-radius: 0.4rem;
 		padding: 0.45rem 0.9rem;
@@ -662,30 +942,73 @@
 		position: sticky;
 		top: 0;
 		height: 100vh;
-		overflow-y: auto;
+		overflow: hidden;
 		box-sizing: border-box;
+	}
+	.sidebar-head {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding: 0 0.2rem 1rem 0.7rem;
 	}
 	.brand {
 		font-weight: 700;
+		font-size: 1.05rem;
+		line-height: 1.4;
 		letter-spacing: 0.15em;
 		text-decoration: none;
 		color: var(--text);
-		padding: 0 0.75rem 1rem;
+	}
+	.collapse-toggle {
+		all: unset;
+		display: grid;
+		place-items: center;
+		flex: none;
+		width: 2rem;
+		height: 2rem;
+		border-radius: 0.4rem;
+		cursor: pointer;
+		color: var(--muted);
+	}
+	.collapse-toggle:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.collapse-toggle:focus-visible {
+		outline: 2px solid var(--accent);
 	}
 	nav {
 		display: flex;
 		flex-direction: column;
 		gap: 0.1rem;
 		flex: 1;
+		min-height: 0;
+		overflow: hidden;
+	}
+	.sidebar-top,
+	.sidebar-bottom {
+		flex: none;
+	}
+	.sidebar-scroll {
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
 	}
 	nav a {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		padding: 0.45rem 0.75rem;
+		gap: 0.55rem;
+		min-height: 2.1rem;
+		box-sizing: border-box;
+		padding: 0.35rem 0.7rem;
 		border-radius: 0.4rem;
 		color: var(--text);
 		text-decoration: none;
+		font-size: 0.94rem;
+		line-height: 1.3;
 	}
 	nav a:hover {
 		background: var(--surface-2);
@@ -699,8 +1022,19 @@
 		font-weight: 600;
 	}
 	.icon {
+		display: grid;
+		place-items: center;
+		flex: none;
 		width: 1.2rem;
-		text-align: center;
+		color: var(--muted);
+	}
+	nav a:hover .icon,
+	nav a.active .icon {
+		color: var(--text);
+	}
+	nav a.rail-only,
+	hr.rail-only {
+		display: none;
 	}
 	.label {
 		flex: 1;
@@ -708,8 +1042,15 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+	.stalled-indicator {
+		width: 0.4rem;
+		height: 0.4rem;
+		flex: none;
+		border-radius: 50%;
+		background: #c08a2b;
+	}
 	.count {
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.count.late {
@@ -719,28 +1060,59 @@
 		padding: 0 0.4rem;
 	}
 	h4 {
-		margin: 1rem 0.75rem 0.25rem;
-		font-size: 0.7rem;
+		margin: 0.75rem 0.7rem 0.25rem;
+		font-size: 0.75rem;
+		line-height: 1.3;
 		text-transform: uppercase;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.07em;
 		color: var(--muted);
 	}
+	h4.sidebar-section {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.section-toggle {
+		all: unset;
+		display: grid;
+		place-items: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		border-radius: 0.3rem;
+		cursor: pointer;
+		color: var(--muted);
+	}
+	.section-toggle:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.section-toggle:focus-visible {
+		outline: 2px solid var(--accent);
+	}
 	.hint {
-		padding: 0.25rem 0.75rem;
-		font-size: 0.8rem;
+		padding: 0.3rem 0.7rem;
+		font-size: 0.82rem;
+		line-height: 1.4;
 		color: var(--muted);
 	}
 	.tags {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.3rem;
-		padding: 0 0.75rem;
+		gap: 0.25rem;
+		padding: 0 0.7rem;
 	}
 	nav .tag {
-		padding: 0.1rem 0.5rem;
+		min-height: 0;
+		padding: 0.05rem 0.5rem;
 		border-radius: 1rem;
 		background: var(--surface-2);
-		font-size: 0.75rem;
+		font-size: 0.74rem;
+		line-height: 1.35;
+	}
+	nav .tag.none {
+		background: transparent;
+		box-shadow: inset 0 0 0 1px var(--border);
+		color: var(--muted);
 	}
 	nav .tag.tinted {
 		background: color-mix(in srgb, var(--tint) 22%, transparent);
@@ -748,13 +1120,52 @@
 	}
 	nav .tag.active {
 		background: var(--accent);
-		color: #fff;
+		box-shadow: none;
+		color: var(--on-accent);
 	}
-	.swatch {
-		width: 0.8rem;
-		height: 0.8rem;
+	/* Seletor de área do cabeçalho: botão com bolinha da cor + rótulo, menu igual ao "Novo item". */
+	.areabtn {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 0.3rem 0.7rem;
+		color: var(--text);
+		cursor: pointer;
+		font: inherit;
+		max-width: 15rem;
+	}
+	.areabtn:hover {
+		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
+	}
+	.areabtn .lbl {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.areabtn .dot,
+	.menu .dot {
+		width: 0.75rem;
+		height: 0.75rem;
 		border-radius: 50%;
 		flex: none;
+	}
+	.menu .opt {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.menu .opt :global(svg) {
+		color: var(--muted);
+	}
+	.menu .chk {
+		color: var(--accent);
+		font-weight: 700;
 	}
 	nav a.inactive {
 		opacity: 0.65;
@@ -762,21 +1173,22 @@
 	.toggle-inactive {
 		all: unset;
 		cursor: pointer;
-		font-size: 0.75rem;
-		padding: 0.2rem 0.75rem;
+		font-size: 0.78rem;
+		padding: 0.3rem 0.7rem;
 		color: var(--muted);
 	}
 	.toggle-inactive:hover {
 		color: var(--text);
 		text-decoration: underline;
 	}
-	nav a.sub {
-		padding-left: 2.3rem;
-		font-size: 0.9em;
-	}
 	nav a.h4link {
 		padding: 0;
+		min-height: 0;
+		flex: 1;
+		gap: 0;
 		color: inherit;
+		font-size: inherit;
+		line-height: inherit;
 		text-transform: inherit;
 		letter-spacing: inherit;
 	}
@@ -787,11 +1199,8 @@
 	hr {
 		border: none;
 		border-top: 1px solid var(--border);
-		margin: 0.5rem 0;
+		margin: 0.55rem 0;
 		width: 100%;
-	}
-	.spacer {
-		flex: 1;
 	}
 	.main {
 		flex: 1;
@@ -808,16 +1217,83 @@
 		background: var(--bg);
 		z-index: 10;
 	}
+	/* Busca: pílula suave com ícone; o foco acende a borda no destaque e alonga o campo. */
 	.search {
 		margin-left: auto;
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		padding: 0.28rem 0.8rem;
+		color: var(--muted);
+		transition:
+			border-color 0.12s ease,
+			background 0.12s ease;
+	}
+	.search:focus-within {
+		border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+		background: var(--surface);
+	}
+	.search:focus-within :global(svg) {
+		color: var(--accent);
+	}
+	.search input {
+		border: none;
+		background: none;
+		outline: none;
+		padding: 0;
+		font: inherit;
+		color: var(--text);
+		width: 11rem;
+		max-width: 42vw;
+		transition: width 0.15s ease;
+	}
+	.search:focus-within input {
+		width: 14rem;
+	}
+	.search input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
 	}
 	.burger {
 		display: none;
 	}
 	main {
-		max-width: 52rem;
-		padding: 1.25rem;
+		max-width: 56rem;
+		padding: 1.5rem;
 		margin: 0 auto;
+	}
+	:global(main > h1) {
+		margin: 0 0 0.45rem;
+		font-size: 1.65rem;
+		line-height: 1.25;
+		letter-spacing: -0.025em;
+	}
+	:global(main > h1.titled) {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+	}
+	:global(h1.titled > svg),
+	:global(.outcome > svg) {
+		color: var(--muted);
+	}
+	:global(:is(button, a):has(> svg:only-child)) {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+	}
+	:global(main > h1 + p) {
+		margin: 0 0 1.25rem;
+		color: var(--muted);
+		font-size: 0.93rem;
+		line-height: 1.5;
+	}
+	:global(main > h3) {
+		margin: 1.5rem 0 0.5rem;
+		font-size: 1rem;
+		line-height: 1.35;
 	}
 	main.wide {
 		max-width: none;
@@ -828,10 +1304,16 @@
 	}
 	.filterbar {
 		color: var(--muted);
-		font-size: 0.85rem;
+		font-size: 0.9rem;
 	}
 	.menu-wrap {
 		position: relative;
+	}
+	/* Botão "Novo item" com ícones em vez de símbolos tipográficos. */
+	.newitem {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
 	}
 	.menu {
 		position: absolute;
@@ -849,7 +1331,7 @@
 	}
 	.menu-title {
 		padding: 0.35rem 0.9rem;
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 		font-style: italic;
 	}
@@ -866,6 +1348,7 @@
 		text-align: left;
 		width: 100%;
 		box-sizing: border-box;
+		line-height: 1.4;
 	}
 	.menu button:hover,
 	.menu a:hover {
@@ -873,7 +1356,7 @@
 	}
 	kbd {
 		color: var(--muted);
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 	}
 	@media print {
 		aside,
@@ -893,7 +1376,76 @@
 			break-inside: avoid;
 		}
 	}
+	@media (min-width: 801px) {
+		aside {
+			transition: width 0.15s ease;
+		}
+		aside.collapsed {
+			width: 3.5rem;
+			padding-inline: 0.4rem;
+		}
+		aside.collapsed .sidebar-head {
+			justify-content: center;
+			padding-inline: 0;
+		}
+		aside.collapsed .brand,
+		aside.collapsed .expanded-only {
+			display: none;
+		}
+		aside.collapsed nav a.rail-only {
+			display: flex;
+		}
+		aside.collapsed hr.rail-only {
+			display: block;
+		}
+		aside.collapsed .sidebar-scroll {
+			scrollbar-width: none;
+		}
+		aside.collapsed nav a {
+			position: relative;
+			justify-content: center;
+			padding-inline: 0;
+		}
+		aside.collapsed .label {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+		aside.collapsed .count {
+			position: absolute;
+			top: 0;
+			right: 0;
+			min-width: 1rem;
+			box-sizing: border-box;
+			padding: 0 0.25rem;
+			border-radius: 1rem;
+			background: var(--surface-2);
+			border: 1px solid var(--border);
+			color: var(--text);
+			font-size: 0.65rem;
+			line-height: 0.9rem;
+			text-align: center;
+		}
+		aside.collapsed .count.late {
+			background: var(--danger);
+			border-color: transparent;
+			color: #fff;
+		}
+		aside.collapsed .count.late ~ .count {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		aside {
+			transition: none;
+		}
+	}
 	@media (max-width: 800px) {
+		.collapse-toggle {
+			display: none;
+		}
 		aside {
 			position: fixed;
 			z-index: 40;
@@ -905,6 +1457,17 @@
 		}
 		.burger {
 			display: inline-block;
+		}
+	}
+	@media (max-width: 600px) {
+		main {
+			padding: 1rem;
+		}
+		.search input {
+			width: 6.5rem;
+		}
+		.search:focus-within input {
+			width: 9rem;
 		}
 	}
 </style>

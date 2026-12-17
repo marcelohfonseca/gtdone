@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import Icon from '#lib/components/Icon.svelte';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { ACCENTS, type PrefKey } from '#lib/gtd/preferences.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -14,7 +15,8 @@
 	function applyNow(el: HTMLInputElement | HTMLSelectElement) {
 		const root = document.documentElement;
 		if (el.name === 'density') root.dataset.density = el.value;
-		else if (el.name === 'contentAlignment') root.dataset.contentAlignment = el.value;
+		// Kebab-case para casar com o atributo renderizado pelo hooks.server.
+		else if (el.name === 'contentAlignment') root.setAttribute('data-content-alignment', el.value);
 		else if (el.name === 'accent') root.dataset.accent = el.value;
 		else if (el.name === 'theme') root.dataset.theme = el.value;
 		else if (el.name === 'lang') root.lang = el.value;
@@ -44,7 +46,7 @@
 		},
 		{
 			id: 'region',
-			label: 'Idioma e região',
+			label: 'Idioma e formato',
 			fields: [
 				{ key: 'lang', label: 'Idioma', options: [['pt-BR', 'Português (Brasil)'], ['en-US', 'English (US)']] },
 				{ key: 'dateFormat', label: 'Formato de data', options: [['dmy', '02/11/2026 (dia/mês/ano)'], ['mdy', '11/02/2026 (mês/dia/ano)'], ['ymd', '2026-11-02 (ISO)']] },
@@ -57,33 +59,34 @@
 			label: 'Fluxo de trabalho',
 			fields: [
 				{ key: 'rapidEntry', label: 'Entrada rápida', options: [['show', 'Mostrar'], ['hide', 'Ocultar']] },
-				{ key: 'completedPosition', label: 'Itens concluídos em projetos', options: [['bottom', 'Mover para o fim da lista'], ['inplace', 'Manter na posição']] }
+				{ key: 'completedPosition', label: 'Itens concluídos em projetos', options: [['bottom', 'Mover para o fim da lista'], ['inplace', 'Manter na posição']] },
+				{ key: 'inboxArea', label: 'Entrada e áreas', hint: 'Ao mover da Entrada com uma área filtrada.', options: [['keep', 'Mover sem atribuir área'], ['assign', 'Atribuir à área atual']] },
+				{ key: 'unassignedUnderFilter', label: 'Filtro global de área', options: [['hidden', 'Ocultar itens sem área'], ['visible', 'Manter itens sem área visíveis']] }
 			]
 		},
 		{
 			id: 'sidebar',
 			label: 'Barra lateral',
 			fields: [
-				{ key: 'counts', label: 'Contadores', hint: 'Padrão mostra só o que pede atenção (Entrada, Aguardando, Foco).', options: [['attention', 'Padrão'], ['all', 'Mostrar todos']] },
+				{ key: 'counts', label: 'Contadores', hint: 'Padrão mostra Entrada, Aguardando, Foco e itens vencidos em Projetos.', options: [['attention', 'Padrão'], ['all', 'Mostrar todos']] },
 				{ key: 'focusPosition', label: 'Posição do Foco', options: [['top', 'Topo'], ['bottom', 'Abaixo das listas']] },
-				{ key: 'reference', label: 'Referência', options: [['show', 'Mostrar'], ['hide', 'Ocultar']] },
-				{ key: 'later', label: 'Depois', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'sequentialSidebar', label: 'Projetos sequenciais na barra', options: [['on', 'Mostrar'], ['off', 'Ocultar']] }
 			]
 		},
 		{
-			id: 'advanced',
-			label: 'Avançado',
+			id: 'lists',
+			label: 'Listas e visualizações',
 			fields: [
-				{ key: 'inboxArea', label: 'Entrada e áreas', hint: 'Ao mover da Entrada com uma área filtrada.', options: [['keep', 'Mover sem atribuir área'], ['assign', 'Atribuir à área atual']] },
-				{ key: 'unassignedUnderFilter', label: 'Filtro global de área', options: [['hidden', 'Ocultar itens sem área'], ['visible', 'Manter itens sem área visíveis']] }
+				{ key: 'reference', label: 'Referência', options: [['show', 'Mostrar'], ['hide', 'Ocultar']] },
+				{ key: 'later', label: 'Depois', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] }
 			]
 		},
 		{ id: 'shortcuts', label: 'Atalhos', fields: [] },
-		{ id: 'data', label: 'Dados e integrações', fields: [] }
+		{ id: 'data', label: 'Dados', fields: [] },
+		{ id: 'integrations', label: 'Integrações', fields: [] }
 	];
 
 	let tab = $state('appearance');
@@ -93,7 +96,7 @@
 
 <svelte:head><title>{t('Preferências')} · GTDone</title></svelte:head>
 
-<h1>{t('Preferências')}</h1>
+<h1 class="titled"><Icon name="gear" size={24} />{t('Preferências')}</h1>
 
 <div class="layout">
 	<nav aria-label={t('Seções')}>
@@ -107,7 +110,7 @@
 			<section>
 				<h3>{t('Exportar e importar')}</h3>
 				<p><a class="btn" href="/settings/export" download>{t('Baixar exportação (JSON)')}</a></p>
-				<small>Inclui itens, projetos, áreas, tags, contatos, checklists, recorrências, notas e histórico. Não inclui conta, sessões nem segredos de integração.</small>
+				<small>{t('Inclui itens, projetos, áreas, tags, contatos, checklists, recorrências, notas e histórico. Não inclui conta, sessões nem segredos de integração.')}</small>
 				<form method="POST" enctype="multipart/form-data" use:enhance={() => ({ update }) => update({ reset: false })}>
 					<label class="field">
 						<span>{t('Arquivo de exportação')}</span>
@@ -119,19 +122,40 @@
 						<button type="submit" formaction="?/importData">{t('Importar')}</button>
 					</div>
 					{#if form?.section === 'import'}
-						{#if form.error}<p class="error">{t.msg(form.error)}</p>{:else if form.message}<p class="ok">{form.message}</p>{/if}
+						{#if form.error}<p class="error">{t.msg(form.error)}</p>{:else if form.message}<p class="ok">{t(form.message)}</p>{/if}
 					{/if}
 				</form>
-				<small>Arquivos grandes exigem aumentar <code>BODY_SIZE_LIMIT</code> do servidor Node.</small>
+				<small>{t('Arquivos grandes exigem aumentar')} <code>BODY_SIZE_LIMIT</code> {t('do servidor Node.')}</small>
 			</section>
 
 			<section>
+				<h3>{t('Histórico e lixeira')}</h3>
+				<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })}>
+					<label class="field">
+						<span>{t('Diário: apagar concluídos há mais de (dias)')}</span>
+						<input type="number" name="retentionDays" min="0" max="3650" value={data.retentionDays} />
+						<small>{t('Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
+					</label>
+					<label class="field">
+						<span>{t('Lixeira: excluir automaticamente após (dias)')}</span>
+						<input type="number" name="trashRetentionDays" min="0" max="3650" value={data.trashRetentionDays} />
+						<small>{t('Padrão 30. Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
+					</label>
+					<button type="submit">{t('Salvar')}</button>
+				</form>
+				{#if form?.section === 'prefs' && form.error}<p class="error">{t.msg(form.error)}</p>{/if}
+				{#if form?.section === 'prefs' && form.ok}<p class="ok">{t('Salvo.')}</p>{/if}
+			</section>
+		</div>
+	{:else if tab === 'integrations'}
+		<div class="data">
+			<section>
 				<h3>{t('Captura por email')}</h3>
-				<small>Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON <code>{'{from, subject, text}'}</code> para <code>/api/inbound-email</code> com o cabeçalho <code>Authorization: Bearer &lt;token&gt;</code>. Assunto vira título, corpo vira notas, em Entrada.</small>
+				<small>{t('Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON')} <code>{'{from, subject, text}'}</code> {t('para')} <code>/api/inbound-email</code> {t('com o cabeçalho')} <code>Authorization: Bearer &lt;token&gt;</code>. {t('Assunto vira título, corpo vira notas, em Entrada.')}</small>
 				<form method="POST" action="?/genToken" use:enhance={() => ({ update }) => update({ reset: false })}>
 					<div class="row">
 						<span>{data.inbound.hasToken ? t('Token ativo.') : t('Nenhum token ativo.')}</span>
-						<button type="submit" class="ghost" onclick={(e) => { if (data.inbound.hasToken && !confirm('Gerar um novo token invalida o anterior. Continuar?')) e.preventDefault(); }}>{data.inbound.hasToken ? t('Gerar novo token') : t('Gerar token')}</button>
+						<button type="submit" class="ghost" onclick={(e) => { if (data.inbound.hasToken && !confirm(t('Gerar um novo token invalida o anterior. Continuar?'))) e.preventDefault(); }}>{data.inbound.hasToken ? t('Gerar novo token') : t('Gerar token')}</button>
 						{#if data.inbound.hasToken}<button type="submit" class="ghost" formaction="?/revokeToken">{t('Revogar')}</button>{/if}
 					</div>
 				</form>
@@ -143,7 +167,7 @@
 					<label class="field">
 						<span>{t('Remetentes autorizados (separados por vírgula)')}</span>
 						<input name="senders" value={data.inbound.senders.join(', ')} placeholder="voce@exemplo.com" />
-						<small>Sem remetentes cadastrados, nada é aceito. O token é a proteção principal: o campo “From” de um email pode ser forjado.</small>
+						<small>{t('Sem remetentes cadastrados, nada é aceito. O token é a proteção principal: o campo “From” de um email pode ser forjado.')}</small>
 					</label>
 					<button type="submit">{t('Salvar remetentes')}</button>
 				</form>
@@ -182,7 +206,7 @@
 		</div>
 	{/if}
 
-	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data'}>
+	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
 		{#each TABS as tb (tb.id)}
 			<section hidden={tab !== tb.id}>
 				{#if tb.id === 'appearance'}
@@ -205,12 +229,8 @@
 						{#if f.hint}<small>{t(f.hint)}</small>{/if}
 					</label>
 				{/each}
-				{#if tb.id === 'workflow'}
-					<label class="field">
-						<span>{t('Diário: apagar concluídos há mais de (dias)')}</span>
-						<input type="number" name="retentionDays" min="0" max="3650" value={data.retentionDays} />
-						<small>{t('Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
-					</label>
+				{#if tb.id === 'lists'}
+					<small>{t('Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.')}</small>
 				{/if}
 			</section>
 		{/each}
@@ -229,26 +249,26 @@
 </div>
 
 <style>
-	h1 {
-		margin-top: 0;
-	}
 	.layout {
 		display: flex;
-		gap: 1.5rem;
+		gap: 1.75rem;
 		align-items: flex-start;
 	}
 	nav {
 		display: flex;
 		flex-direction: column;
 		gap: 0.2rem;
-		min-width: 10rem;
+		/* Largura fixa: o negrito da aba ativa não pode alargar a coluna
+		   e empurrar a caixa de conteúdo de um lado para o outro. */
+		width: 13rem;
+		flex: none;
 	}
 	nav button {
 		text-align: left;
 		background: none;
 		border: none;
 		color: inherit;
-		padding: 0.45rem 0.75rem;
+		padding: 0.5rem 0.75rem;
 		border-radius: 0.4rem;
 		cursor: pointer;
 	}
@@ -256,14 +276,15 @@
 		background: var(--surface-2);
 		font-weight: 600;
 	}
+	/* Largura única da coluna de conteúdo: todas as abas alinham igual ao lado do menu. */
 	form {
 		flex: 1;
-		max-width: 28rem;
+		max-width: 32rem;
 	}
 	section {
 		display: flex;
 		flex-direction: column;
-		gap: 0.9rem;
+		gap: 1rem;
 	}
 	section[hidden] {
 		display: none;
@@ -271,12 +292,12 @@
 	.field {
 		display: flex;
 		flex-direction: column;
-		gap: 0.3rem;
+		gap: 0.4rem;
 	}
 	small,
 	.muted {
 		color: var(--muted);
-		font-size: 0.8rem;
+		font-size: 0.85rem;
 	}
 	.accents {
 		border: none;
@@ -306,15 +327,16 @@
 	.swatch input:focus-visible + span {
 		outline: 2px solid var(--text);
 	}
-	span[data-accent='green'] { background: #4fb98a; }
-	span[data-accent='blue'] { background: #4f8ef7; }
-	span[data-accent='purple'] { background: #9b6bf2; }
-	span[data-accent='pink'] { background: #e86fa8; }
-	span[data-accent='red'] { background: #e5605b; }
-	span[data-accent='orange'] { background: #ee9340; }
-	span[data-accent='yellow'] { background: #d9b92f; }
-	span[data-accent='teal'] { background: #3fb5c8; }
-	span[data-accent='gray'] { background: #8a919e; }
+	/* Amostras fiéis: exatamente as cores aplicadas pelo tema (accent-pick/base). */
+	span[data-accent='green'] { background: #1b7f5c; }
+	span[data-accent='blue'] { background: #2e74de; }
+	span[data-accent='purple'] { background: #895ae0; }
+	span[data-accent='pink'] { background: #d9548f; }
+	span[data-accent='red'] { background: #d6403a; }
+	span[data-accent='orange'] { background: #d97a22; }
+	span[data-accent='yellow'] { background: #b8991a; }
+	span[data-accent='teal'] { background: #2a9db0; }
+	span[data-accent='gray'] { background: #6f7785; }
 	table {
 		border-collapse: collapse;
 	}
@@ -329,13 +351,10 @@
 	}
 	.data {
 		flex: 1;
-		max-width: 36rem;
+		max-width: 32rem;
 		display: flex;
 		flex-direction: column;
 		gap: 1.5rem;
-	}
-	.data section {
-		gap: 0.6rem;
 	}
 	.data form {
 		display: flex;

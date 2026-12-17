@@ -1,12 +1,17 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import type { PageProps } from './$types';
 	import { useT } from '#lib/prefs-context.ts';
 
 	let { data }: PageProps = $props();
 	const t = useT();
 	let name = $state('');
+	let query = $state('');
 	let error = $state('');
+	let draggingId = $state<number | null>(null);
+	const PROJECT_DRAG_TYPE = 'application/x-gtdone-project';
 
 	const SECTIONS = [
 		['active', 'Ativos'],
@@ -15,83 +20,192 @@
 		['someday', 'Algum dia']
 	] as const;
 
+	const needle = $derived(query.trim().toLocaleLowerCase());
+	const sections = $derived(
+		SECTIONS.map(([key, label]) => ({
+			key,
+			label,
+			total: data[key].length,
+			projects: needle
+				? data[key].filter((p) => [p.name, p.desiredOutcome, p.nextAction ?? '', ...p.tags].join(' ').toLocaleLowerCase().includes(needle))
+				: data[key]
+		}))
+	);
+	const visible = $derived(sections.filter((s) => s.projects.length));
+	const totalAll = $derived(sections.reduce((n, s) => n + s.total, 0));
+	const stalled = $derived(data.active.filter((p) => p.stalled).length);
+	const overdue = $derived(
+		[...data.active, ...data.later, ...data.scheduled].filter((p) => p.dueAt != null && p.dueAt < data.today).length
+	);
+	const openActions = $derived(data.active.reduce((n, p) => n + p.openCount, 0));
+
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		error = (await postAction('createProject', { name })) ?? '';
+		if (!error) name = '';
+	}
+
+	function dragProject(e: DragEvent, id: number) {
+		draggingId = id;
+		e.dataTransfer?.setData(PROJECT_DRAG_TYPE, String(id));
+		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 	}
 </script>
 
 <svelte:head><title>{t('Projetos')} · GTDone</title></svelte:head>
 
-<h1>{t('Projetos')}</h1>
-<p class="muted">{t('Resultados que exigem mais de uma ação. Projetos ativos sem próxima ação ficam destacados.')}</p>
+<h1 class="titled"><Icon name="project" size={24} />{t('Projetos')}</h1>
+<p class="subtitle">{t('Resultados que exigem mais de uma ação. Projetos ativos sem próxima ação ficam destacados.')}</p>
 
 <form class="add" onsubmit={create}>
-	<input bind:value={name} placeholder={t('Novo projeto… (Enter para criar)')} aria-label={t('Novo projeto')} required />
+	<input
+		bind:value={name}
+		placeholder={t('Novo projeto… (Enter para criar)')}
+		aria-label={t('Novo projeto')}
+		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
+		required
+	/>
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-{#each SECTIONS as [key, label] (key)}
-	{#if data[key].length}
-		<h3>{t(label)}</h3>
-		<ul>
-			{#each data[key] as p (p.id)}
-				<li>
-					<a href={`/projects/${p.id}`}>{p.name}</a>
-					{#if p.executionMode === 'sequential'}<span class="chip">{t('sequencial')}</span>{/if}
-					{#if p.stalled}<span class="chip warn">{t('sem próxima ação')}</span>{/if}
-					<span class="muted">{p.openCount} {p.openCount === 1 ? t('ação') : t('ações')}</span>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+{#if totalAll > 0}
+	<div class="toolbar">
+		<div class="stats">
+			<span class="stat"><strong>{data.active.length}</strong> {data.active.length === 1 ? t('ativo') : t('ativos')}</span>
+			<span class="stat"><strong>{openActions}</strong> {openActions === 1 ? t('ação aberta') : t('ações abertas')}</span>
+			{#if stalled}<span class="stat warn"><strong>{stalled}</strong> {t('sem próxima ação')}</span>{/if}
+			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
+		</div>
+		<label class="within">
+			<Icon name="search" size={15} />
+			<input
+				type="search"
+				bind:value={query}
+				placeholder={t('Filtrar projetos…')}
+				aria-label={t('Filtrar projetos…')}
+				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
+			/>
+		</label>
+	</div>
+{/if}
+
+{#each visible as s (s.key)}
+	<h3 class="section">
+		{t(s.label)}
+		<span class="n">{needle ? `${s.projects.length}/${s.total}` : s.total}</span>
+	</h3>
+	{#each s.projects as p (p.id)}
+		<ProjectRow
+			project={p}
+			today={data.today}
+			areas={data.areas}
+			tags={data.tags}
+			coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
+			draggable
+			dragging={draggingId === p.id}
+			ondragstart={(e) => dragProject(e, p.id)}
+			ondragend={() => (draggingId = null)}
+		/>
+	{/each}
 {:else}
-	<p class="muted">{t('Nenhum projeto.')}</p>
+	<div class="empty">
+		<Icon name="project" size={28} />
+		<p>{needle ? t('Nenhum projeto corresponde ao filtro.') : t('Nenhum projeto.')}</p>
+	</div>
 {/each}
 
 <style>
-	h1 {
-		margin: 0;
-	}
-	h3 {
-		font-size: 0.8rem;
-		text-transform: uppercase;
+	.subtitle {
 		color: var(--muted);
-		margin: 1.25rem 0 0.25rem;
-	}
-	.muted {
-		color: var(--muted);
-		font-size: 0.9rem;
 	}
 	.add input {
 		width: 100%;
 		box-sizing: border-box;
-	}
-	ul {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-	}
-	li {
-		display: flex;
-		gap: 0.6rem;
-		align-items: center;
-		padding: 0.45rem 0;
+		border: none;
 		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
 	}
-	li .muted {
-		margin-left: auto;
+	.add input:focus {
+		border-bottom-color: var(--accent);
 	}
-	.chip {
-		font-size: 0.7rem;
-		padding: 0.1rem 0.5rem;
+	.toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem 1rem;
+		margin: 1rem 0 0.2rem;
+	}
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.stat {
+		font-size: 0.82rem;
+		padding: 0.2rem 0.65rem;
 		border-radius: 1rem;
 		background: var(--surface-2);
 		color: var(--muted);
 	}
-	.chip.warn {
-		background: var(--danger);
-		color: #fff;
+	.stat strong {
+		color: var(--text);
+	}
+	.stat.warn,
+	.stat.warn strong {
+		color: var(--danger);
+	}
+	/* Busca no mesmo padrão da página do projeto: ícone, sublinhada, Esc limpa. */
+	.within {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--muted);
+	}
+	.within input {
+		width: 13rem;
+		max-width: 45vw;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.2rem 0.15rem;
+		font-size: 0.85rem;
+	}
+	.within input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
+	}
+	.within input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+	}
+	h3.section {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 1.4rem 0 0.55rem;
+		font-size: 0.8rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.n {
+		font-size: 0.75rem;
+		padding: 0 0.45rem;
+		border-radius: 1rem;
+		background: var(--surface-2);
+		letter-spacing: 0;
+	}
+	.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 2.5rem 1rem;
+		color: var(--muted);
+		text-align: center;
 	}
 	.error {
 		color: var(--danger);

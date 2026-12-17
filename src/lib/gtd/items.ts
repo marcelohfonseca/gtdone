@@ -12,11 +12,12 @@ import {
 	type StateList,
 	STATE_LISTS
 } from './core.ts';
-import { ensureTagIds, parseTagNames } from './organize.ts';
+import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
 
 export type ViewFilter = {
 	area: number | 'none' | null;
-	tagId: number | null;
+	// 'none' = itens sem nenhuma tag (contexto).
+	tagId: number | 'none' | null;
 	energy?: 'low' | 'medium' | 'high' | null;
 	// Tempo disponível: itens sem estimativa continuam visíveis.
 	maxMinutes?: number | null;
@@ -48,8 +49,14 @@ export type Item = {
 	projectId: number | null;
 	projectName: string | null;
 	areaId: number | null;
+	/** Área efetiva (a do item ou, na falta dela, a do projeto) — a mesma que os filtros de área usam. */
+	displayAreaId: number | null;
 	contactId: number | null;
 	contactName: string | null;
+	/** Categoria de Algum dia (classificação opcional de itens someday). */
+	somedayCategoryId: number | null;
+	/** Modo de execução preservado para quando o item virar projeto. */
+	executionMode: 'parallel' | 'sequential' | null;
 	position: number;
 	completedAt: number | null;
 	tags: string[];
@@ -72,10 +79,12 @@ export type ItemInput = {
 	tags?: unknown;
 	recurrence?: unknown;
 	kind?: 'task' | 'reference';
+	somedayCategoryId?: number | null;
+	executionMode?: unknown;
 };
 
 const SELECT = `
-	SELECT i.*, p.name AS project_name, c.name AS contact_name,
+	SELECT i.*, p.name AS project_name, p.area_id AS project_area_id, c.name AS contact_name,
 		(SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
 			WHERE it.item_id = i.id) AS tag_names,
 		(SELECT rule FROM recurrences r WHERE r.item_id = i.id) AS recurrence,
@@ -105,8 +114,11 @@ function mapItem(r: Record<string, unknown>): Item {
 		projectId: numOrNull(r.project_id),
 		projectName: r.project_name == null ? null : String(r.project_name),
 		areaId: numOrNull(r.area_id),
+		displayAreaId: numOrNull(r.area_id) ?? numOrNull(r.project_area_id),
 		contactId: numOrNull(r.delegated_to_id),
 		contactName: r.contact_name == null ? null : String(r.contact_name),
+		somedayCategoryId: numOrNull(r.someday_category_id),
+		executionMode: r.execution_mode === 'sequential' ? 'sequential' : r.execution_mode === 'parallel' ? 'parallel' : null,
 		position: Number(r.position),
 		completedAt: numOrNull(r.completed_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
@@ -121,6 +133,20 @@ export function getItem(db: DatabaseSync, id: number): Item {
 	const row = db.prepare(`${SELECT} WHERE i.id = ?`).get(id);
 	if (!row) throw new GtdError('item não encontrado', 404);
 	return mapItem(row);
+}
+
+// Itens por ids, na ordem recebida (usado pelos vínculos de objetivo).
+export function listItemsByIds(db: DatabaseSync, ids: number[]): Item[] {
+	if (!ids.length) return [];
+	const marks = ids.map(() => '?').join(',');
+	const rows = db
+		.prepare(`${SELECT} WHERE i.id IN (${marks})`)
+		.all(...ids) as Record<string, unknown>[];
+	const byId = new Map(rows.map((r) => [Number(r.id), r]));
+	return ids
+		.map((id) => byId.get(id))
+		.filter((r): r is Record<string, unknown> => r != null)
+		.map(mapItem);
 }
 
 function cleanTitle(v: unknown): string {
@@ -143,6 +169,16 @@ function cleanMinutes(v: unknown): number | null {
 	return n;
 }
 
+// Categoria de Algum dia: vazio remove; id precisa existir (validação em organize.ts).
+
+// Guardado no item para quando ele virar projeto; vazio volta a indefinido.
+function cleanExecution(v: unknown): 'parallel' | 'sequential' | null {
+	if (v == null || v === '') return null;
+	const s = String(v);
+	if (s !== 'parallel' && s !== 'sequential') throw new GtdError('modo de execução inválido');
+	return s;
+}
+
 // Estados "de lista" respeitam a data de início: futura => agendada; vencida => próxima.
 export function resolveState(state: string, startsAt: number | null, today: number): StateList {
 	if (!isStateList(state)) throw new GtdError('lista inválida');
@@ -154,6 +190,12 @@ export function resolveState(state: string, startsAt: number | null, today: numb
 		return 'scheduled';
 	}
 	return state;
+}
+
+// Área do projeto (para preencher a área própria do item que entra nele sem área).
+function projectAreaId(db: DatabaseSync, projectId: number): number | null {
+	const r = db.prepare('SELECT area_id FROM projects WHERE id = ?').get(projectId) as { area_id: number | null } | undefined;
+	return r?.area_id ?? null;
 }
 
 function nextPosition(db: DatabaseSync): number {
@@ -169,7 +211,9 @@ function setTags(db: DatabaseSync, itemId: number, tags: unknown) {
 	}
 }
 
-function tx<T>(db: DatabaseSync, fn: () => T): T {
+// Transação nest-safe (reuso em projects/goals/kanban/actions): dentro de outra
+// transação apenas executa; fora, embrulha com rollback antes do rethrow.
+export function tx<T>(db: DatabaseSync, fn: () => T): T {
 	if (db.isTransaction) return fn();
 	db.exec('BEGIN;');
 	try {
@@ -191,13 +235,20 @@ export function captureItem(
 		const title = cleanTitle(input.title);
 		const startsAt = input.startsAt ?? null;
 		const state = resolveState(String(input.state ?? 'inbox'), startsAt, today);
+		const projectId = input.projectId ?? null;
+		// Item em projeto com área e sem área própria: herda a área já na captura
+		// (a tag do item reflete o que a exibição mostraria por displayAreaId).
+		const areaId = input.areaId ?? (projectId != null ? projectAreaId(db, projectId) : null);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
+		const executionMode = input.executionMode === undefined ? null : cleanExecution(input.executionMode);
 		const now = Date.now();
 		const id = Number(
 			db
 				.prepare(
 					`INSERT INTO items (kind, title, notes, state, due_at, starts_at, energy, minutes, starred,
-						project_id, area_id, delegated_to_id, position, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+						project_id, area_id, delegated_to_id, someday_category_id, execution_mode, position, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 				)
 				.run(
 					input.kind === 'reference' ? 'reference' : 'task',
@@ -209,9 +260,11 @@ export function captureItem(
 					cleanEnergy(input.energy),
 					cleanMinutes(input.minutes),
 					input.starred ? 1 : 0,
-					input.projectId ?? null,
-					input.areaId ?? null,
+					projectId,
+					areaId,
 					input.contactId ?? null,
+					somedayCategoryId,
+					executionMode,
 					nextPosition(db),
 					now,
 					now
@@ -231,9 +284,19 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		}
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
+		// Sem área própria em projeto com área: a área do projeto vira própria
+		// (inclusive ao trocar de projeto ou limpar a área explicitamente).
+		const ownArea = input.areaId === undefined ? cur.areaId : input.areaId;
+		const areaId = ownArea ?? (projectId != null ? projectAreaId(db, projectId) : null);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined ? cur.somedayCategoryId : assertSomedayCategory(db, input.somedayCategoryId);
+		const executionMode =
+			input.executionMode === undefined ? cur.executionMode : cleanExecution(input.executionMode);
 		db.prepare(
 			`UPDATE items SET title = ?, notes = ?, state = ?, due_at = ?, starts_at = ?, energy = ?,
-				minutes = ?, starred = ?, project_id = ?, area_id = ?, delegated_to_id = ?, updated_at = ?
+				minutes = ?, starred = ?, project_id = ?, area_id = ?, delegated_to_id = ?,
+				someday_category_id = ?, execution_mode = ?, updated_at = ?
 			WHERE id = ?`
 		).run(
 			cleanTitle(input.title ?? cur.title),
@@ -244,9 +307,11 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			input.energy === undefined ? cur.energy : cleanEnergy(input.energy),
 			input.minutes === undefined ? cur.minutes : cleanMinutes(input.minutes),
 			(input.starred ?? cur.starred) ? 1 : 0,
-			input.projectId === undefined ? cur.projectId : input.projectId,
-			input.areaId === undefined ? cur.areaId : input.areaId,
+			projectId,
+			areaId,
 			input.contactId === undefined ? cur.contactId : input.contactId,
+			somedayCategoryId,
+			executionMode,
 			Date.now(),
 			id
 		);
@@ -362,8 +427,8 @@ function copyItem(
 		db
 			.prepare(
 				`INSERT INTO items (kind, title, notes, state, due_at, starts_at, energy, minutes, starred,
-					project_id, area_id, delegated_to_id, position, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+					project_id, area_id, delegated_to_id, someday_category_id, execution_mode, position, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 			)
 			.run(
 				src.kind,
@@ -378,6 +443,8 @@ function copyItem(
 				src.projectId,
 				src.areaId,
 				src.contactId,
+				src.somedayCategoryId,
+				src.executionMode,
 				nextPosition(db),
 				now,
 				now
@@ -397,7 +464,7 @@ export function duplicateItem(db: DatabaseSync, id: number, today = startOfToday
 	return tx(db, () => {
 		const cur = getItem(db, id);
 		const archived = cur.state === 'trash' || cur.state === 'completed';
-		return copyItem(db, cur, {
+		const copy = copyItem(db, cur, {
 			title: `${cur.title} (cópia)`,
 			state: archived ? (cur.previousState ?? 'inbox') : cur.state,
 			dueAt: cur.dueAt,
@@ -405,6 +472,11 @@ export function duplicateItem(db: DatabaseSync, id: number, today = startOfToday
 			resetChecklist: false,
 			today
 		});
+		// A cópia carrega a mesma regra de repetição do original.
+		db.prepare(
+			'INSERT INTO recurrences (item_id, rule) SELECT ?, rule FROM recurrences WHERE item_id = ?'
+		).run(copy, cur.id);
+		return copy;
 	});
 }
 
@@ -475,7 +547,12 @@ export function reorderItems(db: DatabaseSync, ids: number[]): void {
 			.all(...ids);
 		if (rows.length !== new Set(ids).size) throw new GtdError('itens inválidos');
 		let positions = rows.map((r) => Number(r.position)).sort((a, b) => a - b);
-		if (new Set(positions).size !== positions.length) positions = ids.map((_, i) => i);
+		if (new Set(positions).size !== positions.length) {
+			// Dados já inconsistentes: em vez de colidir do zero, redistribui a partir
+			// da menor posição do conjunto.
+			const base = positions[0] ?? 0;
+			positions = ids.map((_, i) => base + i);
+		}
 		ids.forEach((id, i) => {
 			db.prepare('UPDATE items SET position = ? WHERE id = ?').run(positions[i], id);
 		});
@@ -487,25 +564,54 @@ export function deleteItemPermanently(db: DatabaseSync, id: number): void {
 	db.prepare('DELETE FROM items WHERE id = ?').run(id);
 }
 
+// Esvazia a lixeira de itens e de projetos. Ações concluídas de um projeto
+// excluído ficam no Diário, desvinculadas (items.project_id não tem ON DELETE).
 export function emptyTrash(db: DatabaseSync): number {
-	const n = Number(db.prepare("DELETE FROM items WHERE state = 'trash'").run().changes);
-	db.prepare("DELETE FROM projects WHERE state = 'trash'").run();
-	return n;
+	return tx(db, () => {
+		const n = Number(db.prepare("DELETE FROM items WHERE state = 'trash'").run().changes);
+		db.prepare(
+			`UPDATE items SET project_id = NULL, updated_at = ?
+			WHERE project_id IN (SELECT id FROM projects WHERE state = 'trash')`
+		).run(Date.now());
+		db.prepare("DELETE FROM projects WHERE state = 'trash'").run();
+		return n;
+	});
+}
+
+// Remove da lixeira o que está ali há mais de `days` dias (0 = guardar para sempre).
+// O carimbo é updated_at/completed_at do momento em que entrou na lixeira.
+export function purgeTrash(db: DatabaseSync, days: number, now = Date.now()): number {
+	if (!(days > 0)) return 0;
+	const cutoff = now - days * 86_400_000;
+	return tx(db, () => {
+		const removed = Number(
+			db.prepare("DELETE FROM items WHERE state = 'trash' AND updated_at < ?").run(cutoff).changes
+		);
+		// Projetos na lixeira há mais do prazo saem junto; ações concluídas ficam no Diário.
+		db.prepare(
+			`UPDATE items SET project_id = NULL, updated_at = ?
+			WHERE project_id IN (SELECT id FROM projects WHERE state = 'trash' AND completed_at < ?)`
+		).run(now, cutoff);
+		db.prepare("DELETE FROM projects WHERE state = 'trash' AND completed_at < ?").run(cutoff);
+		return removed;
+	});
 }
 
 // Remove do Diário o que foi concluído há mais de `days` dias (0 = guardar para sempre).
 export function purgeLogbook(db: DatabaseSync, days: number, now = Date.now()): number {
 	if (!(days > 0)) return 0;
 	const cutoff = now - days * 86_400_000;
-	const removed = Number(
-		db.prepare("DELETE FROM items WHERE state = 'completed' AND completed_at < ?").run(cutoff).changes
-	);
-	// Projetos concluídos antigos saem junto, desde que nenhuma ação ainda aponte para eles.
-	db.prepare(
-		`DELETE FROM projects WHERE state = 'completed' AND completed_at < ?
-		AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id = projects.id)`
-	).run(cutoff);
-	return removed;
+	return tx(db, () => {
+		const removed = Number(
+			db.prepare("DELETE FROM items WHERE state = 'completed' AND completed_at < ?").run(cutoff).changes
+		);
+		// Projetos concluídos antigos saem junto, desde que nenhuma ação ainda aponte para eles.
+		db.prepare(
+			`DELETE FROM projects WHERE state = 'completed' AND completed_at < ?
+			AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id = projects.id)`
+		).run(cutoff);
+		return removed;
+	});
 }
 
 export const BULK_OPS = [
@@ -551,8 +657,7 @@ export function bulkApply(
 			} else {
 				const names = parseTagNames(arg);
 				if (names.length === 0) throw new GtdError('informe a tag');
-				const cur = getItem(db, id);
-				setTags(db, id, [...cur.tags, ...names]);
+				setTags(db, id, names.slice(0, 1));
 			}
 		}
 	});
@@ -607,7 +712,8 @@ function filterSql(filter: ViewFilter, params: SQLInputValue[], today: number): 
 			: ' AND COALESCE(i.area_id, p.area_id) = ?';
 		params.push(filter.area);
 	}
-	if (filter.tagId != null) {
+	if (filter.tagId === 'none') sql += ' AND NOT EXISTS (SELECT 1 FROM item_tags x WHERE x.item_id = i.id)';
+	else if (filter.tagId != null) {
 		sql += ' AND EXISTS (SELECT 1 FROM item_tags x WHERE x.item_id = i.id AND x.tag_id = ?)';
 		params.push(filter.tagId);
 	}
@@ -641,9 +747,10 @@ export function listItems(
 			break;
 		case 'focus':
 			where = `(i.starred = 1 OR (i.kind = 'task' AND i.due_at IS NOT NULL AND i.due_at < ?)
-				OR (i.state = 'next' AND i.due_at = ?))
+				OR (i.state = 'next' AND i.due_at = ?)
+				OR (i.kind = 'task' AND i.state = 'waiting' AND i.starts_at IS NOT NULL AND i.starts_at <= ?))
 				AND i.state NOT IN ('completed', 'trash')${ACTIONABLE}${SEQUENTIAL}`;
-			params.push(today, today);
+			params.push(today, today, today);
 			break;
 		case 'inbox':
 			where = "i.state = 'inbox'";
@@ -662,6 +769,16 @@ export function listItems(
 	}
 	return db
 		.prepare(`${SELECT} WHERE ${where} ORDER BY ${order}`)
+		.all(...params)
+		.map(mapItem);
+}
+
+// Ações abertas em qualquer lista (Entrada, Próximas, Aguardando…), para páginas de tag/pessoa/área.
+export function listOpenItems(db: DatabaseSync, filter: ViewFilter = NO_FILTER, today = startOfTodayUtc()): Item[] {
+	const params: SQLInputValue[] = [];
+	const where = `i.kind = 'task' AND i.state NOT IN ('completed', 'trash')${filterSql(filter, params, today)}`;
+	return db
+		.prepare(`${SELECT} WHERE ${where} ORDER BY i.position, i.id`)
 		.all(...params)
 		.map(mapItem);
 }

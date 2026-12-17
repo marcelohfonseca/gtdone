@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput } from '#lib/gtd/core.ts';
+	import { startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 	import { useT } from '#lib/prefs-context.ts';
 
 	const t = useT();
@@ -15,23 +15,30 @@
 	let title = $state('');
 	let startsAt = $state('');
 	let error = $state('');
+	let busy = $state(false);
 	let input: HTMLInputElement | undefined = $state();
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (!title.trim()) return;
-		const err = await postAction('capture', {
-			title,
-			quick: '1',
-			state: listState,
-			projectId,
-			starred: starred ? '1' : '0',
-			startsAt: listState === 'scheduled' ? startsAt : undefined
-		});
-		error = err ?? '';
-		if (!err) {
-			title = '';
-			input?.focus();
+		// Dois Enter rápidos não criam itens duplicados.
+		if (busy || !title.trim()) return;
+		busy = true;
+		try {
+			const err = await postAction('capture', {
+				title,
+				quick: '1',
+				state: listState,
+				projectId,
+				starred: starred ? '1' : '0',
+				startsAt: listState === 'scheduled' ? startsAt : undefined
+			});
+			error = err ?? '';
+			if (!err) {
+				title = '';
+				input?.focus();
+			}
+		} finally {
+			busy = false;
 		}
 	}
 </script>
@@ -45,7 +52,8 @@
 		onkeydown={(e) => e.key === 'Escape' && ((title = ''), input?.blur())}
 	/>
 	{#if listState === 'scheduled'}
-		<input type="date" bind:value={startsAt} min={toDateInput(Date.now())} aria-label={t('Data de início')} required />
+		<!-- "Hoje" é o dia local (ms de meia-noite UTC), não o instante atual. -->
+		<input type="date" bind:value={startsAt} min={toDateInput(startOfTodayUtc())} aria-label={t('Data de início')} required />
 	{/if}
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
@@ -53,14 +61,27 @@
 <style>
 	.rapid {
 		display: flex;
-		gap: 0.5rem;
-		margin-bottom: 1rem;
+		gap: 0.6rem;
+		margin-bottom: 1.25rem;
 	}
 	.rapid input:first-child {
 		flex: 1;
 	}
+	/* Entrada minimalista: sem caixa, só o filete embaixo — a cor de destaque marca o foco. */
+	.rapid input:first-child,
+	.rapid input[type='date'] {
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.rapid input:first-child:focus,
+	.rapid input[type='date']:focus {
+		border-bottom-color: var(--accent);
+	}
 	.error {
 		color: var(--danger);
-		font-size: 0.85rem;
+		font-size: 0.9rem;
 	}
 </style>

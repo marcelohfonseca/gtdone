@@ -1,0 +1,20 @@
+# CI: mesma porta de qualidade do AGENTS.md — svelte-check e a suíte Vitest verdes.
+# Node 24 é obrigatório por causa de node:sqlite.
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test

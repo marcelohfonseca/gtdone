@@ -4,11 +4,11 @@ import { invalidateAll } from '$app/navigation';
 // Todas as ações compartilhadas vivem em /inbox?/<nome>; devolve a mensagem de erro, se houver.
 export async function postAction(
 	name: string,
-	data: Record<string, string | number | boolean | null | undefined>,
+	data: Record<string, string | number | boolean | null | undefined | File>,
 	path = '/inbox'
 ): Promise<string | null> {
 	const body = new FormData();
-	for (const [k, v] of Object.entries(data)) if (v != null) body.set(k, String(v));
+	for (const [k, v] of Object.entries(data)) if (v != null) body.set(k, v instanceof File ? v : String(v));
 	const res = await fetch(`${path}?/${name}`, {
 		method: 'POST',
 		body,

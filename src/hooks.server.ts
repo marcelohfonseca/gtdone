@@ -16,7 +16,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// O webhook de email não usa sessão: autentica por token próprio na própria rota.
 	if (event.url.pathname === '/api/inbound-email') return resolve(event);
 	const prefs = loadPreferences(db);
-	const isPublic = event.url.pathname === '/setup' || event.url.pathname === '/login';
+	const isPublic =
+		event.url.pathname === '/setup' ||
+		event.url.pathname === '/login' ||
+		event.url.pathname === '/forgot-password' ||
+		event.url.pathname === '/reset-password';
 	if (!session && !isPublic) {
 		const { c } = db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number };
 		redirect(303, Number(c) === 0 ? '/setup' : '/login');

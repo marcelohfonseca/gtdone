@@ -7,8 +7,9 @@ import { recordFailure, recordSuccess, retryAfterMs } from '#lib/auth/rate-limit
 import { setSessionCookie } from '#lib/server/session-cookie.ts';
 import { log } from '#lib/server/log.ts';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, url }) => {
 	if (locals.session) throw redirect(303, '/');
+	return { redefinida: url.searchParams.get('redefinida') === '1' };
 };
 
 export const actions: Actions = {

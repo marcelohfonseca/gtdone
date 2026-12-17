@@ -18,14 +18,15 @@ import {
 	deleteItemPermanently,
 	emptyTrash,
 	purgeLogbook,
+	purgeTrash,
 	addChecklistEntry,
 	toggleChecklistEntry,
 	duplicateItem,
 	listReferences
 } from './items.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
-import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject } from './projects.ts';
-import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, setNamedColor, resolveTagField } from './organize.ts';
+import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas, deleteProjectPermanently, activateScheduledProjects } from './projects.ts';
+import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, renameNamed, setNamedColor, resolveTagField, createSomedayCategory } from './organize.ts';
 import { GtdError, parseDateInput, advanceDate, parseRecurrence } from './core.ts';
 
 const TODAY = Date.UTC(2025, 5, 10);
@@ -118,6 +119,21 @@ describe('itens', () => {
 		expect(listProjects(db)[0].areaId).toBeNull();
 	});
 
+	it('preenche a área própria do item em projeto com área; displayAreaId segue como salvaguarda', () => {
+		const db = memDb();
+		const casa = createNamed(db, 'areas', 'Casa');
+		const trabalho = createNamed(db, 'areas', 'Trabalho');
+		const p = createProject(db, { name: 'P', areaId: casa }, TODAY);
+		const noProjeto = captureItem(db, { title: 'no projeto', state: 'next', projectId: p }, TODAY);
+		const propria = captureItem(db, { title: 'propria', state: 'next', projectId: p, areaId: trabalho }, TODAY);
+		const avulsa = captureItem(db, { title: 'avulsa', state: 'next' }, TODAY);
+		const byId = new Map(listItems(db, 'next').map((i) => [i.id, i]));
+		// A herança vira área própria: a tag do item reflete o que a exibição mostrava.
+		expect(byId.get(noProjeto)).toMatchObject({ areaId: casa, displayAreaId: casa });
+		expect(byId.get(propria)).toMatchObject({ areaId: trabalho, displayAreaId: trabalho });
+		expect(byId.get(avulsa)).toMatchObject({ areaId: null, displayAreaId: null });
+	});
+
 	it('reordena e busca escapando curingas', () => {
 		const db = memDb();
 		const a = captureItem(db, { title: 'a 100%' }, TODAY);
@@ -142,6 +158,18 @@ describe('engajar', () => {
 		const ids = listItems(db, 'focus', undefined, TODAY).map((i) => i.id);
 		expect(ids.sort()).toEqual([manual, late, todayItem, waitingLate, somedayLate].sort());
 		expect(countItems(db, { area: null, tagId: null }, TODAY)).toMatchObject({ focus: 5, overdue: 3 });
+	});
+
+	it('Focus traz aguardando na data de acompanhar (e só nela)', () => {
+		const db = memDb();
+		const dueNow = captureItem(db, { title: 'cobrar hoje', state: 'waiting', startsAt: TODAY }, TODAY);
+		const duePast = captureItem(db, { title: 'cobrar atrasado', state: 'waiting', startsAt: TODAY - DAY }, TODAY);
+		captureItem(db, { title: 'acompanhar depois', state: 'waiting', startsAt: TODAY + DAY }, TODAY);
+		captureItem(db, { title: 'sem data', state: 'waiting' }, TODAY);
+		expect(listItems(db, 'waiting')).toHaveLength(4);
+		const ids = listItems(db, 'focus', undefined, TODAY).map((i) => i.id).sort();
+		expect(ids).toEqual([dueNow, duePast].sort());
+		expect(countItems(db, { area: null, tagId: null }, TODAY)).toMatchObject({ focus: 2, overdue: 0 });
 	});
 
 	it('combina filtros de energia, tempo, contato, prazo e ordena por prazo', () => {
@@ -172,6 +200,94 @@ describe('engajar', () => {
 });
 
 describe('projetos e encerramento', () => {
+	it('move projeto entre ativo, Depois e Algum dia preservando suas datas', () => {
+		const db = memDb();
+		const p = createProject(db, {
+			name: 'P',
+			startsAt: TODAY + DAY,
+			dueAt: TODAY + 2 * DAY
+		}, TODAY);
+		updateProject(db, p, { state: 'later' }, TODAY);
+		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'later', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+		updateProject(db, p, { state: 'someday' }, TODAY);
+		expect(getProject(db, p, TODAY).state).toBe('someday');
+		updateProject(db, p, { state: 'active' }, TODAY);
+		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'active', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+	});
+
+	it('projeto agendado: exige data futura, vira ativo no dia e sem data volta a ativo', () => {
+		const db = memDb();
+		expect(() => createProject(db, { name: 'P', state: 'scheduled' }, TODAY)).toThrow('informe a data de início');
+		const p = createProject(db, { name: 'P', state: 'scheduled', startsAt: TODAY + DAY }, TODAY);
+		expect(getProject(db, p, TODAY).state).toBe('scheduled');
+		// no dia, o load do layout ativa o projeto
+		activateScheduledProjects(db, TODAY + DAY);
+		expect(getProject(db, p, TODAY + DAY).state).toBe('active');
+		// agendar sem data não passa; tirar a data de um agendado volta a ativo
+		expect(() => updateProject(db, p, { state: 'scheduled', startsAt: null }, TODAY + DAY)).toThrow('informe a data');
+		updateProject(db, p, { state: 'scheduled', startsAt: TODAY + 2 * DAY }, TODAY + DAY);
+		updateProject(db, p, { state: 'active', startsAt: null }, TODAY + DAY);
+		expect(getProject(db, p, TODAY + DAY)).toMatchObject({ state: 'active', startsAt: null });
+	});
+
+	it('conta apenas tarefas abertas e vencidas por projeto', () => {
+		const db = memDb();
+		const p = createProject(db, { name: 'P' }, TODAY);
+		captureItem(db, { title: 'atrasada', state: 'next', projectId: p, dueAt: TODAY - DAY }, TODAY);
+		captureItem(db, { title: 'aguardando atrasada', state: 'waiting', projectId: p, dueAt: TODAY - DAY }, TODAY);
+		captureItem(db, { title: 'vence hoje', state: 'next', projectId: p, dueAt: TODAY }, TODAY);
+		captureItem(db, { title: 'referência atrasada', kind: 'reference', projectId: p, dueAt: TODAY - DAY }, TODAY);
+		const done = captureItem(db, { title: 'concluída atrasada', state: 'next', projectId: p, dueAt: TODAY - DAY }, TODAY);
+		completeItem(db, done);
+		expect(listProjects(db, ['active'], undefined, TODAY)[0].overdueCount).toBe(2);
+	});
+
+	it('alinha a área do projeto e das ações divergentes, poupando as que herdam', () => {
+		const db = memDb();
+		const casa = createNamed(db, 'areas', 'Casa');
+		const trabalho = createNamed(db, 'areas', 'Trabalho');
+		const p = createProject(db, { name: 'P', areaId: casa }, TODAY);
+		const divergent = captureItem(db, { title: 'd', state: 'next', projectId: p, areaId: trabalho }, TODAY);
+		// Semeada cru: item sem área própria (a captura hoje preencheria).
+		const inheriting = Number(
+			db
+				.prepare(
+					"INSERT INTO items (kind, title, state, project_id, position, created_at, updated_at) VALUES ('task', 'i', 'next', ?, 1, 0, 0)"
+				)
+				.run(p).lastInsertRowid
+		);
+		expect(divergentItemAreas(db).get(p)).toEqual([{ areaId: trabalho, count: 1 }]);
+		alignProjectArea(db, p, casa, TODAY);
+		expect(getProject(db, p, TODAY).areaId).toBe(casa);
+		expect(getItem(db, divergent).areaId).toBe(casa);
+		// Sem área própria segue herdando o projeto.
+		expect(getItem(db, inheriting).areaId).toBeNull();
+		expect(divergentItemAreas(db).get(p)).toBeUndefined();
+		// Área inexistente é rejeitada; 'none' (null) limpa projeto e divergentes.
+		expect(() => alignProjectArea(db, p, 999, TODAY)).toThrow(GtdError);
+		alignProjectArea(db, p, null, TODAY);
+		expect(getProject(db, p, TODAY).areaId).toBeNull();
+		expect(getItem(db, divergent).areaId).toBeNull();
+	});
+
+	it('captura e edição preenchem a área própria do item em projeto com área', () => {
+		const db = memDb();
+		const area = createNamed(db, 'areas', 'Trabalho');
+		const p = createProject(db, { name: 'P', areaId: area }, TODAY);
+		// Captura direto no projeto: herda a área como própria.
+		const a = captureItem(db, { title: 'a', state: 'next', projectId: p }, TODAY);
+		expect(getItem(db, a).areaId).toBe(area);
+		// Avulsa que entra no projeto depois: idem.
+		const b = captureItem(db, { title: 'b', state: 'next' }, TODAY);
+		updateItem(db, b, { projectId: p }, TODAY);
+		expect(getItem(db, b).areaId).toBe(area);
+		// Área explícita nunca é sobrescrita.
+		const other = createNamed(db, 'areas', 'Casa');
+		const c = captureItem(db, { title: 'c', state: 'next', areaId: other }, TODAY);
+		updateItem(db, c, { projectId: p }, TODAY);
+		expect(getItem(db, c).areaId).toBe(other);
+	});
+
 	it('projeto sequencial expõe só a primeira ação e destaca projetos sem próxima', () => {
 		const db = memDb();
 		const p = createProject(db, { name: 'S', executionMode: 'sequential' }, TODAY);
@@ -188,15 +304,53 @@ describe('projetos e encerramento', () => {
 		expect(() => updateProject(db, p, { executionMode: 'x' }, TODAY)).toThrow(GtdError);
 	});
 
+	it('expõe a próxima ação e o progresso do projeto', () => {
+		const db = memDb();
+		const p = createProject(db, { name: 'P' }, TODAY);
+		expect(getProject(db, p)).toMatchObject({ nextAction: null, doneCount: 0, openCount: 0 });
+		const a = captureItem(db, { title: 'primeira', state: 'next', projectId: p }, TODAY);
+		captureItem(db, { title: 'segunda', state: 'next', projectId: p }, TODAY);
+		captureItem(db, { title: 'depois', state: 'later', projectId: p }, TODAY);
+		expect(getProject(db, p)).toMatchObject({ nextAction: 'primeira', doneCount: 0, openCount: 3 });
+		completeItem(db, a);
+		expect(getProject(db, p)).toMatchObject({ nextAction: 'segunda', doneCount: 1, openCount: 2 });
+	});
+
 	it('conclui e reabre projeto sem perder ações', () => {
 		const db = memDb();
 		const p = createProject(db, { name: 'P' }, TODAY);
 		const a = captureItem(db, { title: 'a', state: 'next', projectId: p }, TODAY);
 		completeProject(db, p);
 		expect(listProjects(db, ['completed'])).toHaveLength(1);
-		reopenProject(db, p);
+		reopenProject(db, p, TODAY);
 		expect(listProjects(db)[0].openCount).toBe(1);
 		expect(getItem(db, a).projectName).toBe('P');
+	});
+
+	it('concluir com as ações fecha-as junto; reabrir devolve exatamente elas', () => {
+		const db = memDb();
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const a = captureItem(db, { title: 'a', projectId: pid, state: 'next' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		// Concluída antes de verdade: carimbo distinto do fechamento do projeto
+		// (mesma limitação de granularidade do par lixeira/restaurar).
+		db.prepare('UPDATE items SET completed_at = ? WHERE id = ?').run(Date.now() - 1000, done);
+		const r = captureItem(
+			db,
+			{ title: 'repetir', projectId: pid, state: 'next', dueAt: TODAY, recurrence: 'daily:1' },
+			TODAY
+		);
+		completeProject(db, pid, true);
+		expect(getItem(db, a)).toMatchObject({ state: 'completed', previousState: 'next' });
+		// Recorrência não gera a próxima ocorrência: o projeto está sendo encerrado.
+		expect(getItem(db, r).state).toBe('completed');
+		expect(listItems(db, 'next')).toHaveLength(0);
+		reopenProject(db, pid, TODAY);
+		expect(getItem(db, a).state).toBe('next');
+		expect(getItem(db, r).state).toBe('next');
+		// Concluída individualmente antes do projeto: permanece no Diário.
+		expect(getItem(db, done).state).toBe('completed');
 	});
 
 	it('exclui permanentemente só da lixeira e esvazia a lixeira', () => {
@@ -223,13 +377,35 @@ describe('projetos e encerramento', () => {
 		expect(listItems(db, 'logbook').map((i) => i.id)).toEqual([fresh]);
 	});
 
+	it('retenção da lixeira remove o antigo e mantém o recente', () => {
+		const db = memDb();
+		const old = captureItem(db, { title: 'old' }, TODAY);
+		const fresh = captureItem(db, { title: 'fresh' }, TODAY);
+		trashItem(db, old);
+		trashItem(db, fresh);
+		// o antigo entrou há 40 dias; o recente, agora
+		db.prepare('UPDATE items SET updated_at = ? WHERE id = ?').run(Date.now() - 40 * DAY, old);
+		expect(purgeTrash(db, 0)).toBe(0);
+		expect(purgeTrash(db, 30)).toBe(1);
+		expect(listItems(db, 'trash').map((i) => i.id)).toEqual([fresh]);
+		// projeto na lixeira há mais do prazo sai junto; a concluída fica no Diário
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		trashProject(db, pid);
+		db.prepare('UPDATE projects SET completed_at = ? WHERE id = ?').run(Date.now() - 40 * DAY, pid);
+		expect(purgeTrash(db, 30)).toBe(0);
+		expect(() => getProject(db, pid)).toThrow(GtdError);
+		expect(getItem(db, done)).toMatchObject({ state: 'completed', projectId: null });
+	});
+
 	it('aplica operações em lote atomicamente', () => {
 		const db = memDb();
 		const a = captureItem(db, { title: 'a' }, TODAY);
 		const b = captureItem(db, { title: 'b', tags: 'x' }, TODAY);
 		bulkApply(db, [a, b], 'move', TODAY, 'next');
 		bulkApply(db, [a, b], 'tag', TODAY, 'novo');
-		expect(getItem(db, b)).toMatchObject({ state: 'next', tags: ['novo', 'x'] });
+		expect(getItem(db, b)).toMatchObject({ state: 'next', tags: ['novo'] });
 		expect(() => bulkApply(db, [a, b], 'move', TODAY, 'scheduled')).toThrow(GtdError);
 		expect(() => bulkApply(db, [], 'complete', TODAY)).toThrow(GtdError);
 		bulkApply(db, [a, b], 'complete', TODAY);
@@ -253,10 +429,26 @@ describe('projetos e organização', () => {
 		expect(parseDateInput('')).toBeNull();
 		expect(parseTagNames('a, A ,#b')).toEqual(['a', 'b']);
 	});
+
+	it('rejeita vírgula no nome de área/tag/pessoa e reordena com posições duplicadas', () => {
+		const db = memDb();
+		// A vírgula quebraria o round-trip dos campos de tags.
+		expect(() => createNamed(db, 'tags', 'a,b')).toThrow('vírgulas');
+		const area = createNamed(db, 'areas', 'Casa');
+		expect(() => renameNamed(db, 'areas', area, 'Casa, Quintal')).toThrow('vírgulas');
+
+		const a = captureItem(db, { title: 'a', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'b', state: 'next' }, TODAY);
+		// Dados já inconsistentes: o fallback redistribui a partir da menor posição, sem pular para o topo.
+		db.prepare('UPDATE items SET position = 5 WHERE id IN (?, ?)').run(a, b);
+		reorderItems(db, [b, a]);
+		expect(getItem(db, b).position).toBe(5);
+		expect(getItem(db, a).position).toBe(6);
+	});
 });
 
 describe('fase 5', () => {
-	it('checklist com progresso e cópia sem recorrência', () => {
+	it('checklist com progresso e cópia carregando a regra de repetição', () => {
 		const db = memDb();
 		const id = captureItem(db, { title: 'Viagem', state: 'next', dueAt: TODAY, recurrence: 'weekly:1' }, TODAY);
 		const a = addChecklistEntry(db, id, 'Passagens');
@@ -267,8 +459,21 @@ describe('fase 5', () => {
 		const copy = getItem(db, duplicateItem(db, id, TODAY));
 		expect(copy.title).toBe('Viagem (cópia)');
 		expect(copy.checklist.map((c) => c.done)).toEqual([true, false]);
-		expect(copy.recurrence).toBeNull();
+		expect(copy.recurrence).toBe('weekly:1');
 		expect(() => addChecklistEntry(db, id, '  ')).toThrow(GtdError);
+	});
+
+	it('captura, próxima ocorrência e cópia preservam categoria e modo de execução', () => {
+		const db = memDb();
+		const cat = createSomedayCategory(db, 'Um dia');
+		const id = captureItem(
+			db,
+			{ title: 'Aprender Rust', state: 'someday', somedayCategoryId: cat, executionMode: 'sequential', dueAt: TODAY, recurrence: 'weekly:1' },
+			TODAY
+		);
+		expect(getItem(db, id)).toMatchObject({ somedayCategoryId: cat, executionMode: 'sequential' });
+		const next = getItem(db, completeItem(db, id, TODAY)!);
+		expect(next).toMatchObject({ somedayCategoryId: cat, executionMode: 'sequential', recurrence: 'weekly:1' });
 	});
 
 	it('recorrência gera a próxima ocorrência uma única vez', () => {
@@ -371,7 +576,8 @@ describe('cor da área', () => {
 		setNamedColor(db, 'contacts', contact, '#e5484d');
 		expect(listNamed(db, 'contacts')[0].color).toBe('#e5484d');
 		const area = createNamed(db, 'areas', 'Trabalho');
-		expect(resolveTagField(db, 'casa, trabalho, #pc')).toEqual({ areaId: area, contactId: null, tags: 'casa,pc' });
+		expect(resolveTagField(db, 'casa, trabalho, #pc')).toEqual({ areaId: area, contactId: null, tags: 'casa' });
+		expect(resolveTagField(db, '@Ana, @Bia, !Trabalho, #a, #b')).toEqual({ areaId: area, contactId: contact, tags: 'a' });
 		const r = resolveTagField(db, '!Novo, @Bia, #ctx, ctx');
 		expect(r.tags).toBe('ctx');
 		expect(listNamed(db, 'areas').map((a) => a.name)).toContain('Novo');
@@ -413,6 +619,30 @@ describe('projeto na lixeira e edição em lote', () => {
 		emptyTrash(db);
 		expect(db.prepare('SELECT COUNT(*) n FROM projects').get()!.n).toBe(0);
 	});
+
+	it('exclui projeto da lixeira mantendo as ações concluídas no Diário', () => {
+		const db = memDb();
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		trashProject(db, pid);
+		deleteProjectPermanently(db, pid);
+		expect(() => getProject(db, pid)).toThrow(GtdError);
+		const log = getItem(db, done);
+		expect(log).toMatchObject({ state: 'completed', projectId: null, projectName: null });
+		expect(listItems(db, 'logbook').map((i) => i.id)).toEqual([done]);
+	});
+
+	it('esvaziar a lixeira desvincula as ações concluídas dos projetos excluídos', () => {
+		const db = memDb();
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		trashProject(db, pid);
+		emptyTrash(db);
+		expect(() => getProject(db, pid)).toThrow(GtdError);
+		expect(getItem(db, done)).toMatchObject({ state: 'completed', projectId: null, projectName: null });
+	});
 });
 
 describe('pendências adiadas', () => {
@@ -441,6 +671,19 @@ describe('pendências adiadas', () => {
 		const ids = (f: object) => listItems(db, 'next', { area: null, tagId: null, ...f }, TODAY).map((i) => i.id);
 		expect(ids({ startFrom: TODAY - 2 * day })).toEqual([a]);
 		expect(ids({ startTo: TODAY - 2 * day })).toEqual([b]);
+	});
+
+	it('filtra itens e projetos sem nenhuma tag', () => {
+		const db = memDb();
+		const tag = createNamed(db, 'tags', 'casa');
+		const a = captureItem(db, { title: 'a', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'b', state: 'next', tags: 'casa' }, TODAY);
+		const plain = createProject(db, { name: 'sem' }, TODAY);
+		const tagged = createProject(db, { name: 'com', tags: 'casa' }, TODAY);
+		expect(listItems(db, 'next', { area: null, tagId: 'none' }, TODAY).map((i) => i.id)).toEqual([a]);
+		expect(listItems(db, 'next', { area: null, tagId: tag }, TODAY).map((i) => i.id)).toEqual([b]);
+		expect(listProjects(db, ['active'], { area: null, tagId: 'none' }, TODAY).map((p) => p.id)).toEqual([plain]);
+		expect(listProjects(db, ['active'], { area: null, tagId: tag }, TODAY).map((p) => p.id)).toEqual([tagged]);
 	});
 
 	it('retenção também apaga projetos concluídos antigos', () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
 
 	type Entry = { id: number; name: string; color?: string | null };
@@ -66,7 +67,7 @@
 	{/each}
 </div>
 
-<button class="add" onclick={add}>⊕ {t(ADD[tab])}</button>
+<button class="add" onclick={add}><Icon name="plus" size={14} /> {t(ADD[tab])}</button>
 <p class="tip">{t('Dica: nos campos de tags, digite @ para pessoas, ! para áreas e # para contextos. Nomes novos são criados automaticamente.')}</p>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -74,11 +75,11 @@
 	{#each entries as e (e.id)}
 		<li>
 			<span class="icon" style:color={e.color ?? undefined} class:square={tab === 'areas'} style:background={tab === 'areas' ? (e.color ?? 'var(--border)') : undefined}>
-				{#if tab === 'contacts'}👤{:else if tab === 'tags'}🏷{/if}
+				{#if tab === 'contacts'}<Icon name="user" size={15} />{:else if tab === 'tags'}<Icon name="tag" size={15} />{/if}
 			</span>
 			<span class="name">{e.name}</span>
 			<div class="row-menu">
-				<button class="ghost caret" aria-label={t('Opções')} aria-expanded={openId === e.id} onclick={() => (openId = openId === e.id ? null : e.id)}>▾</button>
+				<button class="ghost caret" aria-label={t('Opções')} aria-expanded={openId === e.id} onclick={() => (openId = openId === e.id ? null : e.id)}><Icon name="chevron-down" size={14} /></button>
 				{#if openId === e.id}
 					<div class="menu" role="menu">
 						<span class="cap">{e.name}</span>
@@ -129,6 +130,9 @@
 		border-bottom-color: var(--text);
 	}
 	.add {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
 		margin-bottom: 0.5rem;
 	}
 	.tip {
@@ -149,8 +153,8 @@
 	}
 	.icon {
 		width: 1.1rem;
-		text-align: center;
-		font-size: 0.95rem;
+		display: inline-flex;
+		justify-content: center;
 		flex: none;
 	}
 	.icon.square {
@@ -164,8 +168,8 @@
 		position: relative;
 	}
 	.caret {
+		display: inline-flex;
 		padding: 0 0.4rem;
-		font-size: 0.8rem;
 	}
 	.menu {
 		position: absolute;
@@ -198,7 +202,7 @@
 		background: var(--surface-2);
 	}
 	.cap {
-		font-size: 0.72rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 		padding: 0.35rem 0.6rem 0.15rem;
 	}

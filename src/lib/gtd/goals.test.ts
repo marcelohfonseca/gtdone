@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, completeItem, deleteItemPermanently, trashItem } from './items.ts';
 import { createNamed } from './organize.ts';
 import { createProject } from './projects.ts';
-import { createGoal, getGoal, goalLinks, linkGoal, listGoals, setGoalsFor, updateGoal, deleteGoal } from './goals.ts';
+import { createGoal, getGoal, goalLinks, horizonGoals, linkGoal, listGoals, setGoalsFor, updateGoal, deleteGoal } from './goals.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
 
@@ -27,6 +27,7 @@ describe('goals', () => {
 		linkGoal(db, goal, { itemId: other });
 		linkGoal(db, goal, { projectId: project });
 		expect(getGoal(db, goal).linkCount).toBe(3);
+		expect(getGoal(db, goal)).toMatchObject({ projectCount: 1, itemCount: 2 });
 		completeItem(db, item, TODAY);
 		expect(getGoal(db, goal).doneCount).toBe(1);
 		expect(goalLinks(db, goal).projects[0].name).toBe('Maratona');
@@ -79,5 +80,30 @@ describe('área do objetivo', () => {
 		expect(listGoals(db, ['active'], area).map((g) => g.name)).toEqual(['A']);
 		expect(listGoals(db, ['active'], 'none').map((g) => g.name)).toEqual(['B']);
 		expect(listGoals(db, ['active']).length).toBe(2);
+	});
+});
+
+describe('horizontes da revisão', () => {
+	it('objetivos estagnados ou com prazo próximo aparecem; os saudáveis não', () => {
+		const db = memDb();
+		const DAY = 86_400_000;
+		const stalled = createGoal(db, { name: 'Sem nada' }); // sem vínculos
+		const linked = createGoal(db, { name: 'Em movimento' });
+		const project = createProject(db, { name: 'P' }, TODAY);
+		linkGoal(db, linked, { projectId: project });
+		const soon = createGoal(db, { name: 'Prazo perto', dueAt: TODAY + 10 * DAY }); // vínculo + prazo em 10 dias
+		linkGoal(db, soon, { projectId: project });
+		const farAway = createGoal(db, { name: 'Longo prazo', dueAt: TODAY + 200 * DAY }); // vinculado, fora da janela
+		linkGoal(db, farAway, { projectId: project });
+		const archivedNoLinks = createGoal(db, { name: 'Arquivado' });
+		updateGoal(db, archivedNoLinks, { status: 'archived' });
+
+		// ordenado por prazo (listGoals): o com prazo antes, o estagnado (sem prazo) depois
+		expect(horizonGoals(db, TODAY).map((g) => g.id)).toEqual([soon, stalled]);
+		// filtrado por área: 'none' vê os sem área; o de outra área só no filtro dela
+		const otherArea = createNamed(db, 'areas', 'Outra área');
+		const areaGoal = createGoal(db, { name: 'De outra área', areaId: otherArea });
+		expect(horizonGoals(db, TODAY, 'none').map((g) => g.id)).toEqual([soon, stalled]);
+		expect(horizonGoals(db, TODAY, otherArea).map((g) => g.id)).toEqual([areaGoal]);
 	});
 });

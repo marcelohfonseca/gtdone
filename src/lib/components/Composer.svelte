@@ -12,6 +12,7 @@
 	let title = $state('');
 	let extra = $state('');
 	let error = $state('');
+	let busy = $state(false);
 
 	$effect(() => {
 		if (mode && dialog && !dialog.open) {
@@ -24,23 +25,31 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
-		if (!mode) return;
-		let err: string | null;
-		if (mode.kind === 'project') {
-			err = await postAction('createProject', { name: title, desiredOutcome: extra });
-		} else if (mode.kind === 'tag') {
-			err = await postAction('create', { name: title }, '/manage/tags');
-		} else {
-			err = await postAction('capture', {
-				title,
-				quick: '1',
-				state: mode.state,
-				starred: 'starred' in mode && mode.starred ? '1' : '0',
-				startsAt: mode.state === 'scheduled' ? extra : undefined
-			});
+		// Dois Enter rápidos não criam duplicatas.
+		if (!mode || busy) return;
+		busy = true;
+		try {
+			let err: string | null;
+			if (mode.kind === 'project') {
+				err = await postAction('createProject', { name: title, desiredOutcome: extra });
+			} else if (mode.kind === 'goal') {
+				err = await postAction('createGoal', { name: title, description: extra });
+			} else if (mode.kind === 'tag') {
+				err = await postAction('create', { name: title }, '/manage/tags');
+			} else {
+				err = await postAction('capture', {
+					title,
+					quick: '1',
+					state: mode.state,
+					starred: 'starred' in mode && mode.starred ? '1' : '0',
+					startsAt: mode.state === 'scheduled' ? extra : undefined
+				});
+			}
+			if (err) error = err;
+			else dialog?.close();
+		} finally {
+			busy = false;
 		}
-		if (err) error = err;
-		else dialog?.close();
 	}
 </script>
 
@@ -53,16 +62,18 @@
 				bind:value={title}
 				autofocus
 				required
-				placeholder={mode.kind === 'project' ? t('Nome do projeto') : mode.kind === 'tag' ? t('Nome da tag') : t('Título')}
+				placeholder={mode.kind === 'project' ? t('Nome do projeto') : mode.kind === 'tag' ? t('Nome da tag') : mode.kind === 'goal' ? t('Nome do objetivo') : t('Título')}
 			/>
 			{#if mode.kind === 'project'}
 				<input bind:value={extra} placeholder={t('Resultado desejado (opcional)')} />
+			{:else if mode.kind === 'goal'}
+				<input bind:value={extra} placeholder={t('Descrição (opcional)')} />
 			{:else if mode.state === 'scheduled'}
 				<input type="date" bind:value={extra} required aria-label={t('Data de início')} />
 			{/if}
 			{#if error}<p class="error">{t.msg(error)}</p>{/if}
 			<div class="actions">
-				<button type="submit">{t('Criar')}</button>
+				<button type="submit" disabled={busy}>{t('Criar')}</button>
 				<button type="button" class="ghost" onclick={() => dialog?.close()}>{t('Cancelar')}</button>
 			</div>
 		</form>

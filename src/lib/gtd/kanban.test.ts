@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, getItem } from './items.ts';
 import { createProject } from './projects.ts';
 import { NO_FILTER } from './items.ts';
-import { addColumn, boardView, createBoard, moveCard, updateBoard } from './kanban.ts';
+import { addColumn, boardView, createBoard, deleteBoard, moveCard, removeColumn, renameColumn, shiftColumn, updateBoard } from './kanban.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
 const names = { none: 'Nenhum' };
@@ -65,5 +65,42 @@ describe('kanban', () => {
 		updateBoard(db, b, { groupBy: 'state' });
 		expect(boardView(db, b, NO_FILTER, TODAY, names).columns.length).toBeGreaterThan(3);
 		expect(() => addColumn(db, b, 'x', 'next')).toThrow();
+	});
+
+	it('rejeita coluna "Agendadas" e orienta o arraste de colunas legadas', () => {
+		const db = memDb();
+		const b = createBoard(db, { name: 'Estados' });
+		expect(() => addColumn(db, b, 'Agendadas', 'scheduled')).toThrow('estado inválido');
+		const a = captureItem(db, { title: 'A', state: 'next' }, TODAY);
+		expect(() => moveCard(db, b, a, 'scheduled', TODAY)).toThrow('para agendar');
+	});
+
+	it('renomeia, move e remove colunas; exclui quadro', () => {
+		const db = memDb();
+		const b = createBoard(db, { name: 'Estados' });
+		let view = boardView(db, b, NO_FILTER, TODAY, names);
+		const inbox = view.columns.find((c) => c.key === 'inbox')!;
+		const later = view.columns.find((c) => c.key === 'later')!;
+
+		renameColumn(db, b, inbox.id!, 'Caixa');
+		expect(boardView(db, b, NO_FILTER, TODAY, names).columns[0].name).toBe('Caixa');
+
+		shiftColumn(db, b, inbox.id!, 1);
+		view = boardView(db, b, NO_FILTER, TODAY, names);
+		expect(view.columns[0]).toMatchObject({ key: 'next', name: 'Próximas' });
+		expect(view.columns[1]).toMatchObject({ key: 'inbox', name: 'Caixa' });
+		// as pontas não pass do fim: a primeira coluna não sobe além do início
+		shiftColumn(db, b, view.columns[0].id!, -1);
+		expect(boardView(db, b, NO_FILTER, TODAY, names).columns[0]).toMatchObject({ key: 'next', name: 'Próximas' });
+		// e a coluna deslocada volta para a posição original
+		shiftColumn(db, b, view.columns[1].id!, -1);
+		expect(boardView(db, b, NO_FILTER, TODAY, names).columns[0]).toMatchObject({ key: 'inbox', name: 'Caixa' });
+
+		const count = boardView(db, b, NO_FILTER, TODAY, names).columns.length;
+		removeColumn(db, b, later.id!);
+		expect(boardView(db, b, NO_FILTER, TODAY, names).columns).toHaveLength(count - 1);
+
+		deleteBoard(db, b);
+		expect(() => boardView(db, b, NO_FILTER, TODAY, names)).toThrow('quadro não encontrado');
 	});
 });

@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { GtdError } from './core.ts';
-import { ensureTagIds, parseTagNames } from './organize.ts';
-import { type ViewFilter, NO_FILTER, getItem, restoreItem } from './items.ts';
+import { GtdError, startOfTodayUtc } from './core.ts';
+import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
+import { type ViewFilter, NO_FILTER, getItem, restoreItem, tx } from './items.ts';
 
 export const PROJECT_STATES = ['active', 'later', 'scheduled', 'someday'] as const;
 export type ProjectState = (typeof PROJECT_STATES)[number];
@@ -18,9 +18,16 @@ export type Project = {
 	completedAt: number | null;
 	tags: string[];
 	openCount: number;
+	// Ações já concluídas (base do progresso: concluídas ÷ concluídas + abertas).
+	doneCount: number;
+	overdueCount: number;
+	// Título da próxima ação disponível (primeira em Próximas, por posição).
+	nextAction: string | null;
 	executionMode: 'parallel' | 'sequential';
 	// Ativo sem nenhuma ação disponível em Próximas.
 	stalled: boolean;
+	// Categoria de Algum dia (para projetos someday na página /someday).
+	somedayCategoryId: number | null;
 };
 
 export type ProjectInput = {
@@ -33,16 +40,23 @@ export type ProjectInput = {
 	dueAt?: number | null;
 	tags?: unknown;
 	executionMode?: unknown;
+	somedayCategoryId?: number | null;
 };
 
 const SELECT = `
 	SELECT p.*,
 		(SELECT group_concat(t.name, char(31)) FROM project_tags pt JOIN tags t ON t.id = pt.tag_id
 			WHERE pt.project_id = p.id) AS tag_names,
+		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
+			AND i.state NOT IN ('completed', 'trash') AND i.due_at < ?) AS overdue_count,
 		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id
 			AND i.state NOT IN ('completed', 'trash')) AS open_count,
 		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
-			AND i.state = 'next') AS next_count
+			AND i.state = 'next') AS next_count,
+		(SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
+			AND i.state = 'completed') AS done_count,
+		(SELECT i.title FROM items i WHERE i.project_id = p.id AND i.kind = 'task'
+			AND i.state = 'next' ORDER BY i.position, i.id LIMIT 1) AS next_action
 	FROM projects p`;
 
 function num(v: unknown): number | null {
@@ -62,15 +76,33 @@ function map(r: Record<string, unknown>): Project {
 		completedAt: num(r.completed_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
 		openCount: Number(r.open_count),
+		doneCount: Number(r.done_count),
+		overdueCount: Number(r.overdue_count),
+		nextAction: r.next_action == null ? null : String(r.next_action),
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : 'parallel',
-		stalled: r.state === 'active' && Number(r.next_count) === 0
+		stalled: r.state === 'active' && Number(r.next_count) === 0,
+		somedayCategoryId: num(r.someday_category_id)
 	};
 }
 
-export function getProject(db: DatabaseSync, id: number): Project {
-	const r = db.prepare(`${SELECT} WHERE p.id = ?`).get(id);
+export function getProject(db: DatabaseSync, id: number, today = startOfTodayUtc()): Project {
+	const r = db.prepare(`${SELECT} WHERE p.id = ?`).get(today, id);
 	if (!r) throw new GtdError('projeto não encontrado', 404);
 	return map(r);
+}
+
+// Projetos por ids, na ordem recebida (usado pelos vínculos de objetivo).
+export function listProjectsByIds(db: DatabaseSync, ids: number[], today = startOfTodayUtc()): Project[] {
+	if (!ids.length) return [];
+	const marks = ids.map(() => '?').join(',');
+	const rows = db
+		.prepare(`${SELECT} WHERE p.id IN (${marks})`)
+		.all(today, ...ids) as Record<string, unknown>[];
+	const byId = new Map(rows.map((r) => [Number(r.id), r]));
+	return ids
+		.map((id) => byId.get(id))
+		.filter((r): r is Record<string, unknown> => r != null)
+		.map(map);
 }
 
 function resolveState(state: string, startsAt: number | null, today: number): ProjectState {
@@ -96,34 +128,80 @@ function setTags(db: DatabaseSync, id: number, tags: unknown) {
 }
 
 export function createProject(db: DatabaseSync, input: ProjectInput, today: number): number {
-	const name = String(input.name ?? '').trim();
-	if (!name) throw new GtdError('informe o nome do projeto');
-	const startsAt = input.startsAt ?? null;
-	const state = resolveState(String(input.state ?? 'active'), startsAt, today);
-	const now = Date.now();
-	const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM projects').get();
-	const id = Number(
-		db
-			.prepare(
-				`INSERT INTO projects (name, desired_outcome, notes, state, area_id, starts_at, due_at,
-					execution_mode, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-			)
-			.run(
-				name,
-				String(input.desiredOutcome ?? ''),
-				String(input.notes ?? ''),
-				state,
-				input.areaId ?? null,
-				startsAt,
-				input.dueAt ?? null,
-				cleanMode(input.executionMode, 'parallel'),
-				Number(pos?.p ?? 0),
-				now,
-				now
-			).lastInsertRowid
-	);
-	if (input.tags) setTags(db, id, input.tags);
-	return id;
+	return tx(db, () => {
+		const name = String(input.name ?? '').trim();
+		if (!name) throw new GtdError('informe o nome do projeto');
+		const startsAt = input.startsAt ?? null;
+		const state = resolveState(String(input.state ?? 'active'), startsAt, today);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
+		const now = Date.now();
+		const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM projects').get();
+		const id = Number(
+			db
+				.prepare(
+					`INSERT INTO projects (name, desired_outcome, notes, state, area_id, starts_at, due_at,
+						execution_mode, someday_category_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				)
+				.run(
+					name,
+					String(input.desiredOutcome ?? ''),
+					String(input.notes ?? ''),
+					state,
+					input.areaId ?? null,
+					startsAt,
+					input.dueAt ?? null,
+					cleanMode(input.executionMode, 'parallel'),
+					somedayCategoryId,
+					Number(pos?.p ?? 0),
+					now,
+					now
+				).lastInsertRowid
+		);
+		if (input.tags) setTags(db, id, input.tags);
+		return id;
+	});
+}
+
+// Revisão: alinha a área do projeto e das ações que divergem dela.
+// Toca só em itens com área explícita diferente da escolhida; quem herda (sem área própria) segue herdando.
+export function alignProjectArea(db: DatabaseSync, id: number, areaId: number | null, today: number): void {
+	if (areaId != null && !db.prepare('SELECT id FROM areas WHERE id = ?').get(areaId)) {
+		throw new GtdError('área inválida');
+	}
+	db.exec('BEGIN;');
+	try {
+		updateProject(db, id, { areaId }, today);
+		db.prepare(
+			`UPDATE items SET area_id = ?, updated_at = ?
+			 WHERE project_id = ? AND state NOT IN ('completed', 'trash')
+			 AND area_id IS NOT NULL AND (? IS NULL OR area_id != ?)`
+		).run(areaId, Date.now(), id, areaId, areaId);
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
+}
+
+// Projetos ativos e, para cada um, as áreas de ações abertas que divergem da área do projeto.
+export function divergentItemAreas(db: DatabaseSync): Map<number, { areaId: number; count: number }[]> {
+	const rows = db
+		.prepare(
+			`SELECT i.project_id AS pid, i.area_id AS aid, COUNT(*) AS n
+			 FROM items i JOIN projects p ON p.id = i.project_id
+			 WHERE p.state = 'active' AND i.state NOT IN ('completed', 'trash')
+			 AND i.area_id IS NOT NULL AND (p.area_id IS NULL OR i.area_id != p.area_id)
+			 GROUP BY i.project_id, i.area_id`
+		)
+		.all() as { pid: number; aid: number; n: number }[];
+	const out = new Map<number, { areaId: number; count: number }[]>();
+	for (const r of rows) {
+		const list = out.get(Number(r.pid)) ?? [];
+		list.push({ areaId: Number(r.aid), count: Number(r.n) });
+		out.set(Number(r.pid), list);
+	}
+	return out;
 }
 
 export function updateProject(
@@ -132,45 +210,54 @@ export function updateProject(
 	input: ProjectInput,
 	today: number
 ): void {
-	const cur = getProject(db, id);
-	if (cur.state === 'completed' || cur.state === 'trash') {
-		throw new GtdError('restaure o projeto antes de editar');
-	}
-	const name = String(input.name ?? cur.name).trim();
-	if (!name) throw new GtdError('informe o nome do projeto');
-	const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
-	const state = resolveState(String(input.state ?? cur.state), startsAt, today);
-	db.prepare(
-		`UPDATE projects SET name = ?, desired_outcome = ?, notes = ?, state = ?, area_id = ?,
-			starts_at = ?, due_at = ?, execution_mode = ?, updated_at = ? WHERE id = ?`
-	).run(
-		name,
-		String(input.desiredOutcome ?? cur.desiredOutcome),
-		String(input.notes ?? cur.notes),
-		state,
-		input.areaId === undefined ? cur.areaId : input.areaId,
-		startsAt,
-		input.dueAt === undefined ? cur.dueAt : input.dueAt,
-		cleanMode(input.executionMode, cur.executionMode),
-		Date.now(),
-		id
-	);
-	if (input.tags !== undefined) setTags(db, id, input.tags);
+	tx(db, () => {
+		const cur = getProject(db, id, today);
+		if (cur.state === 'completed' || cur.state === 'trash') {
+			throw new GtdError('restaure o projeto antes de editar');
+		}
+		const name = String(input.name ?? cur.name).trim();
+		if (!name) throw new GtdError('informe o nome do projeto');
+		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
+		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined
+				? cur.somedayCategoryId
+				: assertSomedayCategory(db, input.somedayCategoryId);
+		db.prepare(
+			`UPDATE projects SET name = ?, desired_outcome = ?, notes = ?, state = ?, area_id = ?,
+				starts_at = ?, due_at = ?, execution_mode = ?, someday_category_id = ?, updated_at = ? WHERE id = ?`
+		).run(
+			name,
+			String(input.desiredOutcome ?? cur.desiredOutcome),
+			String(input.notes ?? cur.notes),
+			state,
+			input.areaId === undefined ? cur.areaId : input.areaId,
+			startsAt,
+			input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			cleanMode(input.executionMode, cur.executionMode),
+			somedayCategoryId,
+			Date.now(),
+			id
+		);
+		if (input.tags !== undefined) setTags(db, id, input.tags);
+	});
 }
 
 export function listProjects(
 	db: DatabaseSync,
 	states: readonly string[] = ['active'],
-	filter: ViewFilter = NO_FILTER
+	filter: ViewFilter = NO_FILTER,
+	today = startOfTodayUtc()
 ): Project[] {
-	const params: SQLInputValue[] = [...states];
+	const params: SQLInputValue[] = [today, ...states];
 	let where = `p.state IN (${states.map(() => '?').join(',')})`;
 	if (filter.area === 'none') where += ' AND p.area_id IS NULL';
 	else if (filter.area != null) {
 		where += ' AND p.area_id = ?';
 		params.push(filter.area);
 	}
-	if (filter.tagId != null) {
+	if (filter.tagId === 'none') where += ' AND NOT EXISTS (SELECT 1 FROM project_tags x WHERE x.project_id = p.id)';
+	else if (filter.tagId != null) {
 		where += ' AND EXISTS (SELECT 1 FROM project_tags x WHERE x.project_id = p.id AND x.tag_id = ?)';
 		params.push(filter.tagId);
 	}
@@ -180,17 +267,49 @@ export function listProjects(
 		.map(map);
 }
 
-export function completeProject(db: DatabaseSync, id: number): void {
+// Concluir com `withItems` fecha também as ações abertas do projeto, com o mesmo
+// carimbo de completed_at: a reabertura do projeto devolve exatamente essas ações
+// (o mesmo par lixeira/restaurar). Recorrências não geram a próxima ocorrência —
+// o projeto está sendo encerrado, não cada ação.
+export function completeProject(db: DatabaseSync, id: number, withItems = false): void {
 	const now = Date.now();
 	getProject(db, id);
-	db.prepare("UPDATE projects SET state = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
+	db.exec('BEGIN;');
+	try {
+		db.prepare("UPDATE projects SET state = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
+		if (withItems) {
+			db.prepare(
+				`UPDATE items SET previous_state = state, state = 'completed', completed_at = ?, updated_at = ?
+				WHERE project_id = ? AND state NOT IN ('completed', 'trash')`
+			).run(now, now, id);
+		}
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
 }
 
-export function reopenProject(db: DatabaseSync, id: number): void {
-	if (getProject(db, id).state !== 'completed') return;
-	db.prepare(
-		"UPDATE projects SET state = 'active', completed_at = NULL, updated_at = ? WHERE id = ?"
-	).run(Date.now(), id);
+// Ações encerradas junto com o projeto (mesmo carimbo) voltam com ele; as concluídas
+// individualmente antes permanecem no Diário.
+export function reopenProject(db: DatabaseSync, id: number, today = startOfTodayUtc()): void {
+	const cur = getProject(db, id, today);
+	if (cur.state !== 'completed') return;
+	const stamp = cur.completedAt;
+	db.exec('BEGIN;');
+	try {
+		if (stamp != null) {
+			const rows = db
+				.prepare("SELECT id FROM items WHERE project_id = ? AND state = 'completed' AND completed_at = ?")
+				.all(id, stamp);
+			for (const r of rows) restoreItem(db, Number(r.id), today);
+		}
+		db.prepare("UPDATE projects SET state = 'active', completed_at = NULL, updated_at = ? WHERE id = ?").run(Date.now(), id);
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
 }
 
 // Projeto na lixeira leva junto as ações abertas; o carimbo de tempo em completed_at/updated_at
@@ -214,7 +333,7 @@ export function trashProject(db: DatabaseSync, id: number): void {
 }
 
 export function restoreProject(db: DatabaseSync, id: number, today: number): void {
-	const cur = getProject(db, id);
+	const cur = getProject(db, id, today);
 	if (cur.state !== 'trash') return;
 	const stamp = cur.completedAt;
 	db.exec('BEGIN;');
@@ -231,10 +350,21 @@ export function restoreProject(db: DatabaseSync, id: number, today: number): voi
 	}
 }
 
+// Ações abertas na lixeira do projeto são excluídas junto; as concluídas ficam
+// no Diário, desvinculadas (items.project_id não tem ON DELETE, então sem isso
+// o DELETE abaixo violaria a FK).
 export function deleteProjectPermanently(db: DatabaseSync, id: number): void {
 	if (getProject(db, id).state !== 'trash') throw new GtdError('só é possível excluir projetos da lixeira');
-	db.prepare("DELETE FROM items WHERE project_id = ? AND state = 'trash'").run(id);
-	db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+	db.exec('BEGIN;');
+	try {
+		db.prepare("DELETE FROM items WHERE project_id = ? AND state = 'trash'").run(id);
+		db.prepare('UPDATE items SET project_id = NULL, updated_at = ? WHERE project_id = ?').run(Date.now(), id);
+		db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+		db.exec('COMMIT;');
+	} catch (e) {
+		db.exec('ROLLBACK;');
+		throw e;
+	}
 }
 
 export function activateScheduledProjects(db: DatabaseSync, today: number): void {
@@ -244,14 +374,22 @@ export function activateScheduledProjects(db: DatabaseSync, today: number): void
 	).run(Date.now(), today);
 }
 
-// Transforma uma ação em projeto: o título vira o nome e a ação sai da lista.
+// Transforma uma ação em projeto: o título vira o nome, a execução guardada é aplicada
+// e a ação sai da lista.
 export function projectFromItem(db: DatabaseSync, itemId: number, today: number): number {
 	const item = getItem(db, itemId);
 	db.exec('BEGIN;');
 	try {
 		const id = createProject(
 			db,
-			{ name: item.title, notes: item.notes, areaId: item.areaId, tags: item.tags.join(',') },
+			{
+				name: item.title,
+				notes: item.notes,
+				areaId: item.areaId,
+				tags: item.tags.join(','),
+				executionMode: item.executionMode ?? undefined,
+				somedayCategoryId: item.somedayCategoryId ?? undefined
+			},
 			today
 		);
 		db.prepare("UPDATE items SET state = 'trash', previous_state = ?, updated_at = ? WHERE id = ?").run(

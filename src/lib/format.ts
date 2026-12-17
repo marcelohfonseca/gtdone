@@ -1,7 +1,8 @@
-import { daysBetween, parseRecurrence, toDateInput } from '#lib/gtd/core.ts';
+import { daysBetween, parseDateInput, parseRecurrence, startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 import { translate } from '#lib/i18n/index.ts';
 
 export const TIME_OPTIONS = [
+	{ value: 2, label: '2 min' },
 	{ value: 5, label: '5 min' },
 	{ value: 15, label: '15 min' },
 	{ value: 30, label: '30 min' },
@@ -50,6 +51,59 @@ export function dueInfo(
 	return { text: formatDay(due, opts.format), late: false };
 }
 
+// Máscara coerente com os rótulos de "Formato de data" nas Configurações.
+export function dayFormatHint(format: DateFormat = 'dmy'): string {
+	if (format === 'mdy') return 'MM/DD/AAAA';
+	if (format === 'ymd') return 'AAAA-MM-DD';
+	return 'DD/MM/AAAA';
+}
+
+// Atalhos de data dos editores (popups de Prazo/Início). O rótulo em português é a
+// chave de tradução; "Hoje" é o dia local, como o resto do app.
+export const QUICK_DAYS: [string, number][] = [
+	['Hoje', 0],
+	['Amanhã', 1],
+	['Em 1 semana', 7]
+];
+export const quickDay = (n: number) => toDateInput(startOfTodayUtc() + n * 86_400_000);
+
+// Rótulo de valor para inputs de data (iso AAAA-MM-DD ou vazio).
+export function dayLabel(iso: string, format: DateFormat = 'dmy'): string {
+	return iso ? formatDay(parseDateInput(iso) as number, format) : '';
+}
+
+// Rótulo de início exibido na linha do item: mês abreviado, ano só quando difere do atual.
+export function startDayLabel(ms: number, today: number, format: DateFormat = 'dmy', lang = 'pt-BR'): string {
+	if (format === 'ymd') return formatDay(ms, 'ymd');
+	const sameYear = new Date(ms).getUTCFullYear() === new Date(today).getUTCFullYear();
+	const month = new Intl.DateTimeFormat(lang, { timeZone: 'UTC', month: 'short' })
+		.format(ms)
+		.replace('.', '');
+	const day = new Date(ms).getUTCDate();
+	const year = sameYear ? '' : ` ${new Date(ms).getUTCFullYear()}`;
+	const label = format === 'mdy' ? `${month} ${day}` : `${day} ${month}`;
+	return `${label.charAt(0).toUpperCase()}${label.slice(1)}${year}`;
+}
+
+// Converte texto digitado no formato da preferência (ou ISO direto) para AAAA-MM-DD.
+// Retorna null quando não dá para interpretar; dias impossíveis (ex.: 31/02) são rejeitados.
+export function dayTextToIso(text: string, format: DateFormat = 'dmy'): string | null {
+	const raw = text.trim();
+	if (!raw) return null;
+	if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+	if (format === 'ymd') return null; // ymd já é coberto pela forma ISO acima
+	const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})$/.exec(raw);
+	if (!m) return null;
+	let day = Number(m[1]);
+	let month = Number(m[2]);
+	if (format === 'mdy') [day, month] = [month, day];
+	let year = Number(m[3]);
+	if (year < 100) year += 2000;
+	if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+	if (new Date(Date.UTC(year, month - 1, day)).getUTCDate() !== day) return null;
+	return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
 export function minutesLabel(m: number | null, lang = 'pt-BR'): string {
 	if (m == null) return '';
 	const option = TIME_OPTIONS.find((o) => o.value === m);
@@ -76,7 +130,7 @@ const WEEKDAYS_LABEL = {
 	'en-US': ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 };
 
-export function recurrenceLabel(raw: string | null, lang = 'pt-BR'): string {
+export function recurrenceLabel(raw: string | null, lang = 'pt-BR', format: DateFormat = 'ymd'): string {
 	if (!raw) return '';
 	const rule = parseRecurrence(raw);
 	if (!rule) return '';
@@ -96,7 +150,7 @@ export function recurrenceLabel(raw: string | null, lang = 'pt-BR'): string {
 	const labels = WEEKDAYS_LABEL[en ? 'en-US' : 'pt-BR'];
 	if (rule.weekdays?.length) text += ` (${rule.weekdays.map((d) => labels[d]).join(', ')})`;
 	if (rule.after) text += en ? ' · after completion' : ' · após a conclusão';
-	if (rule.until != null) text += en ? ` · until ${toDateInput(rule.until)}` : ` · até ${toDateInput(rule.until)}`;
+	if (rule.until != null) text += en ? ` · until ${formatDay(rule.until, format)}` : ` · até ${formatDay(rule.until, format)}`;
 	if (rule.count != null) text += en ? ` · ${rule.count} more` : ` · mais ${rule.count}`;
 	return text;
 }

@@ -1,3 +1,4 @@
+import { coverVersions } from '#lib/gtd/covers.ts';
 import { listItems } from '#lib/gtd/items.ts';
 import { LIST_META, type ListName, type StateList } from '#lib/gtd/core.ts';
 import { parseFocusView, parseItemGrouping } from '#lib/gtd/list-view.ts';
@@ -18,6 +19,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		logbook: ['completed'],
 		trash: ['trash']
 	};
+	const covers = coverVersions(db, 'project');
 	const focusView = parseFocusView(url.searchParams.get('view'));
 	const allItems = listItems(db, list, filter, today);
 	const items =
@@ -25,7 +27,9 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 			? allItems
 			: focusView === 'starred'
 				? allItems.filter((item) => item.starred)
-				: allItems.filter((item) => item.kind === 'task' && item.dueAt != null && item.dueAt < today);
+				: focusView === 'waiting'
+					? allItems.filter((item) => item.state === 'waiting')
+					: allItems.filter((item) => item.kind === 'task' && item.dueAt != null && item.dueAt < today);
 	return {
 		list,
 		groupBy: parseItemGrouping(url.searchParams.get('group')),
@@ -33,12 +37,7 @@ export const load: PageServerLoad = async ({ params, parent, url }) => {
 		meta: LIST_META[list],
 		items,
 		groupedProjects: projectStates[list]
-			? listProjects(db, projectStates[list], filter).map((p) => ({
-					id: p.id,
-					name: p.name,
-					state: p.state,
-					openCount: p.openCount
-				}))
+			? listProjects(db, projectStates[list], filter, today).map((p) => ({ ...p, cover: covers.get(p.id) ?? null }))
 			: [],
 		defaultState: (['inbox', 'next', 'later', 'waiting', 'scheduled', 'someday'].includes(list)
 			? list

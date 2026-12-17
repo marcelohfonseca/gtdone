@@ -1,11 +1,14 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import GoalRow from '#lib/components/GoalRow.svelte';
 	import { useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const t = useT();
 	let name = $state('');
+	let query = $state('');
 	let error = $state('');
 
 	const SECTIONS = [
@@ -14,62 +17,173 @@
 		['archived', 'Arquivados']
 	] as const;
 
+	const needle = $derived(query.trim().toLocaleLowerCase());
+	const sections = $derived(
+		SECTIONS.map(([key, label]) => ({
+			key,
+			label,
+			total: data[key].length,
+			goals: needle ? data[key].filter((g) => `${g.name} ${g.description}`.toLocaleLowerCase().includes(needle)) : data[key]
+		}))
+	);
+	const visible = $derived(sections.filter((s) => s.goals.length));
+	const totalAll = $derived(sections.reduce((n, s) => n + s.total, 0));
+	const overdue = $derived(data.active.filter((g) => g.dueAt != null && g.dueAt < data.today).length);
+	const empty = $derived(data.active.filter((g) => g.linkCount === 0).length);
+	const linked = $derived(data.active.reduce((n, g) => n + g.linkCount, 0));
+	const done = $derived(data.active.reduce((n, g) => n + g.doneCount, 0));
+
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
 		error = (await postAction('createGoal', { name })) ?? '';
+		if (!error) name = '';
 	}
 </script>
 
 <svelte:head><title>{t('Objetivos')} · GTDone</title></svelte:head>
 
-<h1>🎯 {t('Objetivos')}</h1>
-<p class="muted">{t('Aonde você quer chegar. Vincule ações e projetos a cada objetivo para acompanhar o progresso.')}</p>
+<h1 class="titled"><Icon name="goal" size={24} />{t('Objetivos')}</h1>
+<p class="subtitle">{t('Aonde você quer chegar. Vincule ações e projetos a cada objetivo para acompanhar o progresso.')}</p>
 
 <form class="add" onsubmit={create}>
-	<input bind:value={name} placeholder={t('Novo objetivo… (Enter para criar)')} aria-label={t('Novo objetivo')} required />
+	<input
+		bind:value={name}
+		placeholder={t('Novo objetivo… (Enter para criar)')}
+		aria-label={t('Novo objetivo')}
+		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
+		required
+	/>
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-{#each SECTIONS as [key, label] (key)}
-	{#if data[key].length}
-		<h3>{t(label)}</h3>
-		<ul>
-			{#each data[key] as g (g.id)}
-				<li>
-					<a href={`/goals/${g.id}`}>{g.name}</a>
-					{#if g.areaId != null}{@const a = data.areas.find((x) => x.id === g.areaId)}{#if a}<span class="area" style:--tint={a.color ?? 'var(--muted)'}>!{a.name}</span>{/if}{/if}
-					<span class="muted">{g.doneCount}/{g.linkCount}</span>
-				</li>
-			{/each}
-		</ul>
-	{/if}
+{#if totalAll > 0}
+	<div class="toolbar">
+		<div class="stats">
+			<span class="stat"><strong>{data.active.length}</strong> {data.active.length === 1 ? t('ativo') : t('ativos')}</span>
+			{#if linked}<span class="stat"><strong>{done}/{linked}</strong> {t('vínculos concluídos')}</span>{/if}
+			{#if empty}<span class="stat"><strong>{empty}</strong> {t('sem vínculos')}</span>{/if}
+			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
+		</div>
+		<label class="within">
+			<Icon name="search" size={15} />
+			<input
+				type="search"
+				bind:value={query}
+				placeholder={t('Filtrar objetivos…')}
+				aria-label={t('Filtrar objetivos…')}
+				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
+			/>
+		</label>
+	</div>
+{/if}
+
+{#each visible as s (s.key)}
+	<h3 class="section">
+		{t(s.label)}
+		<span class="n">{needle ? `${s.goals.length}/${s.total}` : s.total}</span>
+	</h3>
+	{#each s.goals as g (g.id)}
+		<GoalRow goal={g} today={data.today} areas={data.areas} coverUrl={g.cover ? `/api/cover/${g.id}?kind=goal&v=${g.cover}` : null} />
+	{/each}
 {:else}
-	<p class="muted">{t('Nenhum objetivo.')}</p>
+	<div class="empty">
+		<Icon name="goal" size={28} />
+		<p>{needle ? t('Nenhum objetivo corresponde ao filtro.') : t('Nenhum objetivo.')}</p>
+	</div>
 {/each}
 
 <style>
-	.add input {
-		width: 100%;
-	}
-	.muted {
+	.subtitle {
 		color: var(--muted);
 	}
-	ul {
-		list-style: none;
-		padding: 0;
-	}
-	li {
-		display: flex;
-		gap: 0.6rem;
-		padding: 0.4rem 0;
+	.add input {
+		width: 100%;
+		box-sizing: border-box;
+		border: none;
 		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
 	}
-	.area {
-		font-size: 0.75rem;
-		padding: 0.05rem 0.5rem;
+	.add input:focus {
+		border-bottom-color: var(--accent);
+	}
+	.toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.6rem 1rem;
+		margin: 1rem 0 0.2rem;
+	}
+	.stats {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.stat {
+		font-size: 0.82rem;
+		padding: 0.2rem 0.65rem;
 		border-radius: 1rem;
-		background: color-mix(in srgb, var(--tint) 22%, transparent);
-		color: var(--tint);
+		background: var(--surface-2);
+		color: var(--muted);
+	}
+	.stat strong {
+		color: var(--text);
+	}
+	.stat.warn,
+	.stat.warn strong {
+		color: var(--danger);
+	}
+	/* Busca no mesmo padrão da página do projeto: ícone, sublinhada, Esc limpa. */
+	.within {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--muted);
+	}
+	.within input {
+		width: 13rem;
+		max-width: 45vw;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.2rem 0.15rem;
+		font-size: 0.85rem;
+	}
+	.within input:focus {
+		border-bottom-color: var(--accent);
+		outline: none;
+	}
+	.within input::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+	}
+	h3.section {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		margin: 1.4rem 0 0.55rem;
+		font-size: 0.8rem;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--muted);
+	}
+	.n {
+		font-size: 0.75rem;
+		padding: 0 0.45rem;
+		border-radius: 1rem;
+		background: var(--surface-2);
+		letter-spacing: 0;
+	}
+	.empty {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.3rem;
+		padding: 2.5rem 1rem;
+		color: var(--muted);
+		text-align: center;
 	}
 	.error {
 		color: var(--danger);

@@ -18,6 +18,7 @@ import {
 	setKind,
 	setStarred,
 	trashItem,
+	tx,
 	updateItem,
 	type ItemInput,
 	type ViewFilter
@@ -26,12 +27,14 @@ import {
 	createProject,
 	projectFromItem,
 	updateProject,
+	alignProjectArea,
 	completeProject,
 	reopenProject,
 	trashProject,
 	restoreProject,
 	deleteProjectPermanently
 } from '#lib/gtd/projects.ts';
+import { removeCover, setCover, type CoverKind } from '#lib/gtd/covers.ts';
 import {
 	createGoal,
 	deleteGoal,
@@ -53,7 +56,7 @@ import {
 } from '#lib/gtd/kanban.ts';
 import { loadPreferences, type Preferences } from '#lib/gtd/preferences.ts';
 import { secureCookies } from '#lib/server/session-cookie.ts';
-import { listNamed, resolveTagField } from '#lib/gtd/organize.ts';
+import { listNamed, resolveTagField, createSomedayCategory } from '#lib/gtd/organize.ts';
 import { parseQuickAdd } from '#lib/nlp/quick-add.ts';
 import { getDb } from './db.ts';
 
@@ -87,7 +90,7 @@ export function loadViewFilter(
 	const due = q.get('due');
 	return {
 		area,
-		tagId: positiveInt(q.get('tag')),
+		tagId: q.get('tag') === 'none' ? 'none' : positiveInt(q.get('tag')),
 		energy: energy === 'low' || energy === 'medium' || energy === 'high' ? energy : null,
 		maxMinutes: positiveInt(q.get('time')),
 		contactId: positiveInt(q.get('contact')),
@@ -99,6 +102,19 @@ export function loadViewFilter(
 		includeUnassigned: prefs?.unassignedUnderFilter === 'visible',
 		weekStart: prefs?.weekStart === 'sunday' ? 0 : 1
 	};
+}
+
+// Páginas de detalhe (projeto/objetivo) só fazem sentido sob o filtro global de
+// área quando o dono pertence à área filtrada; senão, o load redireciona para a
+// listagem em vez de exibir a página "vazia". Mesma semântica do cookie em loadViewFilter.
+export function areaFilterAllows(
+	raw: string | undefined,
+	ownerAreaId: number | null,
+	validAreaIds: readonly number[]
+): boolean {
+	if (raw == null || raw === '') return true;
+	if (raw === 'none') return ownerAreaId == null;
+	return validAreaIds.includes(Number(raw)) ? ownerAreaId === Number(raw) : true;
 }
 
 function optId(fd: FormData, key: string): number | null {
@@ -132,6 +148,8 @@ function readItemInput(fd: FormData): ItemInput {
 	if (has(fd, 'contactId')) input.contactId = optId(fd, 'contactId');
 	if (has(fd, 'tags')) input.tags = fd.get('tags');
 	if (has(fd, 'recurrence')) input.recurrence = fd.get('recurrence');
+	if (has(fd, 'somedayCategoryId')) input.somedayCategoryId = optId(fd, 'somedayCategoryId');
+	if (has(fd, 'executionMode')) input.executionMode = fd.get('executionMode');
 	if (fd.get('starred') === '1') input.starred = true;
 	if (fd.get('kind') === 'reference') input.kind = 'reference';
 	return input;
@@ -148,7 +166,7 @@ function applyQuickAdd(db: DatabaseSync, input: ItemInput, today: number) {
 	});
 	input.title = r.title;
 	if (r.area && input.areaId === undefined) input.areaId = areas.find((a) => a.name === r.area)?.id;
-	if (r.contexts.length && input.tags === undefined) input.tags = r.contexts;
+	if (r.contexts.length && input.tags === undefined) input.tags = r.contexts.slice(0, 1);
 	if (r.contacts.length && input.contactId === undefined) {
 		const name = r.contacts[0];
 		input.contactId = resolveTagField(db, `@${name}`).contactId;
@@ -189,9 +207,16 @@ function areaOfFilter(ev: RequestEvent): number | null {
 	return raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
 }
 
+// A área do cookie só é aplicada se ainda existir (o cookie pode sobreviver à
+// exclusão da área; aplicar o id morto violaria a FK).
+function validAreaOfFilter(db: DatabaseSync, ev: RequestEvent): number | null {
+	const area = areaOfFilter(ev);
+	return area != null && db.prepare('SELECT 1 FROM areas WHERE id = ?').get(area) ? area : null;
+}
+
 // Preferência "Inbox e áreas": ao tirar uma tarefa da Entrada, ela herda a área filtrada.
 function assignCurrentArea(db: DatabaseSync, ev: RequestEvent, id: number, fromInbox: boolean) {
-	const area = areaOfFilter(ev);
+	const area = validAreaOfFilter(db, ev);
 	if (!fromInbox || area == null || loadPreferences(db).inboxArea !== 'assign') return;
 	const cur = getItem(db, id);
 	if (cur.areaId == null && cur.projectId == null) updateItem(db, id, { areaId: area }, startOfTodayUtc());
@@ -206,16 +231,24 @@ function readTarget(fd: FormData): LinkTarget {
 
 export const appActions = {
 	capture: act((db, fd, ev, today) => {
-		const input = readItemInput(fd);
-		if (typeof input.tags === 'string') {
-			const split = resolveTagField(db, input.tags);
-			input.tags = split.tags;
-			if (input.areaId === undefined && split.areaId !== null) input.areaId = split.areaId;
-			if (input.contactId === undefined && split.contactId !== null) input.contactId = split.contactId;
-		}
-		if (fd.get('quick') === '1') applyQuickAdd(db, input, today);
-		if (input.areaId === undefined) input.areaId = areaOfFilter(ev);
-		captureItem(db, input, today);
+		// Cadastros criados pelas tags (resolveTagField) e a captura em si
+		// compartilham a transação: falha no item não deixa área/tag órfã.
+		tx(db, () => {
+			const input = readItemInput(fd);
+			if (typeof input.tags === 'string') {
+				const split = resolveTagField(db, input.tags);
+				input.tags = split.tags;
+				if (input.areaId === undefined && split.areaId !== null) input.areaId = split.areaId;
+				if (input.contactId === undefined && split.contactId !== null) input.contactId = split.contactId;
+			}
+			if (fd.get('quick') === '1') applyQuickAdd(db, input, today);
+			// A área filtrada só classifica a captura quando a preferência "Inbox e
+			// áreas" pede; o padrão mantém a Entrada sem classificação.
+			if (input.areaId === undefined && loadPreferences(db).inboxArea === 'assign') {
+				input.areaId = validAreaOfFilter(db, ev);
+			}
+			captureItem(db, input, today);
+		});
 	}),
 	edit: act((db, fd, _ev, today) => {
 		const input = readItemInput(fd);
@@ -228,11 +261,14 @@ export const appActions = {
 		updateItem(db, reqId(fd), input, today);
 	}),
 	move: act((db, fd, ev, today) => {
-		const starts = has(fd, 'startsAt') ? parseDateInput(fd.get('startsAt')) : undefined;
-		const id = reqId(fd);
-		const fromInbox = getItem(db, id).state === 'inbox';
-		moveItem(db, id, String(fd.get('state') ?? ''), today, starts);
-		assignCurrentArea(db, ev, id, fromInbox);
+		// A mudança de lista e a área herdada ("Inbox e áreas") são atômicas.
+		tx(db, () => {
+			const starts = has(fd, 'startsAt') ? parseDateInput(fd.get('startsAt')) : undefined;
+			const id = reqId(fd);
+			const fromInbox = getItem(db, id).state === 'inbox';
+			moveItem(db, id, String(fd.get('state') ?? ''), today, starts);
+			assignCurrentArea(db, ev, id, fromInbox);
+		});
 	}),
 	complete: act((db, fd, _ev, today) => completeItem(db, reqId(fd), today)),
 	duplicate: act((db, fd, _ev, today) => duplicateItem(db, reqId(fd), today)),
@@ -243,6 +279,9 @@ export const appActions = {
 	restore: act((db, fd, _ev, today) => restoreItem(db, reqId(fd), today)),
 	star: act((db, fd) => setStarred(db, reqId(fd), fd.get('starred') === '1')),
 	kind: act((db, fd) => setKind(db, reqId(fd), String(fd.get('kind') ?? ''))),
+	createSomedayCategory: act((db, fd) => {
+		createSomedayCategory(db, fd.get('name'));
+	}),
 	reorder: act((db, fd) => {
 		const ids = String(fd.get('ids') ?? '')
 			.split(',')
@@ -261,6 +300,10 @@ export const appActions = {
 		}
 		redirect(303, `/projects/${id}`);
 	},
+	alignProjectArea: act((db, fd, _ev, today) => {
+		const v = String(fd.get('areaId') ?? '');
+		alignProjectArea(db, reqId(fd), v === 'none' ? null : optId(fd, 'areaId'), today);
+	}),
 	createProject: async (ev: RequestEvent) => {
 		let id: number;
 		try {
@@ -270,7 +313,7 @@ export const appActions = {
 				{
 					name: fd.get('name'),
 					desiredOutcome: fd.get('desiredOutcome'),
-					areaId: optId(fd, 'areaId') ?? areaOfFilter(ev)
+					areaId: optId(fd, 'areaId') ?? validAreaOfFilter(getDb(), ev)
 				},
 				startOfTodayUtc()
 			);
@@ -282,8 +325,8 @@ export const appActions = {
 	},
 	updateProject: act((db, fd, _ev, today) => {
 		const id = reqId(fd);
-		if (fd.get('complete') === '1') return completeProject(db, id);
-		if (fd.get('reopen') === '1') return reopenProject(db, id);
+		if (fd.get('complete') === '1') return completeProject(db, id, fd.get('items') === '1');
+		if (fd.get('reopen') === '1') return reopenProject(db, id, today);
 		if (fd.get('trash') === '1') return trashProject(db, id);
 		if (fd.get('restore') === '1') return restoreProject(db, id, today);
 		if (fd.get('purge') === '1') return deleteProjectPermanently(db, id);
@@ -300,11 +343,27 @@ export const appActions = {
 				startsAt: parseDateInput(fd.get('startsAt')),
 				dueAt: parseDateInput(fd.get('dueAt')),
 				tags: split ? split.tags : fd.get('tags'),
-				executionMode: fd.get('executionMode')
+				executionMode: fd.get('executionMode'),
+				somedayCategoryId: has(fd, 'somedayCategoryId') ? optId(fd, 'somedayCategoryId') : undefined
 			},
 			today
 		);
 	}),
+	moveProject: act((db, fd, _ev, today) => updateProject(db, reqId(fd), { state: fd.get('state') }, today)),
+	coverUpload: async (ev: RequestEvent) => {
+		try {
+			const fd = await ev.request.formData();
+			const kind: CoverKind = fd.get('kind') === 'goal' ? 'goal' : 'project';
+			const file = fd.get('cover');
+			if (!(file instanceof File) || file.size === 0) throw new GtdError('envie um arquivo de imagem');
+			setCover(getDb(), kind, reqId(fd), file.type, Buffer.from(await file.arrayBuffer()));
+			return { ok: true };
+		} catch (e) {
+			if (e instanceof GtdError) return fail(e.status, { error: e.message });
+			throw e;
+		}
+	},
+	coverRemove: act((db, fd) => removeCover(db, fd.get('kind') === 'goal' ? 'goal' : 'project', reqId(fd))),
 	createGoal: async (ev: RequestEvent) => {
 		let id: number;
 		try {

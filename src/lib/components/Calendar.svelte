@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { page } from '$app/state';
 	import type { Item } from '#lib/gtd/items.ts';
 	import {
@@ -13,6 +14,7 @@
 		type CalMode,
 		type CalView
 	} from '#lib/calendar.ts';
+	import { formatDay } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import ItemRow from './ItemRow.svelte';
 
@@ -58,7 +60,7 @@
 	);
 	const events = $derived(buildEvents(items, range, today, mode));
 	const sortedDays = $derived([...events.byDay.keys()].sort((a, b) => a - b));
-	const navigable = $derived(view === '3days' || view === 'week' || view === 'month' || view === 'gantt');
+	const navigable = $derived(view !== 'deadlines');
 
 	const locale = $derived(prefs().lang);
 	const fmt = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...o });
@@ -75,7 +77,6 @@
 	const title = $derived.by(() => {
 		if (view === 'month' || view === 'gantt') return cap(monthName.format(range.anchor));
 		if (view === 'deadlines') return t('Agenda');
-		if (view === 'next7') return t('Próximos 7 dias');
 		const [a, b] = [range.days[0], range.days[range.days.length - 1]];
 		return `${dayShort.format(a)} – ${dayShort.format(b)}${year(b) !== year(today) ? ` ${year(b)}` : ''}`;
 	});
@@ -125,7 +126,7 @@
 	});
 
 	const MAX_CHIPS = 3;
-	const rowProps = $derived({ today, projects, areas, contacts, tags });
+	const rowProps = $derived({ today, projects, areas, contacts, tags, showArea: page.data.filter?.area == null });
 </script>
 
 {#snippet chip(e: CalEvent<Item>)}
@@ -137,7 +138,7 @@
 		title={e.item.title}
 		onclick={() => (selected = { id: e.item.id })}
 	>
-		{#if e.kind === 'start'}<span aria-label={t('Início')}>▶</span>{/if}{e.item.title}
+		{#if e.kind === 'start'}<span class="start-ico" role="img" aria-label={t('Início')}><Icon name="play" size={10} fill /></span>{/if}{e.item.title}
 	</button>
 {/snippet}
 
@@ -148,7 +149,7 @@
 				<strong>
 					{#if selected && 'day' in selected}{dayTitle(selected.day)}{:else}{t('Item selecionado')}{/if}
 				</strong>
-				<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}>✕</button>
+				<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}><Icon name="close" size={14} /></button>
 			</header>
 			{#each selectedEvents as e (`${e.item.id}-${e.kind}`)}
 				<ItemRow item={e.item} {...rowProps} />
@@ -185,11 +186,11 @@
 		</div>
 		<div class="nav">
 			{#if navigable}
-				<a class="btn ghost" href={prevHref} aria-label={t('Anterior')} data-sveltekit-noscroll data-sveltekit-preload-data="hover">‹</a>
+				<a class="btn ghost" href={prevHref} aria-label={t('Anterior')} data-sveltekit-noscroll data-sveltekit-preload-data="hover"><Icon name="chevron-left" size={16} /></a>
 				<a class="btn ghost" href={todayHref} data-sveltekit-noscroll>{t('Hoje')}</a>
-				<a class="btn ghost" href={nextHref} aria-label={t('Próximo')} data-sveltekit-noscroll data-sveltekit-preload-data="hover">›</a>
+				<a class="btn ghost" href={nextHref} aria-label={t('Próximo')} data-sveltekit-noscroll data-sveltekit-preload-data="hover"><Icon name="chevron-right" size={16} /></a>
 			{/if}
-			<h2>{title}</h2>
+			{#if view !== 'deadlines'}<h2>{title}</h2>{/if}
 		</div>
 	</div>
 
@@ -208,7 +209,7 @@
 							class:late={b.item.dueAt! < today}
 							class:active={selected != null && 'id' in selected && selected.id === b.item.id}
 							style:grid-column="{b.col - 1} / span {b.span}"
-							title="{b.item.title} · {dayKey(b.item.startsAt!)} → {dayKey(b.item.dueAt!)}"
+							title="{b.item.title} · {formatDay(b.item.startsAt!, prefs().dateFormat)} → {formatDay(b.item.dueAt!, prefs().dateFormat)}"
 						></div>
 					</div>
 				{/each}
@@ -219,26 +220,25 @@
 			<section class="detail">
 				<header>
 					<strong>{t('Item selecionado')}</strong>
-					<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}>✕</button>
+					<button class="ghost" onclick={() => (selected = null)} aria-label={t('Fechar')}><Icon name="close" size={14} /></button>
 				</header>
 				<ItemRow item={ganttItem} {...rowProps} />
 			</section>
 		{/if}
-	{:else if view === 'deadlines' || view === 'next7'}
-		{@const listDays = view === 'next7' ? range.days : sortedDays}
+	{:else if view === 'deadlines'}
 		{#if events.overdue.length}
 			<h3 class="day late">{t('Atrasadas')}</h3>
 			{#each events.overdue as e (`${e.item.id}-o`)}<ItemRow item={e.item} {...rowProps} />{/each}
 		{/if}
-		{#each listDays as d (d)}
+		{#each sortedDays as d (d)}
 			{@const list = events.byDay.get(d) ?? []}
-			{#if list.length || view === 'next7'}
+			{#if list.length}
 				<h3 class="day" class:today={d === today}>
 					{d === today ? `${t('Hoje')} · ` : ''}{dayTitle(d)}
 				</h3>
 				{#each list as e (`${e.item.id}-${e.kind}`)}
 					<div class="ev">
-						{#if e.kind === 'start'}<span class="tag" title={t('Data de início')}>▶ {t('Início')}</span>{/if}
+						{#if e.kind === 'start'}<span class="tag" title={t('Data de início')}><Icon name="play" size={9} fill /> {t('Início')}</span>{/if}
 						<div class="grow"><ItemRow item={e.item} {...rowProps} /></div>
 					</div>
 				{:else}
@@ -250,6 +250,10 @@
 			<p class="muted">{t('Nenhum item com data.')}</p>
 		{/if}
 	{:else}
+		{#if view === 'next7' && events.overdue.length}
+			<h3 class="day late">{t('Atrasadas')}</h3>
+			{#each events.overdue as e (`${e.item.id}-o`)}<ItemRow item={e.item} {...rowProps} />{/each}
+		{/if}
 		<div class="scroll">
 			<div class="grid" class:month={view === 'month'} style:--cols={view === '3days' ? 3 : 7}>
 				{#if view === 'month' || view === 'week'}
@@ -305,7 +309,7 @@
 	.tabs a.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.hidden {
 		visibility: hidden;
@@ -318,7 +322,7 @@
 	}
 	.gh {
 		text-align: center;
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 		padding: 0.25rem 0;
 		border-bottom: 1px solid var(--border);
@@ -363,8 +367,16 @@
 		display: flex;
 		align-items: center;
 		gap: 0.3rem;
+		flex: 0 0 18rem;
+		justify-content: flex-end;
 	}
 	.nav h2 {
+		flex: 0 0 9rem;
+		min-width: 0;
+		text-align: right;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		margin: 0 0 0 0.5rem;
 		font-size: 1.05rem;
 	}
@@ -449,7 +461,7 @@
 	.more {
 		all: unset;
 		cursor: pointer;
-		font-size: 0.75rem;
+		font-size: 0.8rem;
 		color: var(--muted);
 	}
 	.detail {
@@ -488,6 +500,15 @@
 	.muted {
 		color: var(--muted);
 		font-size: 0.8rem;
+	}
+	.tag,
+	.start-ico {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.start-ico {
+		margin-right: 0.25rem;
 	}
 	.none {
 		margin: 0.2rem 0;

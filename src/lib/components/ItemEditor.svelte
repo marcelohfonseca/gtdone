@@ -1,16 +1,32 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput, parseDateInput, parseRecurrence, serializeRecurrence, LIST_META, STATE_LISTS, type RecurrenceUnit } from '#lib/gtd/core.ts';
-	import { TIME_OPTIONS, extractLinks, minutesLabel, recurrenceLabel } from '#lib/format.ts';
+	import {
+		toDateInput,
+		parseDateInput,
+		parseRecurrence,
+		serializeRecurrence,
+		startOfTodayUtc,
+		LIST_META,
+		STATE_LISTS,
+		type RecurrenceUnit
+	} from '#lib/gtd/core.ts';
+	import { TIME_OPTIONS, QUICK_DAYS, dayLabel, extractLinks, minutesLabel, quickDay, recurrenceLabel } from '#lib/format.ts';
 	import type { Item } from '#lib/gtd/items.ts';
-	import TagInput from './TagInput.svelte';
-	import GoalPicker from './GoalPicker.svelte';
+	import TagPicker from './TagPicker.svelte';
+	import EditorCard from './EditorCard.svelte';
+	import Icon from './Icon.svelte';
+	import PropPopover from './PropPopover.svelte';
+	import CategoryPopover from './CategoryPopover.svelte';
+	import DuePopover from './DuePopover.svelte';
+	import GoalPopover from './GoalPopover.svelte';
+	import { createCategoryCreate, createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
 	const t = useT();
 	const prefs = usePrefs();
 
-	type Named = { id: number; name: string };
+	type Named = { id: number; name: string; color?: string | null };
 	let {
 		item,
 		projects,
@@ -29,8 +45,25 @@
 
 	let error = $state('');
 	let newStep = $state('');
-	const links = $derived(extractLinks(item.notes));
 	let busy = $state(false);
+	const readOnly = $derived(item.state === 'trash' || item.state === 'completed');
+	const areaColor = $derived(areas.find((a) => a.id === item.displayAreaId)?.color ?? null);
+
+	// svelte-ignore state_referenced_locally
+	let title = $state(item.title);
+	// svelte-ignore state_referenced_locally
+	let notes = $state(item.notes);
+	// Links derivam das notas em edição (estado local), não do prop: acompanham a digitação.
+	const links = $derived(extractLinks(notes));
+	// svelte-ignore state_referenced_locally
+	let minutes = $state(item.minutes == null ? '' : String(item.minutes));
+	// svelte-ignore state_referenced_locally
+	let energy = $state<string>(item.energy ?? '');
+	// svelte-ignore state_referenced_locally
+	let dueAt = $state(toDateInput(item.dueAt));
+	// svelte-ignore state_referenced_locally
+	let projectId = $state(item.projectId == null ? '' : String(item.projectId));
+
 	// svelte-ignore state_referenced_locally
 	const areaName = areas.find((a) => a.id === item.areaId)?.name;
 	// svelte-ignore state_referenced_locally
@@ -48,15 +81,22 @@
 		if (name) parts.push(`@${name}`);
 		tagText = parts.length ? parts.join(', ') + ', ' : '';
 	}
-	const readOnly = $derived(item.state === 'trash' || item.state === 'completed');
+	// A pessoa vem do campo de tags (o servidor usa o primeiro "@"), então é derivada dele.
+	const contactId = $derived.by(() => {
+		const first = tagText
+			.split(',')
+			.map((p) => p.trim())
+			.find((p) => p.startsWith('@'))
+			?.slice(1)
+			.toLowerCase();
+		return first ? String(contacts.find((c) => c.name.toLowerCase() === first)?.id ?? '') : '';
+	});
 
-	// Menu de estado/reagendamento: os valores vivem em campos ocultos enviados com o formulário.
+	// Estado/reagendamento: o servidor resolve o estado final via resolveState a partir destes valores.
 	// svelte-ignore state_referenced_locally
 	let st = $state(item.state as string);
 	// svelte-ignore state_referenced_locally
 	let startsAt = $state(toDateInput(item.startsAt));
-	// svelte-ignore state_referenced_locally
-	let contactId = $state(item.contactId == null ? '' : String(item.contactId));
 	// svelte-ignore state_referenced_locally
 	const rec0 = parseRecurrence(item.recurrence);
 	// svelte-ignore state_referenced_locally
@@ -87,40 +127,105 @@
 				})
 			: ''
 	);
-	let menuOpen = $state(false);
-	let sub = $state<'' | 'start' | 'repeat' | 'waiting' | 'scheduled'>('');
-	let wrap = $state<HTMLElement>();
-	const todayStr = new Date().toISOString().slice(0, 10);
+
+	let projectQuery = $state('');
+	// Categoria de Algum dia e execução guardada (para quando o item virar projeto).
+	// svelte-ignore state_referenced_locally
+	let catId = $state(item.somedayCategoryId == null ? '' : String(item.somedayCategoryId));
+	// svelte-ignore state_referenced_locally
+	let execMode = $state(item.executionMode ?? '');
+	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
+	const isSomeday = $derived(st === 'someday');
+
+	// Criação de categoria compartilhada com o editor de projeto (prompt + action + seleção).
+	const newCategory = createCategoryCreate({
+		translate: (k) => t(k),
+		post: (name) => postAction('createSomedayCategory', { name }),
+		categories: () => somedayCategories,
+		oncreated: (id) => (catId = id),
+		onerror: (msg) => (error = msg)
+	});
+
+	// Alterações pendentes (a partir do estado, não do DOM) e comportamento comum dos editores
+	// (um popup aberto por vez, Esc/clique fora, Ctrl+Enter) vêm de editor-ui.svelte.ts.
+	let form = $state<HTMLFormElement>();
+	const current = $derived(
+		JSON.stringify([title, notes, minutes, energy, dueAt, projectId, st, startsAt, contactId, tagText, recValue, catId, execMode])
+	);
+	const tracker = createDirty(() => current);
+	const dirty = $derived(tracker.dirty);
+	const ui = createEditorUi({
+		form: () => form,
+		dirty: () => dirty,
+		readOnly: () => readOnly,
+		onclose: () => onclose(),
+		confirmDiscard: () => confirm(t('Descartar as alterações?'))
+	});
+	const toggle = ui.toggle;
+	const closePanel = ui.closePanel;
+	const panel = $derived(ui.panel);
+	const sub = $derived(ui.sub);
+	const more = $derived(ui.more);
+
+	// Atalho "e" (layout): abre o popup de tags (o campo de busca recebe o foco).
+	$effect(() => {
+		const openTags = () => {
+			if (!readOnly) ui.panel = 'tags';
+		};
+		window.addEventListener('gtdone:focus-tags', openTags);
+		return () => window.removeEventListener('gtdone:focus-tags', openTags);
+	});
+
+	// "Hoje" é o dia local (o app guarda datas como meia-noite UTC do dia local).
+	const todayStr = toDateInput(startOfTodayUtc());
 	const MENU_STATES = STATE_LISTS.filter((l) => l !== 'waiting' && l !== 'scheduled');
 	const contactName = $derived(contacts.find((c) => String(c.id) === contactId)?.name);
 	const stateLabel = $derived.by(() => {
 		const base = t(LIST_META[st as keyof typeof LIST_META]?.label ?? st);
 		if (st === 'waiting' && contactName) return `${base} · ${contactName}`;
-		if (st === 'scheduled' && startsAt) return `${base} · ${startsAt}`;
+		if (st === 'scheduled' && startsAt) return `${base} · ${dayLabel(startsAt, prefs().dateFormat)}`;
 		return base;
 	});
+	const tagSummary = $derived(
+		tagText
+			.split(',')
+			.map((p) => p.trim())
+			.filter(Boolean)
+			.join(' ')
+	);
+	const timeOptions = $derived([
+		...(item.minutes != null && !TIME_OPTIONS.some((o) => o.value === item.minutes) ? [{ value: item.minutes }] : []),
+		...TIME_OPTIONS
+	]);
+	const timeSummary = $derived(minutes ? minutesLabel(Number(minutes), prefs().lang) : '');
+	const ENERGIES: [string, string][] = [
+		['low', 'Baixa'],
+		['medium', 'Média'],
+		['high', 'Alta']
+	];
+	const energyName = $derived(ENERGIES.find(([v]) => v === energy)?.[1]);
+	const energySummary = $derived(energyName ? t(energyName) : '');
+	const projectSummary = $derived(projects.find((p) => String(p.id) === projectId)?.name ?? '');
+	const shownProjects = $derived(
+		projects.filter((p) => p.name.toLowerCase().includes(projectQuery.trim().toLowerCase()))
+	);
+	const goals = $derived((page.data.goals ?? []) as { id: number; name: string }[]);
+	const goalCurrent = $derived(((page.data.goalLinks?.items?.[item.id] ?? []) as number[])[0]);
 
 	function pickState(next: string) {
 		st = next;
-		if (next !== 'waiting') {
-			contactId = '';
-			setContactToken();
-		}
+		if (next !== 'waiting') setContactToken();
 		if ((next === 'next' || next === 'later') && startsAt > todayStr) startsAt = '';
-		menuOpen = false;
-		sub = '';
+		closePanel();
 	}
 	function pickContact(id: string) {
 		st = 'waiting';
-		contactId = id;
 		setContactToken(contacts.find((c) => String(c.id) === id)?.name);
-		menuOpen = false;
-		sub = '';
+		closePanel();
 	}
 	function setStart(value: string) {
 		startsAt = value;
-		if (value && value > todayStr && (st === 'next' || st === 'later')) st = 'scheduled';
-		if (!value && st === 'scheduled') st = 'next';
+		st = nextStartState(st, value, todayStr, ['next', 'later'], 'next');
 	}
 	async function newContact() {
 		const name = prompt(t('Nome do contato:'))?.trim();
@@ -130,16 +235,32 @@
 		const made = contacts.find((c) => c.name === name);
 		if (made) pickContact(String(made.id));
 	}
+	async function pickGoal(value: string) {
+		closePanel();
+		error = (await postAction('setGoals', { kind: 'item', targetId: item.id, goalIds: value })) ?? '';
+	}
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
-		const fd = new FormData(e.currentTarget as HTMLFormElement);
-		const data: Record<string, string> = { id: String(item.id) };
-		fd.forEach((v, k) => (data[k] = String(v)));
-		data.starred = item.starred ? '1' : '0';
-		data.recurrence = recValue;
-		const err = await postAction('edit', data);
+		const err = await postAction('edit', {
+			id: item.id,
+			title,
+			notes,
+			minutes,
+			energy,
+			dueAt,
+			projectId,
+			state: st,
+			startsAt,
+			contactId,
+			tags: tagText,
+			recurrence: recValue,
+			starred: item.starred ? '1' : '0',
+			// Sempre enviados para itens Algum dia: vazio limpa a categoria/execução.
+			somedayCategoryId: catId,
+			executionMode: execMode
+		});
 		busy = false;
 		if (err) error = err;
 		else onclose();
@@ -156,315 +277,326 @@
 	}
 </script>
 
-<svelte:window onclick={(e) => { if (menuOpen && wrap && !wrap.contains(e.target as Node)) menuOpen = false; }} />
+<svelte:window onpointerdown={ui.onPointerDown} onclick={ui.onClick} onkeydown={ui.onKeydown} />
 
-<form class="editor" onsubmit={submit}>
-	<div class="cols">
-	<div class="main">
-	<input name="title" value={item.title} required aria-label={t('Título')} disabled={readOnly} />
-	<TagInput bind:value={tagText} {areas} {contacts} {tags} removableBadges disabled={readOnly} placeholder={t('Tags (áreas, contatos, contextos) separadas por vírgula')} />
-	<textarea name="notes" rows="6" placeholder={t('Notas')} disabled={readOnly}>{item.notes}</textarea>
-	{#if links.length}
-		<p class="links">
-			{t('Links:')}
-			{#each links as url (url)}
-				<a href={url} target="_blank" rel="noopener noreferrer">{url}</a>
-			{/each}
-		</p>
-	{/if}
-	<div class="checklist">
-		<span class="cap">{t('Checklist')}</span>
-		{#each item.checklist as c (c.id)}
-			<div class="step">
-				<input
-					type="checkbox"
-					checked={c.done}
-					aria-label={c.title}
-					onchange={(e) => step('checkToggle', { id: c.id, done: e.currentTarget.checked ? 1 : 0 })}
-				/>
-				<span class:done={c.done}>{c.title}</span>
-				<button type="button" class="ghost" aria-label={t('Remover passo')} onclick={() => step('checkRemove', { id: c.id })}>×</button>
-			</div>
-		{/each}
-		{#if !readOnly}
-			<input
-				placeholder={t('Novo passo (Enter para adicionar)')}
-				bind:value={newStep}
-				onkeydown={(e) => {
-					if (e.key === 'Enter') {
-						e.preventDefault();
-						void addStep();
-					}
-				}}
-			/>
-		{/if}
-	</div>
-	<div class="actions">
-		{#if !readOnly}<button type="submit" disabled={busy}>{t('Salvar')}</button>{/if}
-		<button type="button" class="ghost" onclick={onclose}>{t('Cancelar')}</button>
-	</div>
-	{#if error}<p class="error">{t.msg(error)}</p>{/if}
-	</div>
-	<div class="grid side">
-		<label>
-			{t('Tempo')}
-			<select name="minutes" disabled={readOnly}>
-				<option value="">—</option>
-				{#if item.minutes != null && !TIME_OPTIONS.some((o) => o.value === item.minutes)}
-					<option value={item.minutes} selected>{minutesLabel(item.minutes, prefs().lang)}</option>
+{#snippet main()}
+			<div class="head">
+				{#if item.kind === 'task' && item.state !== 'trash'}
+					<input
+						type="checkbox"
+						class="check"
+						checked={item.state === 'completed'}
+						aria-label={t('Concluir')}
+						onchange={() => step(item.state === 'completed' ? 'restore' : 'complete', { id: item.id })}
+					/>
+				{:else if item.kind === 'reference'}
+					<span class="refmark" title={t('Referência')}><Icon name="reference" size={16} /></span>
 				{/if}
-				{#each TIME_OPTIONS as o (o.value)}
-					<option value={o.value} selected={item.minutes === o.value}>{o.label}</option>
-				{/each}
-			</select>
-		</label>
-		<label>
-			{t('Energia')}
-			<select name="energy" disabled={readOnly}>
-				<option value="">—</option>
-				<option value="low" selected={item.energy === 'low'}>{t('Baixa')}</option>
-				<option value="medium" selected={item.energy === 'medium'}>{t('Média')}</option>
-				<option value="high" selected={item.energy === 'high'}>{t('Alta')}</option>
-			</select>
-		</label>
-		<label>
-			{t('Prazo')}
-			<input type="date" name="dueAt" value={toDateInput(item.dueAt)} disabled={readOnly} />
-		</label>
-		<div class="statebox" bind:this={wrap}>
-			<span class="cap">{t('Estado')}</span>
-			<button type="button" class="trigger" disabled={readOnly} aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>
-				<span>{stateLabel}</span><span aria-hidden="true">▾</span>
-			</button>
-			{#if recValue}<span class="cap">🔁 {recurrenceLabel(recValue, prefs().lang)}</span>{/if}
-			<input type="hidden" name="state" value={st} />
-			<input type="hidden" name="startsAt" value={startsAt} />
-			<input type="hidden" name="contactId" value={contactId} />
-			{#if menuOpen}
-				<div class="menu" role="menu">
-					<div class="mhead">{t('Reagendar')}</div>
-					<button type="button" role="menuitem" onclick={() => (sub = sub === 'start' ? '' : 'start')}>{t('Data de início…')}</button>
-					{#if sub === 'start'}
-						<div class="inline">
-							<input type="date" value={startsAt} onchange={(e) => setStart(e.currentTarget.value)} />
-							{#if startsAt}<button type="button" class="ghost" onclick={() => setStart('')}>{t('Remover data')}</button>{/if}
-						</div>
-					{/if}
-					<button type="button" role="menuitem" onclick={() => (sub = sub === 'repeat' ? '' : 'repeat')}>{t('Repetir…')}</button>
-					{#if sub === 'repeat'}
-						<div class="inline">
-							<select bind:value={recUnit}>
-								<option value="">{t('Não repetir')}</option>
-								<option value="daily">{t('Dias')}</option>
-								<option value="weekly">{t('Semanas')}</option>
-								<option value="monthly">{t('Meses')}</option>
-								<option value="yearly">{t('Anos')}</option>
-							</select>
-							{#if recUnit}<input type="number" min="1" max="365" bind:value={recEvery} aria-label={t('A cada')} />{/if}
-						</div>
-						{#if recUnit === 'weekly'}
-							<div class="inline wd">
-								{#each WEEKDAY_LABELS as label, d (d)}
-									<button type="button" class="day" class:on={recDays.includes(d)} aria-pressed={recDays.includes(d)} onclick={() => toggleDay(d)}>{t(label)}</button>
-								{/each}
-							</div>
-						{/if}
-						{#if recUnit}
-							<label class="inline"><input type="checkbox" bind:checked={recAfter} /> {t('Contar a partir da conclusão')}</label>
-							<label class="inline">{t('Terminar em')} <input type="date" bind:value={recUntil} /></label>
-							<label class="inline">{t('Repetir mais')} <input type="number" min="0" max="1000" bind:value={recCount} placeholder="∞" /> {t('vez(es)')}</label>
-						{/if}
-					{/if}
-					<div class="mhead">{t('Estado')}</div>
-					{#each MENU_STATES as l (l)}
-						<button type="button" role="menuitem" class:cur={st === l} onclick={() => pickState(l)}>
-							<span class="chk">{st === l ? '✓' : ''}</span>{t(LIST_META[l].label)}
-						</button>
+				{#if !readOnly}
+					<button
+						type="button"
+						class="fav"
+						class:on={item.starred}
+						aria-label={item.starred ? t('Remover do Foco') : t('Adicionar ao Foco')}
+						onclick={() => step('star', { id: item.id, starred: item.starred ? 0 : 1 })}><Icon name="focus" size={18} fill={item.starred} /></button
+					>
+				{/if}
+				<input class="titlein" bind:value={title} required readonly={readOnly} aria-label={t('Título')} />
+			</div>
+			<textarea class="notes" bind:value={notes} rows="3" placeholder={t('Notas')} readonly={readOnly}></textarea>
+			{#if links.length}
+				<p class="links">
+					{t('Links:')}
+					{#each links as url (url)}
+						<a href={url} target="_blank" rel="noopener noreferrer">{url}</a>
 					{/each}
-					<button type="button" role="menuitem" class:cur={st === 'waiting'} onclick={() => (sub = sub === 'waiting' ? '' : 'waiting')}>
-						<span class="chk">{st === 'waiting' ? '✓' : ''}</span>{t(LIST_META.waiting.label)} <span class="arrow">{sub === 'waiting' ? '▾' : '▸'}</span>
-					</button>
-					{#if sub === 'waiting'}
-						<div class="inline col">
-							<span class="cap">{t('Aguardando com')}</span>
-							{#each contacts as c (c.id)}
-								<button type="button" role="menuitem" class:cur={contactId === String(c.id)} onclick={() => pickContact(String(c.id))}>{c.name}</button>
-							{/each}
-							<button type="button" role="menuitem" onclick={newContact}>{t('Novo contato…')}</button>
+				</p>
+			{/if}
+			{#if item.checklist.length || !readOnly}
+				<div class="checklist">
+					{#if item.checklist.length}<span class="cap">{t('Checklist')}</span>{/if}
+					{#each item.checklist as c (c.id)}
+						<div class="step">
+							<input
+								type="checkbox"
+								checked={c.done}
+								aria-label={c.title}
+								onchange={(e) => step('checkToggle', { id: c.id, done: e.currentTarget.checked ? 1 : 0 })}
+							/>
+							<span class:done={c.done}>{c.title}</span>
+							<button type="button" class="x" aria-label={t('Remover passo')} onclick={() => step('checkRemove', { id: c.id })}><Icon name="close" size={14} /></button>
 						</div>
-					{/if}
-					<button type="button" role="menuitem" class:cur={st === 'scheduled'} onclick={() => (sub = sub === 'scheduled' ? '' : 'scheduled')}>
-						<span class="chk">{st === 'scheduled' ? '✓' : ''}</span>{t(LIST_META.scheduled.label)} <span class="arrow">{sub === 'scheduled' ? '▾' : '▸'}</span>
-					</button>
-					{#if sub === 'scheduled'}
-						<div class="inline col">
-							<span class="cap">{t('Agendar para')}</span>
-							<input type="date" value={startsAt} onchange={(e) => { setStart(e.currentTarget.value); if (e.currentTarget.value) { st = 'scheduled'; contactId = ''; } }} />
-						</div>
+					{/each}
+					{#if !readOnly}
+						<input
+							class="newstep"
+							placeholder={t('Novo passo (Enter para adicionar)')}
+							bind:value={newStep}
+							onkeydown={(e) => {
+								if (e.key === 'Enter') {
+									e.preventDefault();
+									void addStep();
+								}
+							}}
+						/>
 					{/if}
 				</div>
 			{/if}
-		</div>
-		<label>
-			{t('Projeto')}
-			<select name="projectId" disabled={readOnly}>
-				<option value="">{t('Avulsa')}</option>
-				{#each projects as p (p.id)}
-					<option value={p.id} selected={item.projectId === p.id}>{p.name}</option>
-				{/each}
-			</select>
-		</label>
-		<GoalPicker kind="item" id={item.id} disabled={readOnly} />
-	</div>
-	</div>
-</form>
+			{#if dirty && !readOnly}
+				<div class="actions">
+					<button type="submit" disabled={busy}>{t('Salvar')}</button>
+					<button type="button" class="ghost" onclick={onclose}>{t('Cancelar')}</button>
+				</div>
+			{/if}
+			{#if error}<p class="error">{t.msg(error)}</p>{/if}
+{/snippet}
+
+{#snippet side()}
+			<PropPopover id="state" icon="state" label={t('Estado')} text={stateLabel} strong disabled={readOnly} open={panel === 'state'} ontoggle={() => toggle('state')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Estado')}>
+					{#each MENU_STATES as l (l)}
+						<button type="button" role="option" class="opt" aria-selected={st === l} onclick={() => pickState(l)}>
+							{t(LIST_META[l].label)}{#if st === l}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					{/each}
+					<button type="button" role="option" class="opt" aria-selected={st === 'waiting'} onclick={() => (ui.sub = sub === 'waiting' ? '' : 'waiting')}>
+						{t(LIST_META.waiting.label)}<span class="arrow" aria-hidden="true"><Icon name={sub === 'waiting' ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+					</button>
+					{#if sub === 'waiting'}
+						<div class="sub">
+							<span class="sec">{t('Aguardando com')}</span>
+							{#each contacts as c (c.id)}
+								<button type="button" role="option" class="opt" aria-selected={contactId === String(c.id)} onclick={() => pickContact(String(c.id))}>
+									<span class="dot ring" style:--c={c.color}></span>{c.name}
+								</button>
+							{/each}
+							<button type="button" role="option" class="opt" aria-selected="false" onclick={newContact}><Icon name="plus" size={14} /> {t('Novo contato…')}</button>
+						</div>
+					{/if}
+					<button type="button" role="option" class="opt" aria-selected={st === 'scheduled'} onclick={() => (ui.sub = sub === 'scheduled' ? '' : 'scheduled')}>
+						{t(LIST_META.scheduled.label)}<span class="arrow" aria-hidden="true"><Icon name={sub === 'scheduled' ? 'chevron-down' : 'chevron-right'} size={12} /></span>
+					</button>
+					{#if sub === 'scheduled'}
+						<div class="sub">
+							<span class="sec">{t('Agendar para')}</span>
+							<input
+								type="date"
+								value={startsAt}
+								aria-label={t('Agendar para')}
+								onchange={(e) => {
+									setStart(e.currentTarget.value);
+									if (e.currentTarget.value) {
+										st = 'scheduled';
+										setContactToken();
+									}
+								}}
+							/>
+						</div>
+					{/if}
+				</div>
+			</PropPopover>
+
+			<PropPopover id="tags" icon="tags" label={t('Tags')} value={tagSummary} disabled={readOnly} open={panel === 'tags'} ontoggle={() => toggle('tags')} onescape={() => closePanel()}>
+				<TagPicker bind:value={tagText} {areas} {contacts} {tags} />
+			</PropPopover>
+
+			{#if isSomeday || !!catId}
+				<CategoryPopover
+					catId={catId}
+					categories={somedayCategories}
+					show={more || isSomeday || !!catId || panel === 'category'}
+					open={panel === 'category'}
+					disabled={readOnly}
+					ontoggle={() => toggle('category')}
+					onescape={() => closePanel()}
+					onpick={(id) => { catId = id; closePanel(); }}
+					oncreate={newCategory}
+				/>
+			{/if}
+
+			{#if !isSomeday || !!execMode}
+			<PropPopover id="exec" icon="sequence" label={t('Execução')} value={execMode === 'sequential' ? t('Sequencial') : execMode === 'parallel' ? t('Paralela') : ''} extra show={more || isSomeday || !!execMode || panel === 'exec'} disabled={readOnly} open={panel === 'exec'} ontoggle={() => toggle('exec')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Execução')}>
+					<small class="sec">{t('Guardado para quando o item virar projeto.')}</small>
+					<button type="button" role="option" class="opt" aria-selected={execMode === ''} onclick={() => { execMode = ''; closePanel(); }}>
+						{t('Sem preferência')}{#if execMode === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					<button type="button" role="option" class="opt" aria-selected={execMode === 'parallel'} onclick={() => { execMode = 'parallel'; closePanel(); }}>
+						{t('Paralela')}{#if execMode === 'parallel'}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					<button type="button" role="option" class="opt" aria-selected={execMode === 'sequential'} onclick={() => { execMode = 'sequential'; closePanel(); }}>
+						{t('Sequencial')}{#if execMode === 'sequential'}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!minutes}
+			<PropPopover id="time" icon="time" label={t('Tempo')} value={timeSummary} disabled={readOnly} open={panel === 'time'} ontoggle={() => toggle('time')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Tempo')}>
+					<button type="button" role="option" class="opt" aria-selected={minutes === ''} onclick={() => { minutes = ''; closePanel(); }}>
+						{t('Sem estimativa')}{#if minutes === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					{#each timeOptions as o (o.value)}
+						<button type="button" role="option" class="opt" aria-selected={minutes === String(o.value)} onclick={() => { minutes = String(o.value); closePanel(); }}>
+							{minutesLabel(o.value, prefs().lang)}{#if minutes === String(o.value)}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					{/each}
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!energy}
+			<PropPopover id="energy" icon="energy" label={t('Energia')} value={energySummary} disabled={readOnly} open={panel === 'energy'} ontoggle={() => toggle('energy')} onescape={() => closePanel()}>
+				<div class="pbody" role="listbox" aria-label={t('Energia')}>
+					<button type="button" role="option" class="opt" aria-selected={energy === ''} onclick={() => { energy = ''; closePanel(); }}>
+						{t('Sem energia')}{#if energy === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					{#each ENERGIES as [v, name] (v)}
+						<button type="button" role="option" class="opt" aria-selected={energy === v} onclick={() => { energy = v; closePanel(); }}>
+							{t(name)}{#if energy === v}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					{/each}
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!dueAt}
+				<DuePopover
+					bind:value={dueAt}
+					format={prefs().dateFormat}
+					disabled={readOnly}
+					open={panel === 'due'}
+					ontoggle={() => toggle('due')}
+					onescape={() => closePanel()}
+					onclose={closePanel}
+				/>
+			{/if}
+
+			<PropPopover id="more" icon={undefined} label={t('Mais propriedades')} text="···" narrowOnly open={more} ontoggle={() => (ui.more = !more)} />
+
+			{#if !isSomeday || !!startsAt}
+			<PropPopover id="start" icon="start" label={st === 'waiting' ? t('Acompanhar') : t('Início')} value={dayLabel(startsAt, prefs().dateFormat)} extra show={more || !!startsAt || panel === 'start'} disabled={readOnly} open={panel === 'start'} ontoggle={() => toggle('start')} onescape={() => closePanel()}>
+				<div class="pbody pad">
+					<div class="quick">
+						{#each QUICK_DAYS as [name, n] (n)}
+							<button type="button" class="chip-btn" onclick={() => { setStart(quickDay(n)); closePanel(); }}>{t(name)}</button>
+						{/each}
+					</div>
+					<input type="date" data-autofocus value={startsAt} aria-label={st === 'waiting' ? t('Data para acompanhar') : t('Data de início')} onchange={(e) => setStart(e.currentTarget.value)} />
+					{#if startsAt}<button type="button" class="opt danger" onclick={() => { setStart(''); closePanel(); }}>{t('Remover data')}</button>{/if}
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!recValue}
+			<PropPopover id="repeat" icon="repeat" label={t('Repetir')} value={recValue ? recurrenceLabel(recValue, prefs().lang, prefs().dateFormat) : ''} extra show={more || !!recValue || panel === 'repeat'} disabled={readOnly} open={panel === 'repeat'} ontoggle={() => toggle('repeat')} onescape={() => closePanel()}>
+				<div class="pbody pad">
+					<div class="line">
+						<select bind:value={recUnit} data-autofocus aria-label={t('Repetir')}>
+							<option value="">{t('Não repetir')}</option>
+							<option value="daily">{t('Dias')}</option>
+							<option value="weekly">{t('Semanas')}</option>
+							<option value="monthly">{t('Meses')}</option>
+							<option value="yearly">{t('Anos')}</option>
+						</select>
+						{#if recUnit}<input type="number" min="1" max="365" bind:value={recEvery} aria-label={t('A cada')} class="num" />{/if}
+					</div>
+					{#if recUnit === 'weekly'}
+						<div class="line wd">
+							{#each WEEKDAY_LABELS as label, d (d)}
+								<button type="button" class="day" class:on={recDays.includes(d)} aria-pressed={recDays.includes(d)} onclick={() => toggleDay(d)}>{t(label)}</button>
+							{/each}
+						</div>
+					{/if}
+					{#if recUnit}
+						<label class="line"><input type="checkbox" bind:checked={recAfter} /> {t('Contar a partir da conclusão')}</label>
+						<label class="line">{t('Terminar em')} <input type="date" bind:value={recUntil} /></label>
+						<label class="line">{t('Repetir mais')} <input type="number" min="0" max="1000" bind:value={recCount} placeholder="∞" class="num" /> {t('vez(es)')}</label>
+					{/if}
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || !!projectId}
+			<PropPopover id="project" icon="project" label={t('Projeto')} value={projectSummary} extra show={more || !!projectSummary || panel === 'project'} disabled={readOnly} open={panel === 'project'} ontoggle={() => toggle('project')} onescape={() => closePanel()}>
+				{#if projects.length > 7}
+					<div class="phead"><input data-autofocus bind:value={projectQuery} placeholder={t('Buscar…')} aria-label={t('Projeto')} autocomplete="off" /></div>
+				{/if}
+				<div class="pbody" role="listbox" aria-label={t('Projeto')}>
+					<button type="button" role="option" class="opt" aria-selected={projectId === ''} onclick={() => { projectId = ''; closePanel(); }}>
+						{t('Avulsa')}{#if projectId === ''}<span class="chk" aria-hidden="true">✓</span>{/if}
+					</button>
+					{#each shownProjects as p (p.id)}
+						<button type="button" role="option" class="opt" aria-selected={projectId === String(p.id)} onclick={() => { projectId = String(p.id); closePanel(); }}>
+							{p.name}{#if projectId === String(p.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
+						</button>
+					{:else}
+						<p class="empty">{t('Sem resultados')}</p>
+					{/each}
+				</div>
+			</PropPopover>
+			{/if}
+
+			{#if !isSomeday || goalCurrent != null}
+			<GoalPopover
+				current={goalCurrent}
+				goals={goals}
+				show={more || goalCurrent != null || panel === 'goal'}
+				open={panel === 'goal'}
+				ontoggle={() => toggle('goal')}
+				onescape={() => closePanel()}
+				onpick={pickGoal}
+			/>
+			{/if}
+{/snippet}
+
+<EditorCard bind:form {areaColor} onsubmit={submit} onclose={ui.closeClicked} {main} {side} />
 
 <style>
-	.editor {
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-		padding: 0.75rem;
-		background: var(--surface-2);
-		border-radius: 0.5rem;
-		margin: 0.25rem 0 0.5rem;
+	.check {
+		flex: none;
+		margin: 0;
+		cursor: pointer;
 	}
-	.cols {
-		display: flex;
-		gap: 1rem;
-		align-items: flex-start;
-	}
-	.main {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-	.grid.side {
-		width: 13rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	@media (max-width: 700px) {
-		.cols {
-			flex-direction: column;
-		}
-		.grid.side {
-			width: 100%;
-		}
-	}
-	label {
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-		font-size: 0.75rem;
+	.refmark {
+		display: inline-flex;
 		color: var(--muted);
 	}
-	.statebox {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		gap: 0.2rem;
-	}
-	.trigger {
-		background: var(--bg);
-		color: var(--text);
-		border: 1px solid var(--border);
-		font: inherit;
-		font-size: 0.9rem;
-		padding: 0.45rem 0.6rem;
-		border-radius: 6px;
-		cursor: pointer;
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		text-align: left;
-	}
-	.menu {
-		position: absolute;
-		top: 100%;
-		right: 0;
-		z-index: 20;
-		min-width: 15rem;
-		margin-top: 0.2rem;
-		padding: 0.3rem;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 8px;
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
-		display: flex;
-		flex-direction: column;
-	}
-	.menu button[role='menuitem'] {
+	.fav {
 		all: unset;
+		display: inline-flex;
+		flex: none;
 		cursor: pointer;
-		box-sizing: border-box;
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.3rem 0.5rem;
-		font-size: 0.85rem;
-		color: var(--text);
-		border-radius: 4px;
-	}
-	.menu button[role='menuitem']:hover {
-		background: var(--surface-2);
-	}
-	.menu .cur {
-		font-weight: 600;
-	}
-	.chk {
-		width: 1rem;
-		color: var(--accent);
-	}
-	.arrow {
-		margin-left: auto;
 		color: var(--muted);
-	}
-	.mhead {
-		padding: 0.3rem 0.5rem 0.1rem;
-		font-size: 0.7rem;
-		font-style: italic;
-		color: var(--muted);
-	}
-	.inline {
-		display: flex;
-		gap: 0.3rem;
-		padding: 0.2rem 0.5rem 0.4rem 1.2rem;
-		align-items: center;
-	}
-	.inline.col {
-		flex-direction: column;
-		align-items: stretch;
-		padding-left: 1.5rem;
-	}
-	.wd {
-		flex-wrap: wrap;
-	}
-	.day {
-		padding: 0.1rem 0.4rem;
-		font-size: 0.72rem;
+		font-size: 1.05rem;
+		line-height: 1;
 		border-radius: 0.3rem;
 	}
-	.day.on {
-		background: var(--accent);
-		color: #fff;
+	.fav.on {
+		color: var(--star);
 	}
-	.cap {
-		font-size: 0.75rem;
-		color: var(--muted);
+	.fav:focus-visible {
+		outline: 2px solid var(--accent);
+	}
+	.links {
+		margin: 0;
+		font-size: 0.85rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.2rem 0.75rem;
+		overflow-wrap: anywhere;
 	}
 	.checklist {
 		display: flex;
 		flex-direction: column;
-		gap: 0.3rem;
+		gap: 0.25rem;
 	}
 	.step {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
+		font-size: 0.92rem;
 	}
 	.step span {
 		flex: 1;
@@ -473,21 +605,28 @@
 		text-decoration: line-through;
 		color: var(--muted);
 	}
-	.links {
-		margin: 0;
-		font-size: 0.8rem;
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.2rem 0.75rem;
-		overflow-wrap: anywhere;
+	.x {
+		all: unset;
+		cursor: pointer;
+		color: var(--muted);
+		padding: 0 0.35rem;
+		border-radius: 0.3rem;
 	}
-	.actions {
-		display: flex;
-		gap: 0.5rem;
+	.x:hover,
+	.x:focus-visible {
+		color: var(--text);
+		background: var(--surface-2);
 	}
-	.error {
-		color: var(--danger);
-		margin: 0;
-		font-size: 0.85rem;
+	.newstep {
+		background: transparent;
+		border: 0;
+		border-bottom: 1px solid transparent;
+		border-radius: 0;
+		padding: 0.25rem 0;
+		font-size: 0.9rem;
+	}
+	.newstep:focus {
+		outline: none;
+		border-bottom-color: var(--border);
 	}
 </style>
