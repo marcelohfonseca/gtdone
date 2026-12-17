@@ -213,6 +213,11 @@
 						<input type="number" name="retentionDays" min="0" max="3650" value={data.retentionDays} />
 						<small>{t('Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
 					</label>
+					<label class="field">
+						<span>{t('Lixeira: excluir automaticamente após (dias)')}</span>
+						<input type="number" name="trashRetentionDays" min="0" max="3650" value={data.trashRetentionDays} />
+						<small>{t('Padrão 30. Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
+					</label>
 				{/if}
 			</section>
 		{/each}

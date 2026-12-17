@@ -578,6 +578,25 @@ export function emptyTrash(db: DatabaseSync): number {
 	});
 }
 
+// Remove da lixeira o que está ali há mais de `days` dias (0 = guardar para sempre).
+// O carimbo é updated_at/completed_at do momento em que entrou na lixeira.
+export function purgeTrash(db: DatabaseSync, days: number, now = Date.now()): number {
+	if (!(days > 0)) return 0;
+	const cutoff = now - days * 86_400_000;
+	return tx(db, () => {
+		const removed = Number(
+			db.prepare("DELETE FROM items WHERE state = 'trash' AND updated_at < ?").run(cutoff).changes
+		);
+		// Projetos na lixeira há mais do prazo saem junto; ações concluídas ficam no Diário.
+		db.prepare(
+			`UPDATE items SET project_id = NULL, updated_at = ?
+			WHERE project_id IN (SELECT id FROM projects WHERE state = 'trash' AND completed_at < ?)`
+		).run(now, cutoff);
+		db.prepare("DELETE FROM projects WHERE state = 'trash' AND completed_at < ?").run(cutoff);
+		return removed;
+	});
+}
+
 // Remove do Diário o que foi concluído há mais de `days` dias (0 = guardar para sempre).
 export function purgeLogbook(db: DatabaseSync, days: number, now = Date.now()): number {
 	if (!(days > 0)) return 0;

@@ -1,5 +1,5 @@
 import { startOfTodayUtc } from '#lib/gtd/core.ts';
-import { activateScheduled, countItems, purgeLogbook } from '#lib/gtd/items.ts';
+import { activateScheduled, countItems, purgeLogbook, purgeTrash } from '#lib/gtd/items.ts';
 import { getSetting, listNamed, listSomedayCategories } from '#lib/gtd/organize.ts';
 import { activateScheduledProjects, listProjects } from '#lib/gtd/projects.ts';
 import { goalIdsByTarget, listGoals } from '#lib/gtd/goals.ts';
@@ -16,6 +16,7 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 	activateScheduled(db, today);
 	activateScheduledProjects(db, today);
 	purgeLogbook(db, Number(getSetting(db, 'logbook.retentionDays') ?? 0));
+	purgeTrash(db, Number(getSetting(db, 'trash.retentionDays') ?? 30));
 	const prefs = loadPreferences(db);
 	const areas = listNamed(db, 'areas');
 	const filter = loadViewFilter(

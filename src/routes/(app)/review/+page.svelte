@@ -32,6 +32,24 @@
 	};
 	let drafts = $state<Record<number, string>>({});
 	let errors = $state<Record<number, string>>({});
+	// Varredura mental (fase da Entrada): lista de gatilhos do GTD, colapsável.
+	let triggersOpen = $state(false);
+	const TRIGGERS: string[] = [
+		'Projetos começados e não terminados',
+		'Projetos que devem ser começados',
+		'Ligações a fazer ou devolver',
+		'Emails e mensagens a enviar ou responder',
+		'Casa: consertos, manutenção, compras',
+		'Saúde: consultas, exames, remédios',
+		'Finanças: contas, impostos, seguros',
+		'Família: pendências com cada um',
+		'Trabalho: pendências com colegas e com a chefia',
+		'Compromissos que precisei adiar',
+		'Aprendizado: cursos, leituras, aulas',
+		'Viagens a planejar',
+		'Se eu tivesse coragem… (o que eu faria?)',
+		'Coletas e doações para fazer'
+	];
 
 	async function addNext(id: number) {
 		const title = (drafts[id] ?? '').trim();
@@ -87,6 +105,32 @@
 <p class="muted">{t(copy[1])}</p>
 
 {#if data.name === 'projects'}
+	{#if data.horizons.goals.length || data.horizons.areas.length}
+		<section class="horizons">
+			<h2>{t('Horizontes: áreas e objetivos')}</h2>
+			<ul>
+				{#each data.horizons.goals as g (g.id)}
+					<li class="warn-line">
+						<a href={`/goals/${g.id}`}>{g.name}</a>
+						{#if g.linkCount === 0}
+							<span class="chip warn">{t('sem projetos nem ações vinculados')}</span>
+						{/if}
+						{#if g.dueAt != null && g.dueAt < data.today + 30 * 86_400_000}
+							{@const gdue = dueInfo(g.dueAt, data.today, { format: prefs().dateFormat, lang: prefs().lang })}
+							<span class="chip" class:late={gdue?.late}>{t('Prazo')}: {gdue?.text}</span>
+						{/if}
+					</li>
+				{/each}
+				{#each data.horizons.areas as a (a.id)}
+					<li class="warn-line">
+						<a href={`/tags/areas/${a.id}`}>!{a.name}</a>
+						<span class="chip warn">{t('área sem ações abertas nem projetos')}</span>
+					</li>
+				{/each}
+			</ul>
+			<p class="muted small">{t('Olhar semanal para os níveis acima da pista: metas ainda fazem sentido? Áreas paradas merecem um projeto ou podem ser arquivadas?')}</p>
+		</section>
+	{/if}
 	<ul>
 		{#each data.reviewProjects as p (p.id)}
 			{@const due = dueInfo(p.dueAt, data.today, {
@@ -177,6 +221,26 @@
 		<p class="muted">{t('Você pode concluir mesmo sem alterar nada. A revisão serve para recuperar confiança no sistema, não para atingir uma lista perfeita.')}</p>
 	</section>
 {:else}
+	{#if data.name === 'inbox'}
+		<section class="triggers">
+			<button
+				type="button"
+				class="trigger-toggle"
+				aria-expanded={triggersOpen}
+				onclick={() => (triggersOpen = !triggersOpen)}
+			>
+				<Icon name={triggersOpen ? 'chevron-down' : 'chevron-right'} size={14} />
+				{t('Varredura mental (lista de gatilhos)')}
+			</button>
+			{#if triggersOpen}
+				<ul class="trigger-list">
+					{#each TRIGGERS as tg (tg)}
+						<li>{t(tg)}</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+	{/if}
 	<ItemList
 		items={data.items}
 		today={data.today}
@@ -304,6 +368,68 @@
 	}
 	.warn.small {
 		font-size: 0.82rem;
+	}
+	/* Varredura mental: gatilhos colapsáveis acima da Entrada. */
+	.triggers {
+		margin-bottom: 0.75rem;
+	}
+	.trigger-toggle {
+		all: unset;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		cursor: pointer;
+		padding: 0.3rem 0.5rem;
+		border-radius: 0.4rem;
+		color: var(--accent);
+		font-size: 0.9rem;
+	}
+	.trigger-toggle:hover {
+		background: var(--surface-2);
+	}
+	.trigger-list {
+		margin: 0.35rem 0 0;
+		padding: 0.5rem 0.75rem 0.5rem 1.1rem;
+		background: var(--surface-2);
+		border-radius: 0.5rem;
+		list-style: disc;
+		font-size: 0.88rem;
+		color: var(--muted);
+		columns: 2;
+		column-gap: 1.5rem;
+	}
+	.trigger-list li {
+		break-inside: avoid;
+		padding: 0.15rem 0;
+	}
+	@media (max-width: 700px) {
+		.trigger-list {
+			columns: 1;
+		}
+	}
+	/* Horizontes da revisão: objetivos estagnados e áreas silenciosas. */
+	.horizons {
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		padding: 0.75rem 0.9rem;
+		margin-bottom: 1rem;
+	}
+	.horizons h2 {
+		margin: 0 0 0.4rem;
+		font-size: 0.95rem;
+	}
+	.horizons ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.warn-line {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.2rem 0;
 	}
 	.nav {
 		display: flex;
