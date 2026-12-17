@@ -465,5 +465,12 @@ export const EN_UI: Record<string, string> = {
 	Lixeira: 'Trash',
 	Pular: 'Skip',
 	'Aguardando com (nome da pessoa):': 'Waiting with (person name):',
-	'Escolha o projeto…': 'Choose the project…'
+	'Escolha o projeto…': 'Choose the project…',
+
+	// Segmentação do painel de preferências
+	'Idioma e formato': 'Language and format',
+	'Listas e visualizações': 'Lists and views',
+	'Histórico e lixeira': 'History and trash',
+	'Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.':
+		'Turning off hides the list from the sidebar menu; existing items and boards are kept.'
 };
