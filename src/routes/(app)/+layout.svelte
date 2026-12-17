@@ -703,6 +703,11 @@
 		--row-font: 0.98rem;
 		--row-gap: 0.55rem;
 	}
+	/* A barra de rolagem tem espaço reservado sempre: conteúdo que cruza o fundo
+	   da página não muda a largura útil da janela (nada "anda" ao trocar de aba). */
+	:global(html) {
+		scrollbar-gutter: stable;
+	}
 	:global(:root[data-theme='light']) {
 		--bg: #f6f7f9;
 		--surface: #ffffff;
