@@ -64,7 +64,6 @@ Semântica GTD essencial: Inbox = captura sem classificação (a área filtrada 
 
 ## Pendências conhecidas
 
-- Bug de densidade relatado, ainda não reproduzido/resolvido. Anotar sintoma e passos para reproduzir quando o usuário observar de novo (a preferência `density` aplica `data-density` no `<html>` via hooks e layout).
 - Implantação na máquina real: serviço systemd, VPN/HTTPS e backup externo conforme `docs/OPERACAO.md`, com restauração validada em instalação limpa.
 - IA/MCP: avaliado e adiado; só entram com consentimento explícito por recurso, escopo de leitura/escrita declarado e aviso do que é enviado ao provedor.
 
