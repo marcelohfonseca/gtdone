@@ -32,6 +32,7 @@ data-docker/
 
 # Referências visuais locais; não publicar imagens de templates
 template/
+exemple/
 
 # Config local do opencode/ai-memory (MCP aponta para servidor da máquina)
 opencode.jsonc
