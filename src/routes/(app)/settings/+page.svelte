@@ -46,7 +46,7 @@
 		},
 		{
 			id: 'region',
-			label: 'Idioma e região',
+			label: 'Idioma e formato',
 			fields: [
 				{ key: 'lang', label: 'Idioma', options: [['pt-BR', 'Português (Brasil)'], ['en-US', 'English (US)']] },
 				{ key: 'dateFormat', label: 'Formato de data', options: [['dmy', '02/11/2026 (dia/mês/ano)'], ['mdy', '11/02/2026 (mês/dia/ano)'], ['ymd', '2026-11-02 (ISO)']] },
@@ -59,7 +59,9 @@
 			label: 'Fluxo de trabalho',
 			fields: [
 				{ key: 'rapidEntry', label: 'Entrada rápida', options: [['show', 'Mostrar'], ['hide', 'Ocultar']] },
-				{ key: 'completedPosition', label: 'Itens concluídos em projetos', options: [['bottom', 'Mover para o fim da lista'], ['inplace', 'Manter na posição']] }
+				{ key: 'completedPosition', label: 'Itens concluídos em projetos', options: [['bottom', 'Mover para o fim da lista'], ['inplace', 'Manter na posição']] },
+				{ key: 'inboxArea', label: 'Entrada e áreas', hint: 'Ao mover da Entrada com uma área filtrada.', options: [['keep', 'Mover sem atribuir área'], ['assign', 'Atribuir à área atual']] },
+				{ key: 'unassignedUnderFilter', label: 'Filtro global de área', options: [['hidden', 'Ocultar itens sem área'], ['visible', 'Manter itens sem área visíveis']] }
 			]
 		},
 		{
@@ -68,24 +70,23 @@
 			fields: [
 				{ key: 'counts', label: 'Contadores', hint: 'Padrão mostra Entrada, Aguardando, Foco e itens vencidos em Projetos.', options: [['attention', 'Padrão'], ['all', 'Mostrar todos']] },
 				{ key: 'focusPosition', label: 'Posição do Foco', options: [['top', 'Topo'], ['bottom', 'Abaixo das listas']] },
-				{ key: 'reference', label: 'Referência', options: [['show', 'Mostrar'], ['hide', 'Ocultar']] },
-				{ key: 'later', label: 'Depois', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'sequentialSidebar', label: 'Projetos sequenciais na barra', options: [['on', 'Mostrar'], ['off', 'Ocultar']] }
 			]
 		},
 		{
-			id: 'advanced',
-			label: 'Avançado',
+			id: 'lists',
+			label: 'Listas e visualizações',
 			fields: [
-				{ key: 'inboxArea', label: 'Entrada e áreas', hint: 'Ao mover da Entrada com uma área filtrada.', options: [['keep', 'Mover sem atribuir área'], ['assign', 'Atribuir à área atual']] },
-				{ key: 'unassignedUnderFilter', label: 'Filtro global de área', options: [['hidden', 'Ocultar itens sem área'], ['visible', 'Manter itens sem área visíveis']] }
+				{ key: 'reference', label: 'Referência', options: [['show', 'Mostrar'], ['hide', 'Ocultar']] },
+				{ key: 'later', label: 'Depois', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] }
 			]
 		},
 		{ id: 'shortcuts', label: 'Atalhos', fields: [] },
-		{ id: 'data', label: 'Dados e integrações', fields: [] }
+		{ id: 'data', label: 'Dados', fields: [] },
+		{ id: 'integrations', label: 'Integrações', fields: [] }
 	];
 
 	let tab = $state('appearance');
@@ -127,6 +128,27 @@
 				<small>{t('Arquivos grandes exigem aumentar')} <code>BODY_SIZE_LIMIT</code> {t('do servidor Node.')}</small>
 			</section>
 
+			<section>
+				<h3>{t('Histórico e lixeira')}</h3>
+				<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })}>
+					<label class="field">
+						<span>{t('Diário: apagar concluídos há mais de (dias)')}</span>
+						<input type="number" name="retentionDays" min="0" max="3650" value={data.retentionDays} />
+						<small>{t('Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
+					</label>
+					<label class="field">
+						<span>{t('Lixeira: excluir automaticamente após (dias)')}</span>
+						<input type="number" name="trashRetentionDays" min="0" max="3650" value={data.trashRetentionDays} />
+						<small>{t('Padrão 30. Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
+					</label>
+					<button type="submit">{t('Salvar')}</button>
+				</form>
+				{#if form?.section === 'prefs' && form.error}<p class="error">{t.msg(form.error)}</p>{/if}
+				{#if form?.section === 'prefs' && form.ok}<p class="ok">{t('Salvo.')}</p>{/if}
+			</section>
+		</div>
+	{:else if tab === 'integrations'}
+		<div class="data">
 			<section>
 				<h3>{t('Captura por email')}</h3>
 				<small>{t('Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON')} <code>{'{from, subject, text}'}</code> {t('para')} <code>/api/inbound-email</code> {t('com o cabeçalho')} <code>Authorization: Bearer &lt;token&gt;</code>. {t('Assunto vira título, corpo vira notas, em Entrada.')}</small>
@@ -184,7 +206,7 @@
 		</div>
 	{/if}
 
-	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data'}>
+	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
 		{#each TABS as tb (tb.id)}
 			<section hidden={tab !== tb.id}>
 				{#if tb.id === 'appearance'}
@@ -207,12 +229,8 @@
 						{#if f.hint}<small>{t(f.hint)}</small>{/if}
 					</label>
 				{/each}
-				{#if tb.id === 'workflow'}
-					<label class="field">
-						<span>{t('Diário: apagar concluídos há mais de (dias)')}</span>
-						<input type="number" name="retentionDays" min="0" max="3650" value={data.retentionDays} />
-						<small>{t('Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.')}</small>
-					</label>
+				{#if tb.id === 'lists'}
+					<small>{t('Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.')}</small>
 				{/if}
 			</section>
 		{/each}
@@ -240,7 +258,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.2rem;
-		min-width: 10rem;
+		/* Largura fixa: o negrito da aba ativa não pode alargar a coluna
+		   e empurrar a caixa de conteúdo de um lado para o outro. */
+		width: 13rem;
+		flex: none;
 	}
 	nav button {
 		text-align: left;
@@ -255,9 +276,10 @@
 		background: var(--surface-2);
 		font-weight: 600;
 	}
+	/* Largura única da coluna de conteúdo: todas as abas alinham igual ao lado do menu. */
 	form {
 		flex: 1;
-		max-width: 28rem;
+		max-width: 32rem;
 	}
 	section {
 		display: flex;
@@ -328,13 +350,10 @@
 	}
 	.data {
 		flex: 1;
-		max-width: 36rem;
+		max-width: 32rem;
 		display: flex;
 		flex-direction: column;
 		gap: 1.5rem;
-	}
-	.data section {
-		gap: 0.6rem;
 	}
 	.data form {
 		display: flex;

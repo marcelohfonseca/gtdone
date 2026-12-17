@@ -19,10 +19,10 @@ import { startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 describe('estimativas de tempo', () => {
 	it('oferece a escala de estimativas solicitada', () => {
 		expect(TIME_OPTIONS.map((o) => o.value)).toEqual([
-			5, 15, 30, 60, 120, 240, 1440, 2880, 4320, 10080, 20160, 30240
+			2, 5, 15, 30, 60, 120, 240, 1440, 2880, 4320, 10080, 20160, 30240
 		]);
 		expect(TIME_OPTIONS.map((o) => o.label)).toEqual([
-			'5 min', '15 min', '30 min', '1 h', '2 h', '4 h', '1 d', '2 d', '3 d', '1 wk', '2 wk', '3+ wk'
+			'2 min', '5 min', '15 min', '30 min', '1 h', '2 h', '4 h', '1 d', '2 d', '3 d', '1 wk', '2 wk', '3+ wk'
 		]);
 	});
 

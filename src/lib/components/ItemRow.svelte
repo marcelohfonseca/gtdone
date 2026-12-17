@@ -124,7 +124,7 @@
 	{#if showArea && areaName}<span class="chip tag" class:tinted={areaColor} style:--tint={areaColor} title={t('Área')}>!{areaName}</span>{/if}
 	{#if item.contactName}<span class="chip tag" class:tinted={contactColor} style:--tint={contactColor} title={t('Pessoa')}>@{item.contactName}</span>{/if}
 	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)} title={t('Contexto')}>#{tag}</span>{/each}
-	{#if item.minutes}<span class="muted small">{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
+	{#if item.minutes}<span class="muted small" class:two={item.minutes <= 2}>{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
 	{#if due}<span class="due" class:late={due.late}>{due.text}</span>{/if}
 	{#if !archived}
 		<button
@@ -259,6 +259,11 @@
 	}
 	.small {
 		font-size: 0.8rem;
+	}
+	/* Regra dos 2 minutos: destacada para ser resolvida na hora, não arquivada. */
+	.two {
+		color: var(--accent);
+		font-weight: 600;
 	}
 	.ico,
 	.note-ico {

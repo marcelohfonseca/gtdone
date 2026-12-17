@@ -428,5 +428,51 @@ export const EN_UI: Record<string, string> = {
 	'Email de teste enviado.': 'Test email sent.',
 
 	// Calendário
-	Agenda: 'Schedule'
+	Agenda: 'Schedule',
+
+	// Fluxo de trabalho (regra dos 2 minutos, horizontes, varredura, processar)
+	'{n} ação(ões) de 2 min — faça agora e marque ✓': '{n} 2-min action(s) — do them now and mark ✓',
+	'Lixeira: excluir automaticamente após (dias)': 'Trash: delete automatically after (days)',
+	'Padrão 30. Use 0 para guardar tudo. A limpeza é permanente e roda ao abrir o app.':
+		'Defaults to 30. Use 0 to keep everything. The purge is permanent and runs when the app opens.',
+	'Horizontes: áreas e objetivos': 'Horizons: areas and goals',
+	'sem projetos nem ações vinculados': 'no linked projects or actions',
+	'área sem ações abertas nem projetos': 'area with no open actions or projects',
+	'Olhar semanal para os níveis acima da pista: metas ainda fazem sentido? Áreas paradas merecem um projeto ou podem ser arquivadas?':
+		'A weekly look above the runway: do the goals still make sense? Quiet areas deserve a project or can be archived.',
+	'Varredura mental (lista de gatilhos)': 'Mind sweep (trigger list)',
+	'Projetos começados e não terminados': 'Projects started but not finished',
+	'Projetos que devem ser começados': 'Projects that should be started',
+	'Ligações a fazer ou devolver': 'Calls to make or return',
+	'Emails e mensagens a enviar ou responder': 'Emails and messages to send or answer',
+	'Casa: consertos, manutenção, compras': 'Home: repairs, maintenance, purchases',
+	'Saúde: consultas, exames, remédios': 'Health: appointments, exams, medication',
+	'Finanças: contas, impostos, seguros': 'Finances: bills, taxes, insurance',
+	'Família: pendências com cada um': 'Family: pending matters with each one',
+	'Trabalho: pendências com colegas e com a chefia': 'Work: pending matters with colleagues and management',
+	'Compromissos que precisei adiar': 'Commitments I had to postpone',
+	'Aprendizado: cursos, leituras, aulas': 'Learning: courses, reading, classes',
+	'Viagens a planejar': 'Trips to plan',
+	'Se eu tivesse coragem… (o que eu faria?)': 'If I had the courage… (what would I do?)',
+	'Coletas e doações para fazer': 'Errands and donations to make',
+	'Processar a Entrada': 'Process the Inbox',
+	Processar: 'Process',
+	'Entrada esvaziada.': 'Inbox emptied.',
+	'← Voltar para a Entrada': '← Back to the Inbox',
+	'Restam {n}': '{n} left',
+	'Aguardando com…': 'Waiting with…',
+	'Projeto…': 'Project…',
+	Lixeira: 'Trash',
+	Pular: 'Skip',
+	'Aguardando com (nome da pessoa):': 'Waiting with (person name):',
+	'Escolha o projeto…': 'Choose the project…',
+
+	// Segmentação do painel de preferências
+	'Idioma e formato': 'Language and format',
+	'Listas e visualizações': 'Lists and views',
+	'Histórico e lixeira': 'History and trash',
+	'Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.':
+		'Turning off hides the list from the sidebar menu; existing items and boards are kept.',
+	Dados: 'Data',
+	Integrações: 'Integrations'
 };

@@ -2,6 +2,7 @@ import { daysBetween, parseDateInput, parseRecurrence, startOfTodayUtc, toDateIn
 import { translate } from '#lib/i18n/index.ts';
 
 export const TIME_OPTIONS = [
+	{ value: 2, label: '2 min' },
 	{ value: 5, label: '5 min' },
 	{ value: 15, label: '15 min' },
 	{ value: 30, label: '30 min' },

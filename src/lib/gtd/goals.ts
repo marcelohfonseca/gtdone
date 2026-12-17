@@ -86,6 +86,15 @@ export function getGoal(db: DatabaseSync, id: number): Goal {
 	return map(r);
 }
 
+// Revisão semanal (horizontes): objetivos ativos sem nenhum vínculo (estagnados)
+// ou com prazo vencido/próximo (janela de 30 dias).
+export function horizonGoals(db: DatabaseSync, today: number, area: number | 'none' | null = null): Goal[] {
+	const soon = today + 30 * 86_400_000;
+	return listGoals(db, ['active'], area).filter(
+		(g) => g.linkCount === 0 || (g.dueAt != null && g.dueAt < soon)
+	);
+}
+
 export function createGoal(db: DatabaseSync, input: GoalInput): number {
 	const now = Date.now();
 	return Number(

@@ -76,6 +76,8 @@
 	}
 
 	const inactiveList = $derived(data.list === 'later' || data.list === 'someday');
+	// Regra dos 2 minutos na Entrada: itens estimados em até 2 min pedem execução imediata.
+	const twoMin = $derived(data.list === 'inbox' ? data.items.filter((i) => i.minutes != null && i.minutes <= 2) : []);
 	const groupBy = $derived.by(() => {
 		if (data.list === 'focus') return 'focus';
 		if (data.list === 'waiting') return 'contact';
@@ -93,6 +95,12 @@
 
 <h1 class="titled"><Icon name={data.list} size={24} />{t(data.meta.label)}</h1>
 <p class="subtitle">{t(data.meta.subtitle)}</p>
+
+{#if data.list === 'inbox' && data.items.length}
+	<p class="process-row">
+		<a class="process" href="/process"><Icon name="play" size={14} />{t('Processar')} ({data.items.length})</a>
+	</p>
+{/if}
 
 {#if data.list === 'focus'}
 	<div class="grouping" role="tablist" aria-label={t('O que exibir')}>
@@ -179,7 +187,14 @@
 {/if}
 
 {#if data.list === 'inbox' && data.items.length}
-	<p class="tip">{t('Dica: se leva menos de 2 minutos, faça agora; senão mova para a lista certa.')}</p>
+	{#if twoMin.length}
+		<p class="tip two-min">
+			<Icon name="play" size={14} />
+			{t('{n} ação(ões) de 2 min — faça agora e marque ✓', { n: twoMin.length })}
+		</p>
+	{:else}
+		<p class="tip">{t('Dica: se leva menos de 2 minutos, faça agora; senão mova para a lista certa.')}</p>
+	{/if}
 {/if}
 
 <ItemList
@@ -203,6 +218,24 @@
 	.subtitle {
 		color: var(--muted);
 		font-size: 0.9rem;
+	}
+	/* Atalho para o modo de esclarecimento guiado da Entrada. */
+	.process-row {
+		margin: 0.5rem 0 0;
+	}
+	.process {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.3rem 0.8rem;
+		border: 1px solid var(--accent);
+		border-radius: 999px;
+		text-decoration: none;
+		color: var(--accent);
+		font-size: 0.88rem;
+	}
+	.process:hover {
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
 	}
 	.grouping {
 		display: flex;
@@ -228,6 +261,13 @@
 		padding: 0.5rem 0.75rem;
 		border-radius: 0.5rem;
 		font-size: 0.85rem;
+	}
+	/* Convite da regra dos 2 minutos: discreto, mas em destaque. */
+	.two-min {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		color: var(--accent);
 	}
 	.error {
 		color: var(--danger);

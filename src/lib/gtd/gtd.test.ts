@@ -18,6 +18,7 @@ import {
 	deleteItemPermanently,
 	emptyTrash,
 	purgeLogbook,
+	purgeTrash,
 	addChecklistEntry,
 	toggleChecklistEntry,
 	duplicateItem,
@@ -374,6 +375,28 @@ describe('projetos e encerramento', () => {
 		expect(purgeLogbook(db, 0)).toBe(0);
 		expect(purgeLogbook(db, 30)).toBe(1);
 		expect(listItems(db, 'logbook').map((i) => i.id)).toEqual([fresh]);
+	});
+
+	it('retenção da lixeira remove o antigo e mantém o recente', () => {
+		const db = memDb();
+		const old = captureItem(db, { title: 'old' }, TODAY);
+		const fresh = captureItem(db, { title: 'fresh' }, TODAY);
+		trashItem(db, old);
+		trashItem(db, fresh);
+		// o antigo entrou há 40 dias; o recente, agora
+		db.prepare('UPDATE items SET updated_at = ? WHERE id = ?').run(Date.now() - 40 * DAY, old);
+		expect(purgeTrash(db, 0)).toBe(0);
+		expect(purgeTrash(db, 30)).toBe(1);
+		expect(listItems(db, 'trash').map((i) => i.id)).toEqual([fresh]);
+		// projeto na lixeira há mais do prazo sai junto; a concluída fica no Diário
+		const pid = createProject(db, { name: 'P' }, TODAY);
+		const done = captureItem(db, { title: 'feita', projectId: pid, state: 'next' }, TODAY);
+		completeItem(db, done);
+		trashProject(db, pid);
+		db.prepare('UPDATE projects SET completed_at = ? WHERE id = ?').run(Date.now() - 40 * DAY, pid);
+		expect(purgeTrash(db, 30)).toBe(0);
+		expect(() => getProject(db, pid)).toThrow(GtdError);
+		expect(getItem(db, done)).toMatchObject({ state: 'completed', projectId: null });
 	});
 
 	it('aplica operações em lote atomicamente', () => {
