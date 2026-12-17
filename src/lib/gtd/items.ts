@@ -211,7 +211,9 @@ function setTags(db: DatabaseSync, itemId: number, tags: unknown) {
 	}
 }
 
-function tx<T>(db: DatabaseSync, fn: () => T): T {
+// Transação nest-safe (reuso em projects/goals/kanban/actions): dentro de outra
+// transação apenas executa; fora, embrulha com rollback antes do rethrow.
+export function tx<T>(db: DatabaseSync, fn: () => T): T {
 	if (db.isTransaction) return fn();
 	db.exec('BEGIN;');
 	try {
@@ -545,7 +547,12 @@ export function reorderItems(db: DatabaseSync, ids: number[]): void {
 			.all(...ids);
 		if (rows.length !== new Set(ids).size) throw new GtdError('itens inválidos');
 		let positions = rows.map((r) => Number(r.position)).sort((a, b) => a - b);
-		if (new Set(positions).size !== positions.length) positions = ids.map((_, i) => i);
+		if (new Set(positions).size !== positions.length) {
+			// Dados já inconsistentes: em vez de colidir do zero, redistribui a partir
+			// da menor posição do conjunto.
+			const base = positions[0] ?? 0;
+			positions = ids.map((_, i) => base + i);
+		}
 		ids.forEach((id, i) => {
 			db.prepare('UPDATE items SET position = ? WHERE id = ?').run(positions[i], id);
 		});
@@ -575,15 +582,17 @@ export function emptyTrash(db: DatabaseSync): number {
 export function purgeLogbook(db: DatabaseSync, days: number, now = Date.now()): number {
 	if (!(days > 0)) return 0;
 	const cutoff = now - days * 86_400_000;
-	const removed = Number(
-		db.prepare("DELETE FROM items WHERE state = 'completed' AND completed_at < ?").run(cutoff).changes
-	);
-	// Projetos concluídos antigos saem junto, desde que nenhuma ação ainda aponte para eles.
-	db.prepare(
-		`DELETE FROM projects WHERE state = 'completed' AND completed_at < ?
-		AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id = projects.id)`
-	).run(cutoff);
-	return removed;
+	return tx(db, () => {
+		const removed = Number(
+			db.prepare("DELETE FROM items WHERE state = 'completed' AND completed_at < ?").run(cutoff).changes
+		);
+		// Projetos concluídos antigos saem junto, desde que nenhuma ação ainda aponte para eles.
+		db.prepare(
+			`DELETE FROM projects WHERE state = 'completed' AND completed_at < ?
+			AND NOT EXISTS (SELECT 1 FROM items i WHERE i.project_id = projects.id)`
+		).run(cutoff);
+		return removed;
+	});
 }
 
 export const BULK_OPS = [

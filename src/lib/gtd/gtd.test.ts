@@ -25,7 +25,7 @@ import {
 } from './items.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
 import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas, deleteProjectPermanently } from './projects.ts';
-import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, setNamedColor, resolveTagField, createSomedayCategory } from './organize.ts';
+import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, renameNamed, setNamedColor, resolveTagField, createSomedayCategory } from './organize.ts';
 import { GtdError, parseDateInput, advanceDate, parseRecurrence } from './core.ts';
 
 const TODAY = Date.UTC(2025, 5, 10);
@@ -390,6 +390,22 @@ describe('projetos e organização', () => {
 		expect(() => parseDateInput('2025-02-30')).toThrow(GtdError);
 		expect(parseDateInput('')).toBeNull();
 		expect(parseTagNames('a, A ,#b')).toEqual(['a', 'b']);
+	});
+
+	it('rejeita vírgula no nome de área/tag/pessoa e reordena com posições duplicadas', () => {
+		const db = memDb();
+		// A vírgula quebraria o round-trip dos campos de tags.
+		expect(() => createNamed(db, 'tags', 'a,b')).toThrow('vírgulas');
+		const area = createNamed(db, 'areas', 'Casa');
+		expect(() => renameNamed(db, 'areas', area, 'Casa, Quintal')).toThrow('vírgulas');
+
+		const a = captureItem(db, { title: 'a', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'b', state: 'next' }, TODAY);
+		// Dados já inconsistentes: o fallback redistribui a partir da menor posição, sem pular para o topo.
+		db.prepare('UPDATE items SET position = 5 WHERE id IN (?, ?)').run(a, b);
+		reorderItems(db, [b, a]);
+		expect(getItem(db, b).position).toBe(5);
+		expect(getItem(db, a).position).toBe(6);
 	});
 });
 

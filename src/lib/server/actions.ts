@@ -18,6 +18,7 @@ import {
 	setKind,
 	setStarred,
 	trashItem,
+	tx,
 	updateItem,
 	type ItemInput,
 	type ViewFilter
@@ -230,20 +231,24 @@ function readTarget(fd: FormData): LinkTarget {
 
 export const appActions = {
 	capture: act((db, fd, ev, today) => {
-		const input = readItemInput(fd);
-		if (typeof input.tags === 'string') {
-			const split = resolveTagField(db, input.tags);
-			input.tags = split.tags;
-			if (input.areaId === undefined && split.areaId !== null) input.areaId = split.areaId;
-			if (input.contactId === undefined && split.contactId !== null) input.contactId = split.contactId;
-		}
-		if (fd.get('quick') === '1') applyQuickAdd(db, input, today);
-		// A área filtrada só classifica a captura quando a preferência "Inbox e
-		// áreas" pede; o padrão mantém a Entrada sem classificação.
-		if (input.areaId === undefined && loadPreferences(db).inboxArea === 'assign') {
-			input.areaId = validAreaOfFilter(db, ev);
-		}
-		captureItem(db, input, today);
+		// Cadastros criados pelas tags (resolveTagField) e a captura em si
+		// compartilham a transação: falha no item não deixa área/tag órfã.
+		tx(db, () => {
+			const input = readItemInput(fd);
+			if (typeof input.tags === 'string') {
+				const split = resolveTagField(db, input.tags);
+				input.tags = split.tags;
+				if (input.areaId === undefined && split.areaId !== null) input.areaId = split.areaId;
+				if (input.contactId === undefined && split.contactId !== null) input.contactId = split.contactId;
+			}
+			if (fd.get('quick') === '1') applyQuickAdd(db, input, today);
+			// A área filtrada só classifica a captura quando a preferência "Inbox e
+			// áreas" pede; o padrão mantém a Entrada sem classificação.
+			if (input.areaId === undefined && loadPreferences(db).inboxArea === 'assign') {
+				input.areaId = validAreaOfFilter(db, ev);
+			}
+			captureItem(db, input, today);
+		});
 	}),
 	edit: act((db, fd, _ev, today) => {
 		const input = readItemInput(fd);
@@ -256,11 +261,14 @@ export const appActions = {
 		updateItem(db, reqId(fd), input, today);
 	}),
 	move: act((db, fd, ev, today) => {
-		const starts = has(fd, 'startsAt') ? parseDateInput(fd.get('startsAt')) : undefined;
-		const id = reqId(fd);
-		const fromInbox = getItem(db, id).state === 'inbox';
-		moveItem(db, id, String(fd.get('state') ?? ''), today, starts);
-		assignCurrentArea(db, ev, id, fromInbox);
+		// A mudança de lista e a área herdada ("Inbox e áreas") são atômicas.
+		tx(db, () => {
+			const starts = has(fd, 'startsAt') ? parseDateInput(fd.get('startsAt')) : undefined;
+			const id = reqId(fd);
+			const fromInbox = getItem(db, id).state === 'inbox';
+			moveItem(db, id, String(fd.get('state') ?? ''), today, starts);
+			assignCurrentArea(db, ev, id, fromInbox);
+		});
 	}),
 	complete: act((db, fd, _ev, today) => completeItem(db, reqId(fd), today)),
 	duplicate: act((db, fd, _ev, today) => duplicateItem(db, reqId(fd), today)),

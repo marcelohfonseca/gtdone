@@ -1,7 +1,7 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { GtdError, startOfTodayUtc } from './core.ts';
 import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
-import { type ViewFilter, NO_FILTER, getItem, restoreItem } from './items.ts';
+import { type ViewFilter, NO_FILTER, getItem, restoreItem, tx } from './items.ts';
 
 export const PROJECT_STATES = ['active', 'later', 'scheduled', 'someday'] as const;
 export type ProjectState = (typeof PROJECT_STATES)[number];
@@ -128,37 +128,39 @@ function setTags(db: DatabaseSync, id: number, tags: unknown) {
 }
 
 export function createProject(db: DatabaseSync, input: ProjectInput, today: number): number {
-	const name = String(input.name ?? '').trim();
-	if (!name) throw new GtdError('informe o nome do projeto');
-	const startsAt = input.startsAt ?? null;
-	const state = resolveState(String(input.state ?? 'active'), startsAt, today);
-	const somedayCategoryId =
-		input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
-	const now = Date.now();
-	const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM projects').get();
-	const id = Number(
-		db
-			.prepare(
-				`INSERT INTO projects (name, desired_outcome, notes, state, area_id, starts_at, due_at,
-					execution_mode, someday_category_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-			)
-			.run(
-				name,
-				String(input.desiredOutcome ?? ''),
-				String(input.notes ?? ''),
-				state,
-				input.areaId ?? null,
-				startsAt,
-				input.dueAt ?? null,
-				cleanMode(input.executionMode, 'parallel'),
-				somedayCategoryId,
-				Number(pos?.p ?? 0),
-				now,
-				now
-			).lastInsertRowid
-	);
-	if (input.tags) setTags(db, id, input.tags);
-	return id;
+	return tx(db, () => {
+		const name = String(input.name ?? '').trim();
+		if (!name) throw new GtdError('informe o nome do projeto');
+		const startsAt = input.startsAt ?? null;
+		const state = resolveState(String(input.state ?? 'active'), startsAt, today);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
+		const now = Date.now();
+		const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM projects').get();
+		const id = Number(
+			db
+				.prepare(
+					`INSERT INTO projects (name, desired_outcome, notes, state, area_id, starts_at, due_at,
+						execution_mode, someday_category_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+				)
+				.run(
+					name,
+					String(input.desiredOutcome ?? ''),
+					String(input.notes ?? ''),
+					state,
+					input.areaId ?? null,
+					startsAt,
+					input.dueAt ?? null,
+					cleanMode(input.executionMode, 'parallel'),
+					somedayCategoryId,
+					Number(pos?.p ?? 0),
+					now,
+					now
+				).lastInsertRowid
+		);
+		if (input.tags) setTags(db, id, input.tags);
+		return id;
+	});
 }
 
 // Revisão: alinha a área do projeto e das ações que divergem dela.
@@ -208,33 +210,37 @@ export function updateProject(
 	input: ProjectInput,
 	today: number
 ): void {
-	const cur = getProject(db, id, today);
-	if (cur.state === 'completed' || cur.state === 'trash') {
-		throw new GtdError('restaure o projeto antes de editar');
-	}
-	const name = String(input.name ?? cur.name).trim();
-	if (!name) throw new GtdError('informe o nome do projeto');
-	const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
-	const state = resolveState(String(input.state ?? cur.state), startsAt, today);
-	const somedayCategoryId =
-		input.somedayCategoryId === undefined ? cur.somedayCategoryId : assertSomedayCategory(db, input.somedayCategoryId);
-	db.prepare(
-		`UPDATE projects SET name = ?, desired_outcome = ?, notes = ?, state = ?, area_id = ?,
-			starts_at = ?, due_at = ?, execution_mode = ?, someday_category_id = ?, updated_at = ? WHERE id = ?`
-	).run(
-		name,
-		String(input.desiredOutcome ?? cur.desiredOutcome),
-		String(input.notes ?? cur.notes),
-		state,
-		input.areaId === undefined ? cur.areaId : input.areaId,
-		startsAt,
-		input.dueAt === undefined ? cur.dueAt : input.dueAt,
-		cleanMode(input.executionMode, cur.executionMode),
-		somedayCategoryId,
-		Date.now(),
-		id
-	);
-	if (input.tags !== undefined) setTags(db, id, input.tags);
+	tx(db, () => {
+		const cur = getProject(db, id, today);
+		if (cur.state === 'completed' || cur.state === 'trash') {
+			throw new GtdError('restaure o projeto antes de editar');
+		}
+		const name = String(input.name ?? cur.name).trim();
+		if (!name) throw new GtdError('informe o nome do projeto');
+		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
+		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		const somedayCategoryId =
+			input.somedayCategoryId === undefined
+				? cur.somedayCategoryId
+				: assertSomedayCategory(db, input.somedayCategoryId);
+		db.prepare(
+			`UPDATE projects SET name = ?, desired_outcome = ?, notes = ?, state = ?, area_id = ?,
+				starts_at = ?, due_at = ?, execution_mode = ?, someday_category_id = ?, updated_at = ? WHERE id = ?`
+		).run(
+			name,
+			String(input.desiredOutcome ?? cur.desiredOutcome),
+			String(input.notes ?? cur.notes),
+			state,
+			input.areaId === undefined ? cur.areaId : input.areaId,
+			startsAt,
+			input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			cleanMode(input.executionMode, cur.executionMode),
+			somedayCategoryId,
+			Date.now(),
+			id
+		);
+		if (input.tags !== undefined) setTags(db, id, input.tags);
+	});
 }
 
 export function listProjects(

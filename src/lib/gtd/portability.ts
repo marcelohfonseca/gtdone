@@ -1,6 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { currentVersion } from '../db/migrations.ts';
-import { GtdError } from './core.ts';
+import { GtdError, parseRecurrence } from './core.ts';
 
 export const EXPORT_FORMAT = 'gtdone-export';
 export const EXPORT_VERSION = 1;
@@ -98,9 +98,7 @@ function validate(db: DatabaseSync, payload: unknown): Record<string, Row[]> {
 	}
 	if (payload.version !== EXPORT_VERSION) throw new GtdError('versão do arquivo não suportada');
 	if (payload.schemaVersion !== currentVersion(db)) {
-		throw new GtdError(
-			`o arquivo foi gerado com outra versão do banco (${String(payload.schemaVersion)}); a atual é ${currentVersion(db)}`
-		);
+		throw new GtdError(`versão do arquivo não suportada: ${String(payload.schemaVersion)} (a atual é ${currentVersion(db)})`);
 	}
 	if (!isPlain(payload.tables)) throw new GtdError('arquivo inválido: tabelas ausentes');
 	const tables = payload.tables as Record<string, unknown>;
@@ -118,14 +116,14 @@ function validate(db: DatabaseSync, payload: unknown): Record<string, Row[]> {
 		const cols = columnsOf(db, table);
 		rows.forEach((row, i) => {
 			const where = `${table}[${i}]`;
-			if (!isPlain(row)) throw new GtdError(`linha inválida em ${where}`);
+			if (!isPlain(row)) throw new GtdError(`linha inválida em: ${where}`);
 			for (const key of Object.keys(row)) {
-				if (!cols.some((c) => c.name === key)) throw new GtdError(`coluna desconhecida em ${where}: ${key}`);
+				if (!cols.some((c) => c.name === key)) throw new GtdError(`coluna desconhecida em: ${where}: ${key}`);
 			}
 			for (const c of cols) {
 				const v = row[c.name];
 				if (v === undefined || v === null) {
-					if (c.notnull && !c.hasDefault) throw new GtdError(`valor obrigatório ausente em ${where}: ${c.name}`);
+					if (c.notnull && !c.hasDefault) throw new GtdError(`valor obrigatório ausente em: ${where}: ${c.name}`);
 					continue;
 				}
 				const intCol = c.type.includes('INT');
@@ -133,7 +131,15 @@ function validate(db: DatabaseSync, payload: unknown): Record<string, Row[]> {
 					typeof v === 'number'
 						? Number.isFinite(v) && (!intCol || Number.isInteger(v))
 						: typeof v === 'string' && !intCol;
-				if (!ok) throw new GtdError(`valor inválido em ${where}: ${c.name}`);
+				if (!ok) throw new GtdError(`valor inválido em: ${where}: ${c.name}`);
+			}
+			// Regras de recorrência malformadas quebrariam a UI onde o rótulo renderiza.
+			if (table === 'recurrences') {
+				try {
+					if (!parseRecurrence(String(row.rule))) throw new Error();
+				} catch {
+					throw new GtdError(`valor inválido em: ${where}: rule`);
+				}
 			}
 			if (table === 'settings' && String(row.key).startsWith(PRIVATE_SETTINGS_PREFIX)) {
 				throw new GtdError(`configuração reservada no arquivo: ${String(row.key)}`);

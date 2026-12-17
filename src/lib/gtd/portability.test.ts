@@ -62,6 +62,8 @@ describe('exportação e importação', () => {
 	it('dados inválidos são rejeitados sem alterar o banco', () => {
 		const db = memDb();
 		seed(db);
+		// Uma regra de recorrência no arquivo: o import precisa validá-la.
+		captureItem(db, { title: 'R', state: 'next', dueAt: TODAY, recurrence: 'weekly:1' }, TODAY);
 		const good = JSON.parse(JSON.stringify(exportData(db)));
 		const before = JSON.stringify(exportData(db).tables);
 
@@ -78,6 +80,7 @@ describe('exportação e importação', () => {
 		bad((f) => (f.tables.mystery = []));
 		bad((f) => (f.tables.items[0].project_id = 999));
 		bad((f) => f.tables.settings.push({ key: 'integration.x', value: '1' }));
+		bad((f) => (f.tables.recurrences[0].rule = 'banana:1'));
 		expect(() => importData(db, null)).toThrow(GtdError);
 	});
 

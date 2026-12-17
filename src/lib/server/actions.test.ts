@@ -13,7 +13,7 @@ import { AREA_COOKIE, appActions } from './actions.ts';
 import { getDb } from './db.ts';
 import { closeDatabase } from '#lib/db/client.ts';
 import { listItems } from '#lib/gtd/items.ts';
-import { createNamed } from '#lib/gtd/organize.ts';
+import { createNamed, listNamed } from '#lib/gtd/organize.ts';
 import { savePreferences } from '#lib/gtd/preferences.ts';
 
 // O handler da action só usa request.formData() e cookies.get().
@@ -46,5 +46,17 @@ describe('action capture', () => {
 		const db = getDb();
 		await appActions.capture(fakeEv({ title: 'órfã' }, { [AREA_COOKIE]: '999' }));
 		expect(listItems(db, 'inbox').find((i) => i.title === 'órfã')?.areaId).toBeNull();
+	});
+
+	it('captura que falha não deixa cadastro órfão (transação)', async () => {
+		const db = getDb();
+		const res = (await appActions.capture(fakeEv({ title: 'x', tags: '!Nova área, #ctx', state: 'nope' }, {}))) as {
+			status?: number;
+			data?: { error?: string };
+		};
+		// estado inválido → fail; área e tag criadas na leitura das tags não persistem
+		expect(res.data?.error).toBeTruthy();
+		expect(listNamed(db, 'areas').find((a) => a.name === 'Nova área')).toBeUndefined();
+		expect(listNamed(db, 'tags').find((t) => t.name === 'ctx')).toBeUndefined();
 	});
 });

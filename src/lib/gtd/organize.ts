@@ -14,6 +14,8 @@ const TABLE: Record<NamedKind, string> = { areas: 'areas', tags: 'tags', contact
 function cleanName(name: unknown): string {
 	const n = String(name ?? '').trim();
 	if (!n) throw new GtdError('informe um nome');
+	// Vírgula quebraria o round-trip dos campos de tags (separados por vírgula).
+	if (n.includes(',')) throw new GtdError('não use vírgulas no nome');
 	return n;
 }
 

@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError } from './core.ts';
+import { tx } from './items.ts';
 
 export const GOAL_STATUSES = ['active', 'achieved', 'archived'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
@@ -154,17 +155,19 @@ export function unlinkGoal(db: DatabaseSync, goalId: number, target: LinkTarget)
 
 // Substitui o conjunto de objetivos de uma ação ou projeto.
 export function setGoalsFor(db: DatabaseSync, target: LinkTarget, goalIds: number[]): void {
-	assertTarget(db, target);
-	const wanted = new Set(goalIds);
-	for (const gid of wanted) getGoal(db, gid);
-	const col = 'itemId' in target ? 'item_id' : 'project_id';
-	const id = 'itemId' in target ? target.itemId : target.projectId;
-	const current = db
-		.prepare(`SELECT goal_id FROM goal_links WHERE ${col} = ?`)
-		.all(id)
-		.map((r) => Number(r.goal_id));
-	for (const gid of current) if (!wanted.has(gid)) unlinkGoal(db, gid, target);
-	for (const gid of wanted) if (!current.includes(gid)) linkGoal(db, gid, target);
+	tx(db, () => {
+		assertTarget(db, target);
+		const wanted = new Set(goalIds);
+		for (const gid of wanted) getGoal(db, gid);
+		const col = 'itemId' in target ? 'item_id' : 'project_id';
+		const id = 'itemId' in target ? target.itemId : target.projectId;
+		const current = db
+			.prepare(`SELECT goal_id FROM goal_links WHERE ${col} = ?`)
+			.all(id)
+			.map((r) => Number(r.goal_id));
+		for (const gid of current) if (!wanted.has(gid)) unlinkGoal(db, gid, target);
+		for (const gid of wanted) if (!current.includes(gid)) linkGoal(db, gid, target);
+	});
 }
 
 export function goalLinks(db: DatabaseSync, goalId: number): GoalLinks {

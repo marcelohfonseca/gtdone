@@ -5,6 +5,7 @@ import {
 	getItem,
 	listBoardItems,
 	moveItem,
+	tx,
 	updateItem,
 	type Item,
 	type ViewFilter
@@ -94,18 +95,20 @@ export function createBoard(
 	db: DatabaseSync,
 	input: { name: unknown; groupBy?: unknown; projectId?: number | null }
 ): number {
-	const groupBy = checkGrouping(input.groupBy ?? 'state');
-	const projectId = input.projectId ?? null;
-	checkProject(db, projectId);
-	const now = Date.now();
-	const pos = Number(db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM boards').get()?.p ?? 0);
-	const id = Number(
-		db
-			.prepare('INSERT INTO boards (name, group_by, project_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
-			.run(cleanName(input.name), groupBy, projectId, pos, now, now).lastInsertRowid
-	);
-	seedColumns(db, id, groupBy);
-	return id;
+	return tx(db, () => {
+		const groupBy = checkGrouping(input.groupBy ?? 'state');
+		const projectId = input.projectId ?? null;
+		checkProject(db, projectId);
+		const now = Date.now();
+		const pos = Number(db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM boards').get()?.p ?? 0);
+		const id = Number(
+			db
+				.prepare('INSERT INTO boards (name, group_by, project_id, position, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+				.run(cleanName(input.name), groupBy, projectId, pos, now, now).lastInsertRowid
+		);
+		seedColumns(db, id, groupBy);
+		return id;
+	});
 }
 
 // Trocar o agrupamento recria as colunas (e descarta a distribuição manual dos cartões).
@@ -114,21 +117,23 @@ export function updateBoard(
 	id: number,
 	input: { name?: unknown; groupBy?: unknown; projectId?: number | null }
 ): void {
-	const cur = getBoard(db, id);
-	const groupBy = input.groupBy === undefined ? cur.groupBy : checkGrouping(input.groupBy);
-	const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
-	checkProject(db, projectId);
-	db.prepare('UPDATE boards SET name = ?, group_by = ?, project_id = ?, updated_at = ? WHERE id = ?').run(
-		input.name === undefined ? cur.name : cleanName(input.name),
-		groupBy,
-		projectId,
-		Date.now(),
-		id
-	);
-	if (groupBy !== cur.groupBy) {
-		db.prepare('DELETE FROM board_columns WHERE board_id = ?').run(id);
-		seedColumns(db, id, groupBy);
-	}
+	tx(db, () => {
+		const cur = getBoard(db, id);
+		const groupBy = input.groupBy === undefined ? cur.groupBy : checkGrouping(input.groupBy);
+		const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
+		checkProject(db, projectId);
+		db.prepare('UPDATE boards SET name = ?, group_by = ?, project_id = ?, updated_at = ? WHERE id = ?').run(
+			input.name === undefined ? cur.name : cleanName(input.name),
+			groupBy,
+			projectId,
+			Date.now(),
+			id
+		);
+		if (groupBy !== cur.groupBy) {
+			db.prepare('DELETE FROM board_columns WHERE board_id = ?').run(id);
+			seedColumns(db, id, groupBy);
+		}
+	});
 }
 
 export function deleteBoard(db: DatabaseSync, id: number): void {
@@ -180,17 +185,19 @@ export function removeColumn(db: DatabaseSync, boardId: number, columnId: number
 }
 
 export function shiftColumn(db: DatabaseSync, boardId: number, columnId: number, dir: -1 | 1): void {
-	columnOf(db, boardId, columnId);
-	const ids = db
-		.prepare('SELECT id FROM board_columns WHERE board_id = ? ORDER BY position, id')
-		.all(boardId)
-		.map((r) => Number(r.id));
-	const i = ids.indexOf(columnId);
-	const j = i + dir;
-	if (j < 0 || j >= ids.length) return;
-	[ids[i], ids[j]] = [ids[j], ids[i]];
-	const upd = db.prepare('UPDATE board_columns SET position = ? WHERE id = ?');
-	ids.forEach((id, pos) => upd.run(pos, id));
+	tx(db, () => {
+		columnOf(db, boardId, columnId);
+		const ids = db
+			.prepare('SELECT id FROM board_columns WHERE board_id = ? ORDER BY position, id')
+			.all(boardId)
+			.map((r) => Number(r.id));
+		const i = ids.indexOf(columnId);
+		const j = i + dir;
+		if (j < 0 || j >= ids.length) return;
+		[ids[i], ids[j]] = [ids[j], ids[i]];
+		const upd = db.prepare('UPDATE board_columns SET position = ? WHERE id = ?');
+		ids.forEach((id, pos) => upd.run(pos, id));
+	});
 }
 
 export function boardView(
