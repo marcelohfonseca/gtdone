@@ -68,7 +68,8 @@ export function setCover(db: DatabaseSync, kind: CoverKind, id: number, mime: st
 	if (!COVER_MIME.has(type)) throw new GtdError('formato de capa não suportado (use JPG, PNG, WebP ou GIF)');
 	if (bytes.byteLength === 0) throw new GtdError('arquivo de capa vazio');
 	if (bytes.byteLength > COVER_MAX_BYTES) {
-		throw new GtdError(`capa muito grande (máximo de ${Math.floor(COVER_MAX_BYTES / (1024 * 1024))} MB)`);
+		// Prefixo com ':' para o dicionário EN casar mesmo se o limite mudar.
+		throw new GtdError(`capa muito grande (máximo de: ${Math.floor(COVER_MAX_BYTES / (1024 * 1024))} MB)`);
 	}
 	db.prepare(
 		`INSERT INTO ${c.table} (${c.key}, mime, data, updated_at) VALUES (?, ?, ?, ?)

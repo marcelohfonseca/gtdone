@@ -222,7 +222,6 @@ export const EN_UI: Record<string, string> = {
 	Filtros: 'Filters',
 	Qualquer: 'Any',
 	'Tempo disponível': 'Available time',
-	'até {n}': 'up to {n}',
 	Todas: 'All',
 	Atrasadas: 'Overdue',
 	'Esta semana': 'This week',
@@ -412,4 +411,8 @@ export const EN_UI: Record<string, string> = {
 	'Nenhuma ação aberta.': 'No open actions.',
 	objetivo: 'goal',
 	objetivos: 'goals',
+	'Email de teste enviado.': 'Test email sent.',
+
+	// Calendário
+	Agenda: 'Schedule'
 };

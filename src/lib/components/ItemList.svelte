@@ -206,7 +206,7 @@
 
 	async function copy() {
 		const chosen = selecting && selected.length ? filtered.filter((i) => selected.includes(i.id)) : filtered;
-		const ok = await copyText(itemsAsText(chosen, prefs().dateFormat));
+		const ok = await copyText(itemsAsText(chosen, prefs().dateFormat, prefs().lang));
 		copyOk = ok;
 		copied = ok ? t('{n} item(ns) copiado(s)', { n: chosen.length }) : t('não foi possível copiar');
 		// Cópia seguida cancela o aviso anterior antes de contar os 3 s de novo.

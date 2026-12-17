@@ -109,7 +109,7 @@
 			<section>
 				<h3>{t('Exportar e importar')}</h3>
 				<p><a class="btn" href="/settings/export" download>{t('Baixar exportação (JSON)')}</a></p>
-				<small>Inclui itens, projetos, áreas, tags, contatos, checklists, recorrências, notas e histórico. Não inclui conta, sessões nem segredos de integração.</small>
+				<small>{t('Inclui itens, projetos, áreas, tags, contatos, checklists, recorrências, notas e histórico. Não inclui conta, sessões nem segredos de integração.')}</small>
 				<form method="POST" enctype="multipart/form-data" use:enhance={() => ({ update }) => update({ reset: false })}>
 					<label class="field">
 						<span>{t('Arquivo de exportação')}</span>
@@ -121,19 +121,19 @@
 						<button type="submit" formaction="?/importData">{t('Importar')}</button>
 					</div>
 					{#if form?.section === 'import'}
-						{#if form.error}<p class="error">{t.msg(form.error)}</p>{:else if form.message}<p class="ok">{form.message}</p>{/if}
+						{#if form.error}<p class="error">{t.msg(form.error)}</p>{:else if form.message}<p class="ok">{t(form.message)}</p>{/if}
 					{/if}
 				</form>
-				<small>Arquivos grandes exigem aumentar <code>BODY_SIZE_LIMIT</code> do servidor Node.</small>
+				<small>{t('Arquivos grandes exigem aumentar')} <code>BODY_SIZE_LIMIT</code> {t('do servidor Node.')}</small>
 			</section>
 
 			<section>
 				<h3>{t('Captura por email')}</h3>
-				<small>Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON <code>{'{from, subject, text}'}</code> para <code>/api/inbound-email</code> com o cabeçalho <code>Authorization: Bearer &lt;token&gt;</code>. Assunto vira título, corpo vira notas, em Entrada.</small>
+				<small>{t('Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON')} <code>{'{from, subject, text}'}</code> {t('para')} <code>/api/inbound-email</code> {t('com o cabeçalho')} <code>Authorization: Bearer &lt;token&gt;</code>. {t('Assunto vira título, corpo vira notas, em Entrada.')}</small>
 				<form method="POST" action="?/genToken" use:enhance={() => ({ update }) => update({ reset: false })}>
 					<div class="row">
 						<span>{data.inbound.hasToken ? t('Token ativo.') : t('Nenhum token ativo.')}</span>
-						<button type="submit" class="ghost" onclick={(e) => { if (data.inbound.hasToken && !confirm('Gerar um novo token invalida o anterior. Continuar?')) e.preventDefault(); }}>{data.inbound.hasToken ? t('Gerar novo token') : t('Gerar token')}</button>
+						<button type="submit" class="ghost" onclick={(e) => { if (data.inbound.hasToken && !confirm(t('Gerar um novo token invalida o anterior. Continuar?'))) e.preventDefault(); }}>{data.inbound.hasToken ? t('Gerar novo token') : t('Gerar token')}</button>
 						{#if data.inbound.hasToken}<button type="submit" class="ghost" formaction="?/revokeToken">{t('Revogar')}</button>{/if}
 					</div>
 				</form>
@@ -145,7 +145,7 @@
 					<label class="field">
 						<span>{t('Remetentes autorizados (separados por vírgula)')}</span>
 						<input name="senders" value={data.inbound.senders.join(', ')} placeholder="voce@exemplo.com" />
-						<small>Sem remetentes cadastrados, nada é aceito. O token é a proteção principal: o campo “From” de um email pode ser forjado.</small>
+						<small>{t('Sem remetentes cadastrados, nada é aceito. O token é a proteção principal: o campo “From” de um email pode ser forjado.')}</small>
 					</label>
 					<button type="submit">{t('Salvar remetentes')}</button>
 				</form>

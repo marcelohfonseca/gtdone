@@ -48,14 +48,21 @@
 		return TIME_FILTER_OPTIONS.find((o) => o.value === Number(value))?.label ?? `${value} min`;
 	}
 
+	// Fallback para query params forjados: sem rótulo conhecido, o chip nem aparece.
+	function chipOf(o: Record<string, string>, v: string | null, prefix = '') {
+		const label = v != null && o[v] ? t(o[v]) : '';
+		return label ? `${prefix}${label}` : '';
+	}
+	const energyChip = $derived(chipOf(ENERGY_LABEL, params.get('energy'), `${t('Energia')}: `));
+	const dueChip = $derived(chipOf(DUE_LABEL, params.get('due')));
 	const chips = $derived(
 		[
-			params.get('energy') && ['energy', `${t('Energia')}: ${t(ENERGY_LABEL[params.get('energy') as 'low'])}`],
+			energyChip && ['energy', energyChip],
 			params.get('time') && ['time', t('Até {n}', { n: t(timeLabel(params.get('time') ?? '')) })],
 			params.get('contact') && ['contact', `${t('Contato')}: ${nameOf(contacts, params.get('contact'))}`],
 			params.get('project') && ['project', `${t('Projeto')}: ${nameOf(projects, params.get('project'))}`],
 			params.get('tag') && ['tag', params.get('tag') === 'none' ? t('Sem tags') : `#${nameOf(tags, params.get('tag'))}`],
-			params.get('due') && ['due', t(DUE_LABEL[params.get('due') as 'week'])],
+			dueChip && ['due', dueChip],
 			params.get('from') && ['from', `${t('Início de')} ${params.get('from')}`],
 			params.get('to') && ['to', `${t('Início até')} ${params.get('to')}`],
 			params.get('sort') && ['sort', t('Ordem: prazo')]
@@ -135,7 +142,7 @@
 					<label>{t('Tempo disponível')}
 						<select value={params.get('time') ?? ''} onchange={(e) => set('time', e.currentTarget.value)}>
 							<option value="">{t('Qualquer')}</option>
-							{#each TIME_FILTER_OPTIONS as o (o.value)}<option value={o.value}>{t('até {n}', { n: t(o.label) })}</option>{/each}
+							{#each TIME_FILTER_OPTIONS as o (o.value)}<option value={o.value}>{t('Até {n}', { n: t(o.label) })}</option>{/each}
 						</select>
 					</label>
 					<label>{t('Tag')}
