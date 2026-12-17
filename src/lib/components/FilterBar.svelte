@@ -236,7 +236,7 @@
 		padding: 0 0.3rem;
 		border-radius: 1rem;
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 		font-size: 0.72rem;
 		line-height: 1.15rem;
 		text-align: center;
@@ -307,7 +307,7 @@
 	}
 	.seg button.on {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.grid {
 		display: grid;

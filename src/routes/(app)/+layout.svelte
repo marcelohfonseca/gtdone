@@ -698,6 +698,8 @@
 		--accent-base: #4fb98a;
 		--accent: var(--accent-pick, var(--accent-base));
 		--danger: #ef6b6b;
+		/* Texto sobre fundos de destaque: o verde base (claro) pede texto escuro (WCAG ≥ 4.5). */
+		--on-accent: #15171c;
 		--star: #e8b400;
 		--row-pad: 0.45rem;
 		--row-font: 0.98rem;
@@ -718,6 +720,8 @@
 		--accent-base: #1b7f5c;
 		--danger: #c0392b;
 		--star: #e8b400;
+		/* O verde base (escuro) aceita texto branco. */
+		--on-accent: #fff;
 	}
 	@media (prefers-color-scheme: light) {
 		:global(:root:not([data-theme='dark']):not([data-theme='light'])),
@@ -731,16 +735,21 @@
 			--accent-base: #1b7f5c;
 			--danger: #c0392b;
 			--star: #e8b400;
+			--on-accent: #fff;
 		}
 	}
-	:global(:root[data-accent='blue']) { --accent-pick: #3b7de0; }
-	:global(:root[data-accent='purple']) { --accent-pick: #8b5ce0; }
-	:global(:root[data-accent='pink']) { --accent-pick: #d9548f; }
-	:global(:root[data-accent='red']) { --accent-pick: #d94c47; }
-	:global(:root[data-accent='orange']) { --accent-pick: #d97a22; }
-	:global(:root[data-accent='yellow']) { --accent-pick: #b8991a; }
-	:global(:root[data-accent='teal']) { --accent-pick: #2a9db0; }
-	:global(:root[data-accent='gray']) { --accent-pick: #6f7785; }
+	/* Cores de destaque escolhíveis: o texto sobre elas (--on-accent) garante contraste
+	   WCAG ≥ 4.5 em ambas as direções. Azul, roxo e vermelho escureceram levemente
+	   (nenhum texto legível sobre os tons originais); os demais seguem com o tom
+	   escolhido e o texto certo por cima. */
+	:global(:root[data-accent='blue']) { --accent-pick: #2e74de; --on-accent: #fff; }
+	:global(:root[data-accent='purple']) { --accent-pick: #895ae0; --on-accent: #fff; }
+	:global(:root[data-accent='pink']) { --accent-pick: #d9548f; --on-accent: #15171c; }
+	:global(:root[data-accent='red']) { --accent-pick: #d6403a; --on-accent: #fff; }
+	:global(:root[data-accent='orange']) { --accent-pick: #d97a22; --on-accent: #15171c; }
+	:global(:root[data-accent='yellow']) { --accent-pick: #b8991a; --on-accent: #15171c; }
+	:global(:root[data-accent='teal']) { --accent-pick: #2a9db0; --on-accent: #15171c; }
+	:global(:root[data-accent='gray']) { --accent-pick: #6f7785; --on-accent: #fff; }
 	:global(:root[data-density='compact']) {
 		--row-pad: 0.24rem;
 		--row-font: 0.9rem;
@@ -901,7 +910,7 @@
 	}
 	:global(button.primary, form button[type='submit']) {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 		border: none;
 		border-radius: 0.4rem;
 		padding: 0.45rem 0.9rem;
@@ -1112,7 +1121,7 @@
 	nav .tag.active {
 		background: var(--accent);
 		box-shadow: none;
-		color: #fff;
+		color: var(--on-accent);
 	}
 	/* Seletor de área do cabeçalho: botão com bolinha da cor + rótulo, menu igual ao "Novo item". */
 	.areabtn {

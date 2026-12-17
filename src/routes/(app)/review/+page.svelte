@@ -446,7 +446,7 @@
 	}
 	.btn.primary {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 		border-color: var(--accent);
 	}
 </style>

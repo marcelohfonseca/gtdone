@@ -254,7 +254,7 @@
 	.grouping a.on {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.tip {
 		background: var(--surface-2);

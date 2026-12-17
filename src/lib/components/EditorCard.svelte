@@ -170,7 +170,7 @@
 	.editor :global(.day.on) {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 
 	/* Cartão estreito: as propriedades descem para uma fileira abaixo do conteúdo. */

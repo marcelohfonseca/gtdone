@@ -327,15 +327,16 @@
 	.swatch input:focus-visible + span {
 		outline: 2px solid var(--text);
 	}
-	span[data-accent='green'] { background: #4fb98a; }
-	span[data-accent='blue'] { background: #4f8ef7; }
-	span[data-accent='purple'] { background: #9b6bf2; }
-	span[data-accent='pink'] { background: #e86fa8; }
-	span[data-accent='red'] { background: #e5605b; }
-	span[data-accent='orange'] { background: #ee9340; }
-	span[data-accent='yellow'] { background: #d9b92f; }
-	span[data-accent='teal'] { background: #3fb5c8; }
-	span[data-accent='gray'] { background: #8a919e; }
+	/* Amostras fiéis: exatamente as cores aplicadas pelo tema (accent-pick/base). */
+	span[data-accent='green'] { background: #1b7f5c; }
+	span[data-accent='blue'] { background: #2e74de; }
+	span[data-accent='purple'] { background: #895ae0; }
+	span[data-accent='pink'] { background: #d9548f; }
+	span[data-accent='red'] { background: #d6403a; }
+	span[data-accent='orange'] { background: #d97a22; }
+	span[data-accent='yellow'] { background: #b8991a; }
+	span[data-accent='teal'] { background: #2a9db0; }
+	span[data-accent='gray'] { background: #6f7785; }
 	table {
 		border-collapse: collapse;
 	}
