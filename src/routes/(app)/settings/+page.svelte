@@ -258,7 +258,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.2rem;
-		min-width: 10rem;
+		/* Largura fixa: o negrito da aba ativa não pode alargar a coluna
+		   e empurrar a caixa de conteúdo de um lado para o outro. */
+		width: 13rem;
+		flex: none;
 	}
 	nav button {
 		text-align: left;
