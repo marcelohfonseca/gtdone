@@ -472,5 +472,7 @@ export const EN_UI: Record<string, string> = {
 	'Listas e visualizações': 'Lists and views',
 	'Histórico e lixeira': 'History and trash',
 	'Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.':
-		'Turning off hides the list from the sidebar menu; existing items and boards are kept.'
+		'Turning off hides the list from the sidebar menu; existing items and boards are kept.',
+	Dados: 'Data',
+	Integrações: 'Integrations'
 };

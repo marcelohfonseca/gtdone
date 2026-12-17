@@ -85,7 +85,8 @@
 			]
 		},
 		{ id: 'shortcuts', label: 'Atalhos', fields: [] },
-		{ id: 'data', label: 'Dados e integrações', fields: [] }
+		{ id: 'data', label: 'Dados', fields: [] },
+		{ id: 'integrations', label: 'Integrações', fields: [] }
 	];
 
 	let tab = $state('appearance');
@@ -145,7 +146,9 @@
 				{#if form?.section === 'prefs' && form.error}<p class="error">{t.msg(form.error)}</p>{/if}
 				{#if form?.section === 'prefs' && form.ok}<p class="ok">{t('Salvo.')}</p>{/if}
 			</section>
-
+		</div>
+	{:else if tab === 'integrations'}
+		<div class="data">
 			<section>
 				<h3>{t('Captura por email')}</h3>
 				<small>{t('Um serviço de recebimento de email (Postmark, Cloudflare Email Worker, n8n…) deve enviar um POST JSON')} <code>{'{from, subject, text}'}</code> {t('para')} <code>/api/inbound-email</code> {t('com o cabeçalho')} <code>Authorization: Bearer &lt;token&gt;</code>. {t('Assunto vira título, corpo vira notas, em Entrada.')}</small>
@@ -270,9 +273,10 @@
 		background: var(--surface-2);
 		font-weight: 600;
 	}
+	/* Largura única da coluna de conteúdo: todas as abas alinham igual ao lado do menu. */
 	form {
 		flex: 1;
-		max-width: 28rem;
+		max-width: 32rem;
 	}
 	section {
 		display: flex;
@@ -343,13 +347,10 @@
 	}
 	.data {
 		flex: 1;
-		max-width: 36rem;
+		max-width: 32rem;
 		display: flex;
 		flex-direction: column;
 		gap: 1.5rem;
-	}
-	.data section {
-		gap: 0.6rem;
 	}
 	.data form {
 		display: flex;
