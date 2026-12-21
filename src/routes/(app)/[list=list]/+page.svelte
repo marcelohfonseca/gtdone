@@ -209,6 +209,7 @@
 	showArea={data.filter.area == null}
 	{groupBy}
 	limitPerGroup={groupBy === 'none' ? 0 : Number(prefs().listGroupLimit)}
+	searchWithin={t('Buscar em {name}…', { name: t(data.meta.label) })}
 	emptyText={data.meta.empty}
 />
 
