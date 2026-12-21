@@ -308,6 +308,16 @@
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
 	}
+	/* Botões da linha (Excluir, Restaurar…) na mesma altura e proporção da caixa segmentada. */
+	.status .seg,
+	.status button.ghost {
+		height: 1.85rem;
+		box-sizing: border-box;
+	}
+	.status button.ghost {
+		font-size: 0.85rem;
+		padding: 0.2rem 0.6rem;
+	}
 	.status :global(.progress) {
 		flex: none;
 		width: 9rem;
