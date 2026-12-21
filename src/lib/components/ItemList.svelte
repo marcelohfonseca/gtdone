@@ -37,7 +37,7 @@
 		// Categorias de Algum dia (para o agrupamento por categoria).
 		somedayCategories?: { id: number; name: string }[];
 		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory';
-		// Em grupos de projeto, estado, contexto, tempo ou energia, limita cada grupo até o usuário expandir (0 = sem limite).
+		// Em qualquer agrupamento (exceto 'none'), limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
 		// Chip de projeto na linha: default segue o agrupamento (redundante quando agrupado por projeto).
@@ -193,9 +193,7 @@
 	let arg = $state('next');
 	let dragId: number | null = null;
 	let expanded = $state<string[]>([]);
-	const limitedGrouping = $derived(
-		limitPerGroup > 0 && ['project', 'state', 'context', 'time', 'energy'].includes(groupBy)
-	);
+	const limitedGrouping = $derived(limitPerGroup > 0 && groupBy !== 'none');
 
 	function visible(group: Group): Item[] {
 		return limitedGrouping && !expanded.includes(group.key) ? group.items.slice(0, limitPerGroup) : group.items;
