@@ -476,6 +476,13 @@ export const EN_UI: Record<string, string> = {
 	'Histórico e lixeira': 'History and trash',
 	'Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.':
 		'Turning off hides the list from the sidebar menu; existing items and boards are kept.',
+	'Itens por grupo nas listas': 'Items per group in lists',
+	'Máximo de ações exibidas por grupo antes de "Mostrar mais".': 'Maximum actions shown per group before "Show more".',
+	'Itens por grupo em projetos e objetivos': 'Items per group in projects and goals',
+	'Máximo de ações por grupo na página de um projeto ou objetivo.': 'Maximum actions per group on a project or goal page.',
+	'3 (padrão)': '3 (default)',
+	'10 (padrão)': '10 (default)',
+	'Sem limite': 'No limit',
 	Dados: 'Data',
 	Integrações: 'Integrations',
 

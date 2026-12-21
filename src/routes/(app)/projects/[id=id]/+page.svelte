@@ -174,7 +174,7 @@
 	emptyText={t('Nenhuma ação neste projeto.')}
 	searchWithin={t('Buscar no projeto…')}
 	groupBy="state"
-	limitPerGroup={10}
+	limitPerGroup={Number(prefs().projectGroupLimit)}
 />
 
 <style>
