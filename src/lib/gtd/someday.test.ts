@@ -20,7 +20,7 @@ describe('categorias de algum dia', () => {
 	it('a migração 14 cria someday_categories e as colunas de items', () => {
 		const db = memDb();
 		try {
-			expect(currentVersion(db)).toBe(19);
+			expect(currentVersion(db)).toBe(21);
 			const tables = (
 				db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
 			).map((r) => r.name);

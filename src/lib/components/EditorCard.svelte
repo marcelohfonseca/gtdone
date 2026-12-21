@@ -142,7 +142,8 @@
 		min-width: 0;
 		box-sizing: border-box;
 	}
-	.editor :global(.pad input[type='date']) {
+	.editor :global(.pad input[type='date']),
+	.editor :global(.pad input.datefield) {
 		width: 100%;
 	}
 	.editor :global(.num) {

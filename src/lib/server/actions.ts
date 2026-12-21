@@ -49,10 +49,15 @@ import {
 	addColumn,
 	createBoard,
 	deleteBoard,
+	effectiveColumn,
+	getBoard,
 	moveCard,
+	moveColumnTo,
+	reorderBoardColumn,
 	removeColumn,
 	renameColumn,
-	shiftColumn,
+	setColumnLimit,
+	setColumnSort,
 	updateBoard
 } from '#lib/gtd/kanban.ts';
 import { loadPreferences, type Preferences } from '#lib/gtd/preferences.ts';
@@ -432,6 +437,7 @@ export const appActions = {
 		if (has(fd, 'name')) input.name = fd.get('name');
 		if (has(fd, 'groupBy')) input.groupBy = fd.get('groupBy');
 		if (has(fd, 'projectId')) input.projectId = optId(fd, 'projectId');
+		if (has(fd, 'columnWidth')) input.columnWidth = fd.get('columnWidth');
 		updateBoard(db, reqId(fd), input);
 	}),
 	deleteBoard: act((db, fd) => deleteBoard(db, reqId(fd))),
@@ -441,12 +447,39 @@ export const appActions = {
 		if (op === 'add') addColumn(db, boardId, fd.get('name'), fd.get('stateKey'));
 		else if (op === 'rename') renameColumn(db, boardId, reqId(fd, 'columnId'), fd.get('name'));
 		else if (op === 'remove') removeColumn(db, boardId, reqId(fd, 'columnId'));
-		else if (op === 'left' || op === 'right') shiftColumn(db, boardId, reqId(fd, 'columnId'), op === 'left' ? -1 : 1);
-		else throw new GtdError('operação inválida');
+		else if (op === 'move') {
+			// Arraste da coluna para outra posição: o índice é a coluna de destino.
+			const index = Number(fd.get('index'));
+			if (!Number.isInteger(index) || index < 0) throw new GtdError('posição inválida');
+			moveColumnTo(db, boardId, reqId(fd, 'columnId'), index);
+		} else throw new GtdError('operação inválida');
 	}),
-	boardMove: act((db, fd, _ev, today) =>
-		moveCard(db, reqId(fd, 'boardId'), reqId(fd, 'itemId'), String(fd.get('column') ?? ''), today)
+	boardSort: act((db, fd) =>
+		setColumnSort(db, reqId(fd, 'boardId'), String(fd.get('column') ?? ''), fd.get('sort'))
 	),
+	boardWip: act((db, fd) =>
+		setColumnLimit(db, reqId(fd, 'boardId'), String(fd.get('column') ?? ''), fd.get('max'))
+	),
+	boardMove: act((db, fd, _ev, today) => {
+		const boardId = reqId(fd, 'boardId');
+		const column = String(fd.get('column') ?? '');
+		const itemId = reqId(fd, 'itemId');
+		moveCard(db, boardId, itemId, column, today);
+		// Ordem manual da coluna de destino (ids na nova sequência), quando enviado.
+		const order = String(fd.get('order') ?? '')
+			.split(',')
+			.filter(Boolean)
+			.map(Number);
+		if (order.length >= 2) {
+			// resolveState pode desviar o item (ex.: início futuro vira Agendadas):
+			// ele sai da sequência e o restante da ordem segue valendo.
+			const at = order.indexOf(itemId);
+			if (at >= 0 && effectiveColumn(db, getBoard(db, boardId), getItem(db, itemId)) !== column) {
+				order.splice(at, 1);
+			}
+			if (order.length >= 2) reorderBoardColumn(db, boardId, column, order);
+		}
+	}),
 	deleteForever: act((db, fd) => deleteItemPermanently(db, reqId(fd))),
 	emptyTrash: act((db) => {
 		emptyTrash(db);

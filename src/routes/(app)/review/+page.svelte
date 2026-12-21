@@ -2,6 +2,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import Icon from '#lib/components/Icon.svelte';
+	import SearchPill from '#lib/components/SearchPill.svelte';
 	import ItemList from '#lib/components/ItemList.svelte';
 	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import { dueInfo, formatDay } from '#lib/format.ts';
@@ -188,22 +189,13 @@
 	{/if}
 	{#if data.reviewProjects.length}
 		<div class="toolbar">
+			<SearchPill bind:value={query} placeholder="Filtrar projetos…" />
 			<div class="stats">
 				<span class="stat"><strong>{data.reviewProjects.length}</strong> {data.reviewProjects.length === 1 ? t('ativo') : t('ativos')}</span>
 				<span class="stat"><strong>{openActions}</strong> {openActions === 1 ? t('ação aberta') : t('ações abertas')}</span>
 				{#if stalledCount}<span class="stat warn"><strong>{stalledCount}</strong> {t('sem próxima ação')}</span>{/if}
 				{#if overdueCount}<span class="stat warn"><strong>{overdueCount}</strong> {overdueCount === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
 			</div>
-			<label class="within">
-				<Icon name="search" size={15} />
-				<input
-					type="search"
-					bind:value={query}
-					placeholder={t('Filtrar projetos…')}
-					aria-label={t('Filtrar projetos…')}
-					onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
-				/>
-			</label>
 		</div>
 	{/if}
 	{#each shownProjects as p (p.id)}
@@ -576,29 +568,6 @@
 	.stat.warn,
 	.stat.warn strong {
 		color: var(--danger);
-	}
-	.within {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		color: var(--muted);
-	}
-	.within input {
-		width: 13rem;
-		max-width: 45vw;
-		border: none;
-		border-bottom: 1px solid var(--border);
-		border-radius: 0;
-		background: transparent;
-		padding: 0.2rem 0.15rem;
-		font-size: 0.85rem;
-	}
-	.within input:focus {
-		border-bottom-color: var(--accent);
-		outline: none;
-	}
-	.within input::-webkit-search-cancel-button {
-		-webkit-appearance: none;
 	}
 	/* Cabeçalho da seção de projetos inativos, no padrão das listas. */
 	.group {

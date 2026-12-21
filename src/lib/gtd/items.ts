@@ -58,6 +58,8 @@ export type Item = {
 	/** Modo de execução preservado para quando o item virar projeto. */
 	executionMode: 'parallel' | 'sequential' | null;
 	position: number;
+	/** Criação; usada pela ordenação de quadros (criação asc/desc). */
+	createdAt: number;
 	completedAt: number | null;
 	/** Última atualização; na lixeira é o carimbo da exclusão (o que a purga usa). */
 	updatedAt: number;
@@ -122,6 +124,7 @@ function mapItem(r: Record<string, unknown>): Item {
 		somedayCategoryId: numOrNull(r.someday_category_id),
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : r.execution_mode === 'parallel' ? 'parallel' : null,
 		position: Number(r.position),
+		createdAt: Number(r.created_at),
 		completedAt: numOrNull(r.completed_at),
 		updatedAt: Number(r.updated_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
@@ -196,7 +199,7 @@ export function resolveState(state: string, startsAt: number | null, today: numb
 }
 
 // Área do projeto (para preencher a área própria do item que entra nele sem área).
-function projectAreaId(db: DatabaseSync, projectId: number): number | null {
+export function projectAreaId(db: DatabaseSync, projectId: number): number | null {
 	const r = db.prepare('SELECT area_id FROM projects WHERE id = ?').get(projectId) as { area_id: number | null } | undefined;
 	return r?.area_id ?? null;
 }
@@ -943,7 +946,8 @@ export function projectItems(db: DatabaseSync, projectId: number, completedLast 
 
 export { STATE_LISTS };
 
-// Itens exibidos nos quadros Kanban: tudo que não está na lixeira; concluídos limitados aos 100 mais recentes.
+// Itens exibidos nos quadros Kanban: ações fora da lixeira; concluídos limitados aos 100 mais recentes.
+// Referências não são ações: ficam de fora dos quadros.
 export function listBoardItems(
 	db: DatabaseSync,
 	filter: ViewFilter,
@@ -954,7 +958,7 @@ export function listBoardItems(
 	const where = filterSql({ ...filter, projectId: projectId ?? filter.projectId }, params, today);
 	return db
 		.prepare(
-			`${SELECT} WHERE i.state != 'trash'
+			`${SELECT} WHERE i.kind = 'task' AND i.state != 'trash'
 			AND (i.state != 'completed' OR i.id IN (
 				SELECT id FROM items WHERE state = 'completed' ORDER BY completed_at DESC LIMIT 100))${where}
 			ORDER BY i.position, i.id`

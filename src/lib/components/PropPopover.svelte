@@ -93,7 +93,7 @@
 		const isOption = target.getAttribute('role') === 'option';
 		const vertical = e.key === 'ArrowDown' || e.key === 'ArrowUp';
 		if (!vertical && !(isOption && (e.key === 'Home' || e.key === 'End'))) return;
-		if (target.matches('select, input[type="date"], input[type="number"]')) return;
+		if (target.matches('select, input[type="date"], input[type="number"], input.datefield')) return;
 		const items = [...(pop?.querySelectorAll<HTMLElement>('[role="option"]:not(:disabled)') ?? [])];
 		if (!items.length) return;
 		e.preventDefault();

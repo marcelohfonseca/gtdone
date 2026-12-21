@@ -52,10 +52,11 @@ export function dueInfo(
 }
 
 // Máscara coerente com os rótulos de "Formato de data" nas Configurações.
-export function dayFormatHint(format: DateFormat = 'dmy'): string {
-	if (format === 'mdy') return 'MM/DD/AAAA';
-	if (format === 'ymd') return 'AAAA-MM-DD';
-	return 'DD/MM/AAAA';
+export function dayFormatHint(format: DateFormat = 'dmy', lang = 'pt-BR'): string {
+	const y = lang === 'en-US' ? 'YYYY' : 'AAAA';
+	if (format === 'mdy') return `MM/DD/${y}`;
+	if (format === 'ymd') return `${y}-MM-DD`;
+	return `DD/MM/${y}`;
 }
 
 // Atalhos de data dos editores (popups de Prazo/Início). O rótulo em português é a

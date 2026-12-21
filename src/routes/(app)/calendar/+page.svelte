@@ -27,3 +27,10 @@
 	contacts={data.contacts}
 	tags={data.tags}
 />
+
+<style>
+	/* Mesmo subtítulo muted das páginas de lista/projetos/objetivos. */
+	.subtitle {
+		color: var(--muted);
+	}
+</style>

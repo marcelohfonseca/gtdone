@@ -25,7 +25,7 @@ describe('openDatabase', () => {
 			db.prepare('INSERT INTO items (title, created_at, updated_at) VALUES (?, ?, ?)').run('x', now, now);
 			db.prepare('INSERT INTO item_contacts (item_id, contact_id) VALUES (1, 1)').run();
 			runMigrations(db);
-			expect(currentVersion(db)).toBe(19);
+			expect(currentVersion(db)).toBe(21);
 			expect(
 				db.prepare("SELECT COUNT(*) c FROM sqlite_master WHERE type='table' AND name='item_contacts'").get()
 			).toMatchObject({ c: 0 });
@@ -48,7 +48,7 @@ describe('openDatabase', () => {
 			const refDone = Number(ins.run('reference', 'r feita', 'completed', now, now).lastInsertRowid);
 			const task = Number(ins.run('task', 't someday', 'someday', now, now).lastInsertRowid);
 			runMigrations(db);
-			expect(currentVersion(db)).toBe(19);
+			expect(currentVersion(db)).toBe(21);
 			expect(db.prepare('SELECT state FROM items WHERE id = ?').get(ref)).toEqual({ state: 'inbox' });
 			expect(db.prepare('SELECT state FROM items WHERE id = ?').get(refNext)).toEqual({ state: 'inbox' });
 			// Concluída e na lixeira ficam como estão.
@@ -62,7 +62,7 @@ describe('openDatabase', () => {
 	it('aplica as migrações e define a versão atual do schema', () => {
 		const db = freshDb();
 		try {
-			expect(currentVersion(db)).toBe(19);
+			expect(currentVersion(db)).toBe(21);
 		} finally {
 			closeDatabase(db);
 		}
@@ -74,11 +74,11 @@ describe('openDatabase', () => {
 		closeDatabase(db);
 		const reopened = openDatabase(path);
 		try {
-			expect(currentVersion(reopened)).toBe(19);
+			expect(currentVersion(reopened)).toBe(21);
 			const rows = reopened
 				.prepare('SELECT COUNT(*) AS c FROM schema_migrations')
 				.get() as { c: number };
-			expect(Number(rows.c)).toBe(19);
+			expect(Number(rows.c)).toBe(21);
 		} finally {
 			closeDatabase(reopened);
 		}

@@ -14,7 +14,8 @@ import type { Cookies } from '@sveltejs/kit';
 import { getDb } from './db.ts';
 import { closeDatabase } from '#lib/db/client.ts';
 import { startOfTodayUtc } from '#lib/gtd/core.ts';
-import { listItems } from '#lib/gtd/items.ts';
+import { captureItem, getItem, listItems, NO_FILTER } from '#lib/gtd/items.ts';
+import { boardView, createBoard } from '#lib/gtd/kanban.ts';
 import { listProjects } from '#lib/gtd/projects.ts';
 import { createNamed, listNamed } from '#lib/gtd/organize.ts';
 import { loadPreferences, savePreferences } from '#lib/gtd/preferences.ts';
@@ -160,5 +161,44 @@ describe('actions de projeto e área', () => {
 		const res = (await appActions.setArea(ev)) as { ok?: boolean };
 		expect(res.ok).toBe(true);
 		expect(setCalls[0]).toEqual(['gtdone_area', '3']);
+	});
+});
+
+describe('action boardMove (ordenação manual)', () => {
+	it('reordena coluna personalizada com cartões ainda não distribuídos', async () => {
+		const db = getDb();
+		const today = startOfTodayUtc();
+		const b = createBoard(db, { name: 'Quadro C', groupBy: 'custom' });
+		const a = captureItem(db, { title: 'Alfa', state: 'next' }, today);
+		const c = captureItem(db, { title: 'Bravo', state: 'next' }, today);
+		const names = { none: 'Nenhum' };
+		const titles = () =>
+			boardView(db, b, NO_FILTER, today, names).columns[0].items.map((i) => i.title);
+		// O banco deste arquivo acumula itens de outros testes: a primeira coluna
+		// de um quadro personalizado mostra todos os soltos — comparar posições.
+		expect(titles().indexOf('Alfa')).toBeLessThan(titles().indexOf('Bravo'));
+		const first = boardView(db, b, NO_FILTER, today, names).columns[0];
+		const res = (await appActions.boardMove(
+			fakeEv({ boardId: b, itemId: a, column: String(first.id), order: `${c},${a}` }, {})
+		)) as { ok?: boolean };
+		expect(res.ok).toBe(true);
+		expect(titles().indexOf('Bravo')).toBeLessThan(titles().indexOf('Alfa'));
+	});
+
+	it('item desviado pelo resolveState (início futuro) sai da ordem sem erro', async () => {
+		const db = getDb();
+		const today = startOfTodayUtc();
+		const b = createBoard(db, { name: 'Quadro S' });
+		const f = captureItem(db, { title: 'Futuro longínquo', state: 'later' }, today);
+		// Início futuro pela porta de trás: na captura, resolveState agendaria.
+		db.prepare('UPDATE items SET starts_at = ? WHERE id = ?').run(Date.UTC(2030, 0, 1), f);
+		const n1 = captureItem(db, { title: 'Nova um', state: 'next' }, today);
+		// Arrasta o item com início futuro sobre "Nova um" na coluna Próximas:
+		// o move desvia para Agendadas e a action o filtra da ordem, sem "itens inválidos".
+		const res = (await appActions.boardMove(
+			fakeEv({ boardId: b, itemId: f, column: 'next', order: `${f},${n1}` }, {})
+		)) as { ok?: boolean };
+		expect(res.ok).toBe(true);
+		expect(getItem(db, f).state).toBe('scheduled');
 	});
 });
