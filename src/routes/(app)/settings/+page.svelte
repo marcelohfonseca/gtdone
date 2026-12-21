@@ -42,7 +42,23 @@
 			id: 'appearance',
 			label: 'Aparência',
 			fields: [
-				{ key: 'theme', label: 'Tema', options: [['system', 'Seguir o sistema'], ['light', 'Claro'], ['dark', 'Escuro']] },
+				{
+					key: 'theme',
+					label: 'Tema',
+					options: [
+						['system', 'Seguir o sistema'],
+						['light', 'Claro'],
+						['dark', 'Escuro'],
+						['catppuccin-latte', 'Catppuccin Latte'],
+						['catppuccin-frappe', 'Catppuccin Frappé'],
+						['catppuccin-macchiato', 'Catppuccin Macchiato'],
+						['catppuccin-mocha', 'Catppuccin Mocha'],
+						['dracula', 'Dracula'],
+						['tokyo-night', 'Tokyo Night'],
+						['tokyo-night-storm', 'Tokyo Night Storm'],
+						['tokyo-night-day', 'Tokyo Night Day']
+					]
+				},
 				{ key: 'density', label: 'Densidade', options: [['normal', 'Normal'], ['compact', 'Compacta']] },
 				{ key: 'contentAlignment', label: 'Alinhamento do conteúdo', options: [['center', 'Centralizado'], ['left', 'Alinhado à esquerda']] }
 			]

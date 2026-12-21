@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError } from './core.ts';
+import { isHue } from '../hues.ts';
 
 export const NAMED_KINDS = ['areas', 'tags', 'contacts'] as const;
 export type NamedKind = (typeof NAMED_KINDS)[number];
@@ -62,7 +63,8 @@ export function renameNamed(db: DatabaseSync, kind: NamedKind, id: number, name:
 
 export function setNamedColor(db: DatabaseSync, kind: NamedKind, id: number, color: unknown): void {
 	const c = String(color ?? '').trim();
-	if (c && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new GtdError('cor inválida');
+	// Aceita matiz nomeada (traduzida pelo tema via var(--hue-…)) ou hex personalizado.
+	if (c && !isHue(c) && !/^#[0-9a-fA-F]{6}$/.test(c)) throw new GtdError('cor inválida');
 	db.prepare(`UPDATE ${TABLE[kind]} SET color = ?, updated_at = ? WHERE id = ?`).run(c ? c.toLowerCase() : null, Date.now(), id);
 }
 

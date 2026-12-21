@@ -8,6 +8,7 @@
 	import ItemList from '#lib/components/ItemList.svelte';
 	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import { dueInfo } from '#lib/format.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -82,7 +83,7 @@
 <Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
-	<div class="phead" style:--area={area?.color ?? null}>
+	<div class="phead" style:--area={tintCss(area?.color) ?? null}>
 		<h1 class="titlerow">
 			<input
 				type="checkbox"
@@ -94,8 +95,8 @@
 			{#if area}
 				<span
 					class="chip"
-					style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
-					style:color={area.color ?? undefined}
+					style:background={area.color ? `color-mix(in srgb, ${tintCss(area.color)} 22%, transparent)` : undefined}
+					style:color={area.color ? tintCss(area.color) : undefined}
 				>!{area.name}</span>
 			{/if}
 			{#if due}<span class="due" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}

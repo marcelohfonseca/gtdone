@@ -5,6 +5,7 @@
 	import GoalRow from '#lib/components/GoalRow.svelte';
 	import type { IconName } from '#lib/icons.ts';
 	import { useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -25,7 +26,7 @@
 
 <a class="back" href="/tags"><Icon name="arrow-left" size={14} />{t('Tags')}</a>
 
-<header class="head" style:--tint={s.color ?? undefined}>
+<header class="head" style:--tint={tintCss(s.color) ?? undefined}>
 	<span class="tile" aria-hidden="true"><Icon name={meta.icon} size={24} /></span>
 	<div class="titles">
 		<h1>{meta.prefix}{s.name}</h1>

@@ -11,6 +11,7 @@
 	import Composer from '#lib/components/Composer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { providePrefs } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import { GO_KEYS, SHORTCUTS } from '#lib/shortcuts.ts';
 	import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '#lib/sidebar.ts';
 	import ManageTags from '#lib/components/ManageTags.svelte';
@@ -159,9 +160,11 @@
 		tagsCollapsed = !tagsCollapsed;
 		localStorage.setItem('gtdone.tagsCollapsed', tagsCollapsed ? '1' : '0');
 	}
-	const currentAreaColor = $derived(data.areas.find((a) => a.id === data.filter.area)?.color ?? null);
+	const currentAreaColor = $derived(tintCss(data.areas.find((a) => a.id === data.filter.area)?.color));
 	// Cor da área por id, para tintar o ícone de projetos/objetivos na barra lateral.
-	const areaColors = $derived(new Map(data.areas.filter((a) => a.color).map((a) => [a.id, a.color as string])));
+	const areaColors = $derived(
+		new Map(data.areas.filter((a) => a.color).map((a) => [a.id, tintCss(a.color) as string]))
+	);
 	const sidebarProjects = $derived(
 		data.sidebarProjects.filter((p) => data.prefs.sequentialSidebar === 'on' || !p.sequential)
 	);
@@ -559,7 +562,7 @@
 								<a
 									class="tag"
 									class:tinted={t.color}
-									style:--tint={t.color}
+									style:--tint={tintCss(t.color) ?? undefined}
 									class:active={data.filter.tagId === t.id}
 									href={tagHref(t.id)}>#{t.name}</a
 								>
@@ -616,7 +619,7 @@
 						</button>
 						{#each data.areas as a (a.id)}
 							<button role="menuitem" class:on={data.filter.area === a.id} onclick={() => pickArea(String(a.id))}>
-								<span class="opt"><span class="dot" style:background={a.color ?? 'var(--muted)'} aria-hidden="true"></span>{a.name}</span>
+								<span class="opt"><span class="dot" style:background={tintCss(a.color) ?? 'var(--muted)'} aria-hidden="true"></span>{a.name}</span>
 								{#if data.filter.area === a.id}<span class="chk" aria-hidden="true">✓</span>{/if}
 							</button>
 						{/each}
