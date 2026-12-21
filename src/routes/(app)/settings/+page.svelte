@@ -148,6 +148,24 @@
 			</section>
 
 			<section>
+				<h3>{t('Itens de exemplo')}</h3>
+				<p>
+					{t('O mesmo conjunto do primeiro acesso: o dia a dia de um profissional em uma grande empresa — áreas, contatos, projetos, ações em todas as listas, uma recorrência e um objetivo — para explorar cada recurso com dados reais.')}
+				</p>
+				<form method="POST" action="?/seedSample" use:enhance={() => ({ update }) => update({ reset: false })}>
+					<button type="submit" disabled={!data.canSeed}>{t('Gerar dados de exemplo')}</button>
+					{#if form?.section === 'seed'}
+						{#if form.error}<p class="error">{t.msg(form.error)}</p>{:else if form.message}<p class="ok">{t(form.message)}</p>{/if}
+					{/if}
+				</form>
+				{#if data.canSeed}
+					<small>{t('Só pode ser gerado enquanto os dados estão vazios.')}</small>
+				{:else}
+					<small>{t('Só pode ser gerado com os dados vazios — use "Apagar todos os dados" abaixo para recomeçar com eles.')}</small>
+				{/if}
+			</section>
+
+			<section>
 				<h3>{t('Apagar todos os dados')}</h3>
 				<p class="error">
 					{t('Alerta: faça backup antes de prosseguir — baixe a exportação acima ou copie o arquivo do banco. Não há como desfazer.')}
