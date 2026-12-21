@@ -105,7 +105,11 @@
 		<li class="muted">{t('Nenhum cadastro ainda.')}</li>
 	{/each}
 </ul>
-{#if onclose}<div class="foot"><button onclick={onclose}>{t('Concluído')}</button></div>{/if}
+{#if onclose}
+	<!-- Tudo aqui aplica na hora (postAction + invalidação); o botão só fecha,
+	     como o "Fechar" do modal de atalhos — nada de "Concluído" que sugere confirmação. -->
+	<div class="foot"><button class="ghost" onclick={onclose}>{t('Fechar')}</button></div>
+{/if}
 
 <style>
 	.tabs {
