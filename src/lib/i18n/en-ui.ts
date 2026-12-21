@@ -31,6 +31,7 @@ export const EN_UI: Record<string, string> = {
 	'Ações da lista': 'List actions',
 	'Buscar no projeto…': 'Search in project…',
 	'Buscar no objetivo…': 'Search in goal…',
+	'Buscar em {name}…': 'Search in {name}…',
 	'Recolher todos': 'Collapse all',
 	'Expandir todos': 'Expand all',
 	Status: 'Status',

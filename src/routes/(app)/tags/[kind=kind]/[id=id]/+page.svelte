@@ -69,6 +69,7 @@
 		emptyText={empty ? t('Nada ligado a este cadastro ainda.') : t('Nenhuma ação aberta.')}
 		groupBy="state"
 		limitPerGroup={10}
+		searchWithin={t('Buscar em {name}…', { name: `${meta.prefix}${s.name}` })}
 	/>
 {/if}
 
