@@ -267,7 +267,7 @@
 	}
 	.seg button.on {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent, #fff);
 	}
 	.seg button:focus-visible {
 		outline: 2px solid var(--accent);

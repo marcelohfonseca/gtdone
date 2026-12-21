@@ -271,6 +271,9 @@ export const EN_UI: Record<string, string> = {
 	'Projeto concluído.': 'Project completed.',
 	'Projeto na lixeira.': 'Project in the trash.',
 	'Reabrir projeto': 'Reopen project',
+	Concluídos: 'Completed',
+	'Mostrar mais {n} projeto(s)': 'Show {n} more project(s)',
+	'Concluído em {date}': 'Completed on {date}',
 	'Nenhuma ação neste projeto.': 'No actions in this project.',
 	// review
 	'Revisão semanal': 'Weekly review',

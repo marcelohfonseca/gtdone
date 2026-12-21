@@ -10,11 +10,14 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const byState = (states: string[]) => listProjects(db, states, filter, today);
 	const covers = coverVersions(db, 'project');
 	const withCover = <T extends { id: number }>(list: T[]) => list.map((p) => ({ ...p, cover: covers.get(p.id) ?? null }));
+	// Concluídos mais recentes primeiro: a seção mostra os primeiros e deixa o resto atrás de "Mostrar mais".
+	const completed = byState(['completed']).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
 	return {
 		active: withCover(byState(['active'])),
 		later: withCover(byState(['later'])),
 		scheduled: withCover(byState(['scheduled'])),
-		someday: withCover(byState(['someday']))
+		someday: withCover(byState(['someday'])),
+		completed: withCover(completed)
 	};
 };
 
