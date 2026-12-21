@@ -42,4 +42,8 @@ describe('hashPasswordAsync', () => {
 		const hash = await hashPasswordAsync('async-senha-9');
 		expect(verifyPassword('async-senha-9', hash)).toBe(true);
 	});
+
+	it('rejeita senha vazia', async () => {
+		await expect(hashPasswordAsync('')).rejects.toThrow('senha vazia');
+	});
 });

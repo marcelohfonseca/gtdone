@@ -2,6 +2,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 // O hooks resolve a sessão via getDb (lazy): o banco precisa existir antes da primeira chamada.
 const dir = mkdtempSync(join(tmpdir(), 'gtdone-hooks-'));
@@ -56,7 +57,8 @@ describe('hooks: gate de autenticação', () => {
 		const token = createSession(getDb(), 1);
 		const r = await call('/inbox', { [SESSION_COOKIE]: token });
 		expect(r.redirected).toBeNull();
-		expect(r.locals.session).toMatchObject({ id: token });
+		// A tabela guarda sha256(token), não o token em claro.
+		expect(r.locals.session).toMatchObject({ id: createHash('sha256').update(token).digest('hex'), user_id: 1 });
 		expect(r.html).toContain('lang="pt-BR"');
 		expect(r.html).toContain('data-theme="dark"');
 		expect(r.html).toContain('data-content-alignment="center"');

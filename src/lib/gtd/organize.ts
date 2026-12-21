@@ -17,6 +17,8 @@ function cleanName(name: unknown): string {
 	if (!n) throw new GtdError('informe um nome');
 	// Vírgula quebraria o round-trip dos campos de tags (separados por vírgula).
 	if (n.includes(',')) throw new GtdError('não use vírgulas no nome');
+	// Mesmo teto dos objetivos (goals.ts).
+	if (n.length > 200) throw new GtdError('nome muito longo');
 	return n;
 }
 

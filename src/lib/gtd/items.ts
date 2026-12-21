@@ -161,7 +161,15 @@ export function listItemsByIds(db: DatabaseSync, ids: number[]): Item[] {
 function cleanTitle(v: unknown): string {
 	const t = String(v ?? '').trim();
 	if (!t) throw new GtdError('informe um título');
+	if (t.length > 500) throw new GtdError('título muito longo (máximo de 500 caracteres)');
 	return t;
+}
+
+// Mesmo teto da captura por email (inbound): notas são texto livre, mas não infinito.
+function cleanNotes(v: unknown): string {
+	const n = String(v ?? '');
+	if (n.length > 20_000) throw new GtdError('notas longas demais (máximo de 20 mil caracteres)');
+	return n;
 }
 
 function cleanEnergy(v: unknown): Item['energy'] {
@@ -242,11 +250,18 @@ export function captureItem(
 ): number {
 	return tx(db, () => {
 		const title = cleanTitle(input.title);
+		const notes = cleanNotes(input.notes);
 		const startsAt = input.startsAt ?? null;
+		const dueAt = input.dueAt ?? null;
 		// Referência não é acionável: ignora o estado pedido e guarda 'inbox',
 		// o destino quando converter de volta em ação (fica só na página Referências).
 		const state =
 			input.kind === 'reference' ? 'inbox' : resolveState(String(input.state ?? 'inbox'), startsAt, today);
+		// Em Aguardando a data de início é o follow-up ("acompanhar em"): pode vir
+		// depois de um prazo. Nas demais listas, início depois do prazo não faz sentido.
+		if (state !== 'waiting' && startsAt != null && dueAt != null && startsAt > dueAt) {
+			throw new GtdError('a data de início não pode ser depois do prazo');
+		}
 		const projectId = input.projectId ?? null;
 		// Item em projeto com área e sem área própria: herda a área já na captura
 		// (a tag do item reflete o que a exibição mostraria por displayAreaId).
@@ -265,9 +280,9 @@ export function captureItem(
 				.run(
 					input.kind === 'reference' ? 'reference' : 'task',
 					title,
-					String(input.notes ?? ''),
+					notes,
 					state,
-					input.dueAt ?? null,
+					dueAt,
 					startsAt,
 					cleanEnergy(input.energy),
 					cleanMinutes(input.minutes),
@@ -299,6 +314,12 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		// Entrar em Algum dia vindo de outra lista zera as datas e a repetição
 		// (sem compromisso atual); quem já está lá mantém o que os dados tiverem.
 		const bare = state === 'someday' && cur.state !== 'someday';
+		const dueAt = bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt;
+		// Em Aguardando a data de início é o follow-up ("acompanhar em"): pode vir
+		// depois de um prazo. Nas demais listas, início depois do prazo não faz sentido.
+		if (state !== 'waiting' && startsAt != null && dueAt != null && startsAt > dueAt) {
+			throw new GtdError('a data de início não pode ser depois do prazo');
+		}
 		const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
 		// Sem área própria em projeto com área: a área do projeto vira própria
 		// (inclusive ao trocar de projeto ou limpar a área explicitamente).
@@ -315,9 +336,9 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			WHERE id = ?`
 		).run(
 			cleanTitle(input.title ?? cur.title),
-			String(input.notes ?? cur.notes),
+			input.notes === undefined ? cur.notes : cleanNotes(input.notes),
 			state,
-			bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			dueAt,
 			bare ? null : startsAt,
 			input.energy === undefined ? cur.energy : cleanEnergy(input.energy),
 			input.minutes === undefined ? cur.minutes : cleanMinutes(input.minutes),
@@ -337,7 +358,9 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 	});
 }
 
-export function setRecurrence(db: DatabaseSync, id: number, value: unknown): void {
+// Consumida apenas por captureItem/updateItem neste arquivo (grep confirma que
+// nenhum outro módulo ou teste importa): sem export.
+function setRecurrence(db: DatabaseSync, id: number, value: unknown): void {
 	const rule = parseRecurrence(value);
 	if (!rule) {
 		db.prepare('DELETE FROM recurrences WHERE item_id = ?').run(id);
@@ -506,13 +529,6 @@ export function duplicateItem(db: DatabaseSync, id: number, today = startOfToday
 
 export type ChecklistEntry = { id: number; title: string; done: boolean };
 
-export function listChecklist(db: DatabaseSync, itemId: number): ChecklistEntry[] {
-	return db
-		.prepare('SELECT id, title, done FROM checklist_items WHERE item_id = ? ORDER BY position, id')
-		.all(itemId)
-		.map((r) => ({ id: Number(r.id), title: String(r.title), done: Number(r.done) === 1 }));
-}
-
 export function addChecklistEntry(db: DatabaseSync, itemId: number, title: unknown): number {
 	getItem(db, itemId);
 	const t = String(title ?? '').trim();
@@ -645,7 +661,8 @@ export function purgeLogbook(db: DatabaseSync, days: number, now = Date.now()): 
 	});
 }
 
-export const BULK_OPS = [
+// Operações aceitas por bulkApply: consumo interno deste arquivo.
+const BULK_OPS = [
 	'move',
 	'complete',
 	'trash',
@@ -765,14 +782,15 @@ const SEQUENTIAL = ` AND (i.project_id IS NULL OR p.execution_mode = 'parallel' 
 	SELECT i2.id FROM items i2 WHERE i2.project_id = i.project_id AND i2.kind = 'task'
 	AND i2.state NOT IN ('completed', 'trash', 'inbox') ORDER BY i2.position, i2.id LIMIT 1))`;
 
-// Focus = estrelas, tarefas vencidas e próximas ações com prazo hoje (automático).
-export function listItems(
-	db: DatabaseSync,
+// WHERE (e ordem) das listas, compartilhado entre listItems (carrega as linhas)
+// e countList (só COUNT(*)): a semântica — filtros, kind='task', projetos
+// ativos, sequenciais — é exatamente a mesma nas duas portas.
+function listQuery(
 	list: ListName,
-	filter: ViewFilter = NO_FILTER,
-	today = startOfTodayUtc()
-): Item[] {
-	const params: SQLInputValue[] = [];
+	filter: ViewFilter,
+	params: SQLInputValue[],
+	today: number
+): { where: string; order: string } {
 	let where: string;
 	let order = 'i.position, i.id';
 	switch (list) {
@@ -784,6 +802,7 @@ export function listItems(
 			where = "i.state = 'trash'";
 			order = 'i.updated_at DESC, i.id DESC';
 			break;
+		// Focus = estrelas, tarefas vencidas e próximas ações com prazo hoje (automático).
 		case 'focus':
 			where = `(i.starred = 1 OR (i.kind = 'task' AND i.due_at IS NOT NULL AND i.due_at < ?)
 				OR (i.state = 'next' AND i.due_at = ?)
@@ -810,10 +829,38 @@ export function listItems(
 	if (filter.sort === 'due' && list !== 'logbook' && list !== 'trash') {
 		order = 'i.due_at IS NULL, i.due_at, i.position, i.id';
 	}
+	return { where, order };
+}
+
+export function listItems(
+	db: DatabaseSync,
+	list: ListName,
+	filter: ViewFilter = NO_FILTER,
+	today = startOfTodayUtc()
+): Item[] {
+	const params: SQLInputValue[] = [];
+	const { where, order } = listQuery(list, filter, params, today);
 	return db
 		.prepare(`${SELECT} WHERE ${where} ORDER BY ${order}`)
 		.all(...params)
 		.map(mapItem);
+}
+
+// Contagem com a mesma semântica de listItems, sem carregar nem mapear as linhas
+// (o load do layout pede os contadores a cada navegação). O join com projects é
+// necessário: os filtros de área e as cláusulas de projetos ativos/sequenciais usam p.
+export function countList(
+	db: DatabaseSync,
+	list: ListName,
+	filter: ViewFilter = NO_FILTER,
+	today = startOfTodayUtc()
+): number {
+	const params: SQLInputValue[] = [];
+	const { where } = listQuery(list, filter, params, today);
+	const r = db
+		.prepare(`SELECT COUNT(*) AS n FROM items i LEFT JOIN projects p ON p.id = i.project_id WHERE ${where}`)
+		.get(...params);
+	return Number(r?.n ?? 0);
 }
 
 // Ações abertas em qualquer lista (Entrada, Próximas, Aguardando…), para páginas de tag/pessoa/área.
@@ -895,14 +942,16 @@ export type Counts = {
 };
 
 export function countItems(db: DatabaseSync, filter: ViewFilter, today: number): Counts {
-	const count = (list: ListName) => listItems(db, list, filter, today);
-	const focus = count('focus');
+	const count = (list: ListName) => countList(db, list, filter, today);
 	return {
-		inbox: count('inbox').length,
-		waiting: count('waiting').length,
-		focus: focus.length,
-		overdue: focus.filter((i) => i.kind === 'task' && i.dueAt != null && i.dueAt < today).length,
-		lists: Object.fromEntries(STATE_LISTS.map((l) => [l, count(l).length])) as Counts['lists']
+		inbox: count('inbox'),
+		waiting: count('waiting'),
+		focus: count('focus'),
+		// Vencidos dentro do Foco: a mesma seleção com o filtro de prazo "overdue"
+		// por cima (equivalente ao antigo dueAt != null && dueAt < today nas linhas,
+		// já que o Foco só traz kind='task').
+		overdue: countList(db, 'focus', { ...filter, due: 'overdue' }, today),
+		lists: Object.fromEntries(STATE_LISTS.map((l) => [l, count(l)])) as Counts['lists']
 	};
 }
 

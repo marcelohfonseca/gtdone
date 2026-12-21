@@ -1,5 +1,6 @@
 import type { Database } from '#lib/db/client.ts';
 import { runDigestTick } from '#lib/gtd/integrations.ts';
+import { log } from './log.ts';
 import { mailerConfigured, sendMail } from './mailer.ts';
 
 export function ensureDigestScheduler(db: Database): void {
@@ -11,9 +12,11 @@ export function ensureDigestScheduler(db: Database): void {
 		running = true;
 		try {
 			const r = await runDigestTick(db, new Date(), sendMail);
-			if (r === 'failed') console.error('[GTDone] Falha ao enviar o email do Foco (ver Preferências).');
+			if (r === 'failed') log('error', 'digest.failed', { message: 'falha ao enviar o email do Foco' });
 		} catch (e) {
-			console.error('[GTDone] Erro no agendador do email do Foco:', e);
+			log('error', 'digest.failed', {
+				message: e instanceof Error ? e.message : 'erro desconhecido'
+			});
 		} finally {
 			running = false;
 		}

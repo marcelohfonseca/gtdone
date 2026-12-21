@@ -30,10 +30,11 @@ As rotas sem sessão são `/login`, `/setup`, `/forgot-password`, `/reset-passwo
 ## 3. Segurança de acesso
 
 - Login: 5 falhas em 15 min (por IP e por e-mail) bloqueiam por 15 min, com HTTP 429. O contador fica em memória e zera ao reiniciar.
+- **Atrás de reverse proxy, todos os requests chegam com o IP do próprio proxy (ex.: `127.0.0.1`)**, então o rate-limit do login e do webhook enxerga um único cliente. Para o rate-limit ver o cliente real, configure no env do adapter-node `ADDRESS_HEADER=X-Forwarded-For` (junto com `PROTOCOL_HEADER`/`HOST_HEADER`, conforme a seção 2), confiando apenas no próprio proxy como fonte desse cabeçalho — qualquer um que alcance a porta diretamente poderia forjar o IP.
 - Redefinição de senha (`/forgot-password` → link por email → `/reset-password`): exige `GTDONE_SMTP_URL`/`GTDONE_MAIL_FROM` em produção; sem SMTP em dev, o link volta na resposta do formulário. Token de uso único, expira em 1 h; o mesmo rate-limit de 5 tentativas/15 min por IP se aplica.
 - `/api/inbound-email`: 5 tokens inválidos em 15 min por IP bloqueiam por 15 min (HTTP 429 com `Retry-After`).
 - Sessões duram 30 dias; sair (logout) invalida a sessão no servidor e sessões expiradas são removidas a cada login.
-- Logs (`journalctl -u gtdone`): uma linha por evento (`login.ok`, `login.failed`, `login.blocked`, `forgot.sent`, `forgot.not-found`, `forgot.blocked`, `forgot.smtp-missing`, `forgot.dev-link`, `forgot.send-failed`, `reset.ok`, `reset.failed`, `reset.blocked`, `backup.ok`, `request.error`) com IP e rota. Nunca incluem senhas, tokens nem conteúdo de tarefas. Nível em `GTDONE_LOG_LEVEL`.
+- Logs (`journalctl -u gtdone`): uma linha por evento (`login.ok`, `login.failed`, `login.blocked`, `forgot.sent`, `forgot.not-found`, `forgot.blocked`, `forgot.smtp-missing`, `forgot.dev-link`, `forgot.send-failed`, `reset.ok`, `reset.failed`, `reset.blocked`, `backup.ok`, `backup.failed`, `digest.failed`, `request.error`) com IP e rota. Nunca incluem senhas, tokens nem conteúdo de tarefas. Nível em `GTDONE_LOG_LEVEL`.
 
 ## 4. Backups
 

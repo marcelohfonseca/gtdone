@@ -132,7 +132,12 @@ export function createProject(db: DatabaseSync, input: ProjectInput, today: numb
 		const name = String(input.name ?? '').trim();
 		if (!name) throw new GtdError('informe o nome do projeto');
 		const startsAt = input.startsAt ?? null;
+		const dueAt = input.dueAt ?? null;
 		const state = resolveState(String(input.state ?? 'active'), startsAt, today);
+		// Projetos sempre validam: início depois do prazo é inconsistência.
+		if (startsAt != null && dueAt != null && startsAt > dueAt) {
+			throw new GtdError('a data de início não pode ser depois do prazo');
+		}
 		const somedayCategoryId =
 			input.somedayCategoryId === undefined ? null : assertSomedayCategory(db, input.somedayCategoryId);
 		const now = Date.now();
@@ -150,7 +155,7 @@ export function createProject(db: DatabaseSync, input: ProjectInput, today: numb
 					state,
 					input.areaId ?? null,
 					startsAt,
-					input.dueAt ?? null,
+					dueAt,
 					cleanMode(input.executionMode, 'parallel'),
 					somedayCategoryId,
 					Number(pos?.p ?? 0),
@@ -222,6 +227,11 @@ export function updateProject(
 		// Entrar em Algum dia vindo de outro estado zera as datas (sem compromisso
 		// atual), como nos itens; quem já está lá mantém o que os dados tiverem.
 		const bare = state === 'someday' && cur.state !== 'someday';
+		const dueAt = bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt;
+		// Projetos sempre validam: início depois do prazo é inconsistência.
+		if (startsAt != null && dueAt != null && startsAt > dueAt) {
+			throw new GtdError('a data de início não pode ser depois do prazo');
+		}
 		const somedayCategoryId =
 			input.somedayCategoryId === undefined
 				? cur.somedayCategoryId
@@ -236,7 +246,7 @@ export function updateProject(
 			state,
 			input.areaId === undefined ? cur.areaId : input.areaId,
 			bare ? null : startsAt,
-			bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			dueAt,
 			cleanMode(input.executionMode, cur.executionMode),
 			somedayCategoryId,
 			Date.now(),

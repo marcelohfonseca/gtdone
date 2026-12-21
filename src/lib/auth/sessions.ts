@@ -1,7 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 export const DEFAULT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 dias
+
+// O banco guarda só o sha256 do token (nunca o token em claro), como password_resets
+// e o token inbound; o cookie continua com o token em claro.
+const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
 export function createSession(
 	db: DatabaseSync,
@@ -11,7 +15,7 @@ export function createSession(
 	const token = randomBytes(32).toString('hex');
 	const now = Date.now();
 	db.prepare('INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)').run(
-		token,
+		sha256(token),
 		userId,
 		now + ttlMs,
 		now
@@ -31,12 +35,12 @@ export function getSession(db: DatabaseSync, token: string): Session | null {
 		.prepare(
 			'SELECT id, user_id, expires_at FROM sessions WHERE id = ? AND expires_at > ?'
 		)
-		.get(token, Date.now()) as Session | undefined;
+		.get(sha256(token), Date.now()) as Session | undefined;
 	return row ?? null;
 }
 
 export function deleteSession(db: DatabaseSync, token: string): boolean {
-	const result = db.prepare('DELETE FROM sessions WHERE id = ?').run(token);
+	const result = db.prepare('DELETE FROM sessions WHERE id = ?').run(sha256(token));
 	return Number(result.changes) > 0;
 }
 
