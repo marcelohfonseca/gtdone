@@ -92,7 +92,7 @@ O `.env.docker` define também o `TZ` do contêiner (o padrão da imagem é UTC)
 
 Abra [http://localhost:3000](http://localhost:3000). Para parar, `docker compose down` — os dados em `data-docker` são preservados. Para atualizar, faça pull da revisão desejada e rode o mesmo comando de novo.
 
-A porta publicada fica vinculada a `127.0.0.1` por padrão. Para acesso só pela VPN, mantenha essa vinculação e coloque um proxy HTTPS na frente; defina `ORIGIN` no `.env.docker` com a URL externa (o comando documentado o passa tanto para o build quanto para o contêiner). Não exponha a porta 3000 diretamente para a internet. Faça backup do `data-docker` para outro dispositivo como descrito em [docs/OPERACAO.md](docs/OPERACAO.md).
+A porta publicada fica vinculada a `127.0.0.1` por padrão. Para acesso só pela VPN, mantenha essa vinculação e coloque um proxy HTTPS na frente; defina `ORIGIN` no `.env.docker` com a URL externa (o comando documentado o passa tanto para o build quanto para o contêiner). Não exponha a porta 3000 diretamente para a internet. Faça backup do `data-docker` para outro dispositivo como descrito em [docs/OPERACAO.md](docs/OPERACAO.md#6-docker-compose).
 
 ## Integrações (opcionais)
 
