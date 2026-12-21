@@ -2,6 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { getDb } from '#lib/server/db.ts';
 import { loadPreferences } from '#lib/gtd/preferences.ts';
+import { isOnboardingPending } from '#lib/gtd/sample-data.ts';
 import { getSession } from '#lib/auth/sessions.ts';
 import { SESSION_COOKIE } from '#lib/auth/constants.ts';
 import { log } from '#lib/server/log.ts';
@@ -27,6 +28,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	if (session && isPublic) {
 		redirect(303, '/');
+	}
+	// Primeiro acesso de conta nova: a oferta dos itens de exemplo (/welcome)
+	// fica pendente até ser decidida uma única vez.
+	if (session && event.url.pathname !== '/welcome' && isOnboardingPending(db)) {
+		redirect(303, '/welcome');
 	}
 
 	// Aplica preferências visuais e idioma no HTML do servidor, sem depender da hidratação.

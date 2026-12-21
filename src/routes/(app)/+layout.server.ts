@@ -36,17 +36,26 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 		filter,
 		boards: listBoards(db).map((b) => ({ id: b.id, name: b.name })),
 		goals: listGoals(db).map((g) => ({ id: g.id, name: g.name })),
-		sidebarGoals: listGoals(db, ['active'], filter.area).map((g) => ({ id: g.id, name: g.name })),
+		sidebarGoals: listGoals(db, ['active'], filter.area).map((g) => ({
+			id: g.id,
+			name: g.name,
+			areaId: g.areaId
+		})),
 		goalLinks: goalIdsByTarget(db),
 		sidebarProjects: listProjects(db, ['active'], filter, today).map((p) => ({
 			id: p.id,
 			name: p.name,
+			areaId: p.areaId,
 			openCount: p.openCount,
 			overdueCount: p.overdueCount,
 			stalled: p.stalled,
 			sequential: p.executionMode === 'sequential'
 		})),
-		inactiveProjects: listProjects(db, ['later', 'someday'], filter).map((p) => ({ id: p.id, name: p.name })),
+		inactiveProjects: listProjects(db, ['later', 'someday'], filter).map((p) => ({
+			id: p.id,
+			name: p.name,
+			areaId: p.areaId
+		})),
 		projects: listProjects(db, ['active', 'later', 'scheduled', 'someday']).map((p) => ({
 			id: p.id,
 			name: p.name

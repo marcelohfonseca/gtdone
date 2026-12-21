@@ -81,5 +81,10 @@ export const EN_SERVER: Record<string, string> = {
 	'categoria inválida': 'invalid category',
 	'falha ao enviar:': 'failed to send:',
 	'erro inesperado': 'unexpected error',
-	erro: 'error'
+	erro: 'error',
+	'já existem dados; os itens de exemplo só podem ser criados em um banco vazio':
+		'there is existing data; sample items can only be created in an empty database',
+	'confirme a exclusão de todos os dados': 'confirm the deletion of all data',
+	'falha ao criar o backup de segurança; nada foi apagado:': 'failed to create the safety backup; nothing was deleted:',
+	'não foi possível apagar os dados: referências inconsistentes': 'could not delete the data: inconsistent references'
 };
