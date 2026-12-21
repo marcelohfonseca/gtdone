@@ -244,6 +244,12 @@ export const EN_UI: Record<string, string> = {
 	ação: 'action',
 	Reabrir: 'Reopen',
 	'Esvaziar lixeira': 'Empty trash',
+	'Itens e projetos ficam na lixeira por {n} dias; depois a exclusão é definitiva. O prazo pode ser ajustado em Preferências › Dados.':
+		'Items and projects stay in the trash for {n} days; after that deletion is permanent. The period can be adjusted in Preferences › Data.',
+	'A lixeira está configurada para guardar tudo: nada é excluído automaticamente (Preferências › Dados).':
+		'The trash is set to keep everything: nothing is deleted automatically (Preferences › Data).',
+	'Restam {n} dia(s)': '{n} day(s) left',
+	'Sai na próxima limpeza': 'Removed on the next cleanup',
 	'Dica: se leva menos de 2 minutos, faça agora; senão mova para a lista certa.':
 		'Tip: if it takes less than 2 minutes, do it now; otherwise move it to the right list.',
 	// projects
@@ -304,6 +310,8 @@ export const EN_UI: Record<string, string> = {
 		'Check start dates and whether anything needs preparation before it becomes available.',
 	'Nada aguardando.': 'Nothing waiting.',
 	'Nada agendado.': 'Nothing scheduled.',
+	'Ações que você fará, mas não agora: ainda fazem sentido? Alguma já pode virar próxima ação?':
+		'Actions you will do, but not now: do they still make sense? Is any of them ready to become a next action?',
 	'Algum dia / Talvez': 'Someday / Maybe',
 	'Faça uma varredura: alguma ideia merece virar projeto ou ação? Algo já pode ser descartado? Não precisa decidir tudo hoje.':
 		'Scan for ideas worth turning into projects or actions, or anything to discard. You do not have to decide everything today.',
@@ -319,6 +327,9 @@ export const EN_UI: Record<string, string> = {
 	'{n} ações abertas': '{n} open actions',
 	'Últimos 7 dias': 'Last 7 days',
 	'Próximos 28 dias': 'Next 28 days',
+	'Últimos 15 dias': 'Last 15 days',
+	'Últimos 30 dias': 'Last 30 days',
+	'Mais antigos': 'Older',
 	'Revisão em dia': 'Review up to date',
 	'Seu sistema está atualizado o suficiente para confiar nele. Não é preciso mudar um item só para marcar a revisão como concluída.':
 		'Your system is current enough to trust. You do not need to change an item just to mark the review complete.',

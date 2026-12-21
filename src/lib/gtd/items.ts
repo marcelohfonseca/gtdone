@@ -59,6 +59,8 @@ export type Item = {
 	executionMode: 'parallel' | 'sequential' | null;
 	position: number;
 	completedAt: number | null;
+	/** Última atualização; na lixeira é o carimbo da exclusão (o que a purga usa). */
+	updatedAt: number;
 	tags: string[];
 	recurrence: string | null;
 	checklist: ChecklistEntry[];
@@ -121,6 +123,7 @@ function mapItem(r: Record<string, unknown>): Item {
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : r.execution_mode === 'parallel' ? 'parallel' : null,
 		position: Number(r.position),
 		completedAt: numOrNull(r.completed_at),
+		updatedAt: Number(r.updated_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
 		recurrence: r.recurrence == null ? null : String(r.recurrence),
 		checklist: (JSON.parse(String(r.checklist_json ?? '[]')) as { id: number; title: string; done: number }[]).map(

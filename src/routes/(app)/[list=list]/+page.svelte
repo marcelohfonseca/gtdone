@@ -6,6 +6,9 @@
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import type { FocusView, ItemGrouping } from '#lib/gtd/list-view.ts';
 	import { postAction } from '#lib/client/actions.ts';
+	import type { Item } from '#lib/gtd/items.ts';
+	import type { Project } from '#lib/gtd/projects.ts';
+	import { daysUntilPurge } from '#lib/date-buckets.ts';
 	import RapidEntry from '#lib/components/RapidEntry.svelte';
 	import type { PageProps } from './$types';
 
@@ -82,6 +85,10 @@
 		if (data.list === 'focus') return 'focus';
 		if (data.list === 'waiting') return 'contact';
 		if (data.list === 'scheduled') return 'schedule';
+		// Diário: conclusões (ações e projetos) juntas por faixa de datas.
+		if (data.list === 'logbook') return 'completed';
+		// Lixeira: mesmas faixas, pelo carimbo da exclusão.
+		if (data.list === 'trash') return 'trashed';
 		if (data.list === 'next' || data.list === 'later') return data.groupBy;
 		if (data.list === 'someday') {
 			const g = SOMEDAY_GROUPINGS.find(([key]) => key === data.groupBy);
@@ -95,6 +102,24 @@
 
 <h1 class="titled"><Icon name={data.list} size={24} />{t(data.meta.label)}</h1>
 <p class="subtitle">{t(data.meta.subtitle)}</p>
+
+<!-- Aviso do tempo de reciclagem: o que está na lixeira e por quanto tempo;
+     "Esvaziar" em danger à direita, como o Excluir das páginas de projeto/objetivo. -->
+{#if data.list === 'trash'}
+	<div class="trashhead">
+		<p class="notice" class:calm={data.trashRetentionDays === 0}>
+			<Icon name="trash" size={15} />
+			{#if data.trashRetentionDays > 0}
+				{t('Itens e projetos ficam na lixeira por {n} dias; depois a exclusão é definitiva. O prazo pode ser ajustado em Preferências › Dados.', { n: data.trashRetentionDays })}
+			{:else}
+				{t('A lixeira está configurada para guardar tudo: nada é excluído automaticamente (Preferências › Dados).')}
+			{/if}
+		</p>
+		{#if data.items.length || data.groupedProjects.length}
+			<button class="ghost danger" onclick={emptyTrash}>{t('Esvaziar lixeira')}</button>
+		{/if}
+	</div>
+{/if}
 
 {#if data.list === 'inbox' && data.items.length}
 	<p class="process-row">
@@ -163,28 +188,38 @@
 					areas={data.areas}
 					tags={data.tags}
 					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
-				>
-					{#snippet trailing()}
-						{#if data.list === 'logbook'}
-							<button class="ghost small" onclick={() => reopen(p.id)}>{t('Reabrir')}</button>
-						{/if}
-						{#if data.list === 'trash'}
-							<button class="ghost small" onclick={() => restoreProject(p.id)}>{t('Restaurar')}</button>
-							<button class="ghost small danger" onclick={() => purgeProject(p.id)}>{t('Excluir definitivamente')}</button>
-						{/if}
-					{/snippet}
-				</ProjectRow>
+				/>
 			{/each}
 		{/if}
 	{/if}
 {/snippet}
 
-{#if !inactiveList && data.list !== 'next'}{@render projectGroup()}{/if}
+{#snippet reopenProject(p: Project)}
+	<button class="ghost small" onclick={() => reopen(p.id)}>{t('Reabrir')}</button>
+{/snippet}
+
+<!-- Cartões de projeto na lixeira: dias restantes + Restaurar/Excluir definitivamente. -->
+{#snippet trashProjectTrailing(p: Project)}
+	{@const left = daysUntilPurge(p.completedAt ?? 0, data.trashRetentionDays, data.today)}
+	{#if left != null && left <= 7}
+		<span class="purge-warn">{left === 0 ? t('Sai na próxima limpeza') : t('Restam {n} dia(s)', { n: left })}</span>
+	{/if}
+	<button class="ghost small" onclick={() => restoreProject(p.id)}>{t('Restaurar')}</button>
+	<button class="ghost small danger" onclick={() => purgeProject(p.id)}>{t('Excluir definitivamente')}</button>
+{/snippet}
+
+<!-- Linhas na lixeira: aviso quando a exclusão definitiva está próxima. -->
+{#snippet purgeWarn(item: Item)}
+	{@const left = daysUntilPurge(item.updatedAt, data.trashRetentionDays, data.today)}
+	{#if left != null && left <= 7}
+		<span class="purge-warn">{left === 0 ? t('Sai na próxima limpeza') : t('Restam {n} dia(s)', { n: left })}</span>
+	{/if}
+{/snippet}
+
+<!-- No Diário e na Lixeira os projetos entram nos grupos de data, não em seção própria. -->
+{#if !inactiveList && data.list !== 'next' && data.list !== 'logbook' && data.list !== 'trash'}{@render projectGroup()}{/if}
 
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
-{#if data.list === 'trash' && (data.items.length || data.groupedProjects.length)}
-	<button class="ghost" onclick={emptyTrash}>{t('Esvaziar lixeira')}</button>
-{/if}
 
 {#if data.list === 'inbox' && data.items.length}
 	{#if twoMin.length}
@@ -205,7 +240,13 @@
 	contacts={data.contacts}
 	tags={data.tags}
 	somedayCategories={data.somedayCategories}
-	weaveProjects={data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory') ? data.groupedProjects : []}
+	weaveProjects={(data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory')) ||
+	data.list === 'logbook' ||
+	data.list === 'trash'
+		? data.groupedProjects
+		: []}
+	weaveTrailing={data.list === 'logbook' ? reopenProject : data.list === 'trash' ? trashProjectTrailing : undefined}
+	rowTrailing={data.list === 'trash' ? purgeWarn : undefined}
 	showArea={data.filter.area == null}
 	{groupBy}
 	limitPerGroup={groupBy === 'none' ? 0 : Number(prefs().listGroupLimit)}
@@ -272,6 +313,51 @@
 	}
 	.error {
 		color: var(--danger);
+	}
+	/* Cabeçalho da lixeira: aviso de reciclagem + esvaziar em danger à direita. */
+	.trashhead {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: stretch;
+		gap: 0.6rem;
+		margin: 0.6rem 0 0;
+	}
+	/* Aviso do tempo de reciclagem: danger quando há exclusão automática. */
+	.notice {
+		display: flex;
+		align-items: center;
+		gap: 0.45rem;
+		flex: 1 1 18rem;
+		margin: 0;
+		padding: 0.5rem 0.75rem;
+		border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border));
+		border-left: 3px solid var(--danger);
+		border-radius: 0.5rem;
+		background: color-mix(in srgb, var(--danger) 8%, var(--surface));
+		color: var(--muted);
+		font-size: 0.88rem;
+	}
+	.trashhead .danger {
+		align-self: stretch;
+	}
+	.notice :global(svg) {
+		flex: none;
+		color: var(--danger);
+	}
+	/* Guardar tudo é uma escolha válida: aviso neutro, sem tom de alerta. */
+	.notice.calm {
+		border-color: var(--border);
+		border-left-color: var(--muted);
+		background: var(--surface-2);
+	}
+	.notice.calm :global(svg) {
+		color: var(--muted);
+	}
+	/* Exclusão definitiva próxima: nos cartões e linhas da lixeira. */
+	.purge-warn {
+		font-size: 0.8rem;
+		color: var(--danger);
+		white-space: nowrap;
 	}
 	/* Ação destrutiva: destaque como o "Excluir" da página de objetivo. */
 	.danger {
