@@ -4,9 +4,11 @@
 	import ProjectEditor from '#lib/components/ProjectEditor.svelte';
 	import RapidEntry from '#lib/components/RapidEntry.svelte';
 	import Cover from '#lib/components/Cover.svelte';
+	import ProgressBar from '#lib/components/ProgressBar.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
 	import { goto } from '$app/navigation';
-	import { dueInfo } from '#lib/format.ts';
+	import { dueInfo, formatDay } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -20,6 +22,9 @@
 	const area = $derived(data.areas.find((a) => a.id === p.areaId) ?? null);
 	const areaColor = $derived(area?.color ?? null);
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
+	// Progresso no estado fechado: concluídas ÷ concluídas + abertas, como a página de objetivo.
+	const total = $derived(p.doneCount + p.openCount);
+	const pct = $derived(total > 0 ? Math.round((p.doneCount / total) * 100) : 0);
 	// Mesma exibição das linhas/cartões: respeita "Relativo/Absoluto" e fica vermelho quando vencido.
 	const due = $derived(
 		p.dueAt == null
@@ -62,12 +67,23 @@
 		if (!error) await goto('/trash');
 	}
 
-	async function complete() {
+	// Concluir um projeto é um marco: além do som, pode ganhar confete na cor da
+	// área, nascendo do checkbox. A origem é capturada antes do POST porque o
+	// cabeçalho concluído substitui o controle no re-render.
+	async function complete(e?: Event) {
+		const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect();
 		// Ações abertas: o usuário decide se fecham junto (senão ficam fora das listas
 		// enquanto o projeto estiver concluído).
 		const items =
 			p.openCount > 0 && confirm(t('Concluir também as {n} ação(ões) abertas deste projeto?', { n: p.openCount }));
 		error = (await postAction('updateProject', { id: p.id, complete: '1', items: items ? '1' : '0' })) ?? '';
+		if (!error) {
+			celebrate('project', {
+				colors: [areaColor],
+				x: r ? r.left + r.width / 2 : undefined,
+				y: r ? r.top + r.height / 2 : undefined
+			});
+		}
 	}
 </script>
 
@@ -118,11 +134,30 @@
 	<div class="phead" style:--area={areaColor}>
 		<h1 class="titlerow"><span class="name static">{p.name}</span></h1>
 	</div>
-	<p class="muted note">{p.state === 'completed' ? t('Projeto concluído.') : t('Projeto na lixeira.')}</p>
-	{#if p.state === 'completed'}<button class="ghost" onclick={reopen}>{t('Reabrir projeto')}</button>{/if}
-	{#if p.state === 'trash'}
-		<button class="ghost" onclick={restore}>{t('Restaurar')}</button>
-		<button class="ghost danger" onclick={purge}>{t('Excluir definitivamente')}</button>
+	{#if p.state === 'completed'}
+		<!-- Mesma linha de status da página de objetivo: controle segmentado, progresso e Excluir. -->
+		<div class="status">
+			<div class="seg" role="radiogroup" aria-label={t('Status')}>
+				<button type="button" role="radio" aria-checked={false} onclick={reopen}>{t('Ativo')}</button>
+				<button type="button" role="radio" aria-checked={true} class:on={true}>{t('Concluído')}</button>
+			</div>
+			{#if total > 0}
+				<ProgressBar done={p.doneCount} {total} label={t('Progresso')} tint={areaColor} />
+				<span class="muted small">{pct}%</span>
+			{/if}
+			<button class="ghost danger" onclick={trash}>{t('Excluir')}</button>
+		</div>
+		<p class="muted note">
+			{p.completedAt != null
+				? t('Concluído em {date}', { date: formatDay(p.completedAt, prefs().dateFormat) })
+				: t('Projeto concluído.')}
+		</p>
+	{:else}
+		<div class="status">
+			<span class="muted note">{t('Projeto na lixeira.')}</span>
+			<button class="ghost" onclick={restore}>{t('Restaurar')}</button>
+			<button class="ghost danger" onclick={purge}>{t('Excluir definitivamente')}</button>
+		</div>
 	{/if}
 	{#if error}<p class="error">{t.msg(error)}</p>{/if}
 {/if}
@@ -215,6 +250,57 @@
 		margin: 0.45rem 0 0;
 		color: var(--muted);
 		font-size: 0.92rem;
+	}
+	/* Linha de status do estado fechado: mesmo desenho da página de objetivo
+	   (controle segmentado, progresso e Excluir em danger à direita). */
+	.status {
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+		flex-wrap: wrap;
+		margin-top: 0.7rem;
+	}
+	.status .note {
+		margin: 0;
+	}
+	.seg {
+		display: flex;
+		padding: 2px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.45rem;
+	}
+	.seg button {
+		padding: 0.2rem 0.5rem;
+		background: none;
+		border: 0;
+		border-radius: 0.3rem;
+		color: var(--text);
+		font-size: 0.82rem;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.seg button:hover:not(.on) {
+		background: color-mix(in srgb, var(--text) 8%, transparent);
+	}
+	.seg button.on {
+		background: var(--accent);
+		color: var(--on-accent, #fff);
+	}
+	.seg button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
+	}
+	.status :global(.progress) {
+		flex: none;
+		width: 9rem;
+		max-width: 40vw;
+	}
+	.status .danger {
+		margin-left: auto;
+	}
+	.small {
+		font-size: 0.8rem;
 	}
 	/* Respiro entre o filete da área e a entrada sublinhada: duas linhas não colidem. */
 	.entry {

@@ -2,6 +2,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
 	import GoalEditor from '#lib/components/GoalEditor.svelte';
 	import Cover from '#lib/components/Cover.svelte';
 	import ItemRow from '#lib/components/ItemRow.svelte';
@@ -42,8 +43,20 @@
 		error = (await postAction('coverRemove', { id: g.id, kind: 'goal' })) ?? '';
 	}
 
-	async function setStatus(status: string) {
+	// Alcançar um objetivo é um marco: além do som, pode ganhar confete na cor da
+	// área, nascendo do controle. Só celebra quando o status realmente muda para
+	// alcançado (reativar/arquivar não celebra).
+	async function setStatus(status: string, e?: Event) {
+		const was = g.status;
+		const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect();
 		error = (await postAction('updateGoal', { id: g.id, status })) ?? '';
+		if (!error && status === 'achieved' && was !== 'achieved') {
+			celebrate('goal', {
+				colors: [area?.color ?? null],
+				x: r ? r.left + r.width / 2 : undefined,
+				y: r ? r.top + r.height / 2 : undefined
+			});
+		}
 	}
 
 	async function remove() {
@@ -53,8 +66,8 @@
 	}
 
 	// O checkbox do cabeçalho alterna alcançado/ativo, como o concluir dos projetos.
-	function toggleAchieved() {
-		setStatus(g.status === 'achieved' ? 'active' : 'achieved');
+	function toggleAchieved(e: Event) {
+		setStatus(g.status === 'achieved' ? 'active' : 'achieved', e);
 	}
 
 	async function link(kind: 'item' | 'project', targetId: string, op = 'link') {
@@ -97,7 +110,7 @@
 <div class="status">
 	<div class="seg" role="radiogroup" aria-label={t('Status')}>
 		{#each [['active', 'Ativo'], ['achieved', 'Alcançado'], ['archived', 'Arquivado']] as [v, label] (v)}
-			<button type="button" role="radio" aria-checked={g.status === v} class:on={g.status === v} onclick={() => setStatus(v)}>{t(label)}</button>
+			<button type="button" role="radio" aria-checked={g.status === v} class:on={g.status === v} onclick={(e) => setStatus(v, e)}>{t(label)}</button>
 		{/each}
 	</div>
 	<progress max="100" value={pct} aria-label={t('Progresso')}></progress>
@@ -254,7 +267,7 @@
 	}
 	.seg button.on {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent, #fff);
 	}
 	.seg button:focus-visible {
 		outline: 2px solid var(--accent);

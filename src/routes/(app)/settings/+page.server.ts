@@ -13,7 +13,7 @@ import {
 } from '#lib/gtd/integrations.ts';
 import { getSetting, setSetting } from '#lib/gtd/organize.ts';
 import { clearData, importData, parseExport } from '#lib/gtd/portability.ts';
-import { markOnboardingPending } from '#lib/gtd/sample-data.ts';
+import { canSeedSampleData, markOnboardingPending, seedSampleData } from '#lib/gtd/sample-data.ts';
 import { savePreferences } from '#lib/gtd/preferences.ts';
 import { backupDatabase } from '#lib/db/backup.ts';
 import { getBackupDir } from '#lib/server/backup-scheduler.ts';
@@ -28,6 +28,7 @@ export const load: PageServerLoad = () => {
 	return {
 		retentionDays: Number(getSetting(db, 'logbook.retentionDays') ?? 0),
 		trashRetentionDays: Number(getSetting(db, 'trash.retentionDays') ?? 30),
+		canSeed: canSeedSampleData(db),
 		inbound: { hasToken: hasInboundToken(db), senders: getAllowedSenders(db) },
 		digest: { config: loadDigestConfig(db), status: digestStatus(db), smtp: mailerConfigured() }
 	};
@@ -110,6 +111,14 @@ export const actions: Actions = {
 			throw redirect(303, '/welcome');
 		}),
 	genToken: (ev) => guarded(ev, 'email', () => ({ token: generateInboundToken(getDb()) })),
+	// Gerar dados de exemplo a pedido (Preferências › Dados): a mesma semente do
+	// primeiro acesso. O botão só habilita com dados vazios, e a defesa de "banco
+	// vazio" no domínio continua valendo.
+	seedSample: (ev) =>
+		guarded(ev, 'seed', () => {
+			seedSampleData(getDb());
+			return { message: 'Itens de exemplo criados.' };
+		}),
 	revokeToken: (ev) => guarded(ev, 'email', () => revokeInboundToken(getDb())),
 	saveSenders: (ev) =>
 		guarded(ev, 'email', (fd) => {

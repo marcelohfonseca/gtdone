@@ -3,7 +3,7 @@
 	import Grip from './Grip.svelte';
 	import ProgressBar from './ProgressBar.svelte';
 	import type { Project } from '#lib/gtd/projects.ts';
-	import { dueInfo } from '#lib/format.ts';
+	import { dueInfo, formatDay } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { Snippet } from 'svelte';
 
@@ -45,6 +45,10 @@
 			lang: prefs().lang
 		})
 	);
+	// Projetos concluídos mostram quando fecharam, no lugar de destaque dos fatos.
+	const doneDay = $derived(
+		p.state === 'completed' && p.completedAt != null ? formatDay(p.completedAt, prefs().dateFormat) : null
+	);
 </script>
 
 <article
@@ -84,6 +88,7 @@
 			<span class="muted">{t('Sem ações')}</span>
 		{/if}
 		<div class="facts">
+			{#if doneDay}<span class="doneat" title={t('Concluído')}><Icon name="check" size={13} />{doneDay}</span>{/if}
 			{#if p.overdueCount}<span class="late">{p.overdueCount} {p.overdueCount === 1 ? t('atrasada') : t('atrasadas')}</span>{/if}
 			{#if due}<span class="due" class:late={due.late} title={t('Prazo')}>{due.text}</span>{/if}
 		</div>
@@ -245,6 +250,15 @@
 	}
 	.facts:empty {
 		display: none;
+	}
+	.doneat {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		color: var(--muted);
+	}
+	.doneat :global(svg) {
+		flex: none;
 	}
 	.late {
 		color: var(--danger);

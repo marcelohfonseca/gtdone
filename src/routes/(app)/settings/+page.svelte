@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
+	import { playCompleteSound } from '#lib/client/sounds.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { ACCENTS, type PrefKey } from '#lib/gtd/preferences.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -20,6 +21,8 @@
 		else if (el.name === 'accent') root.dataset.accent = el.value;
 		else if (el.name === 'theme') root.dataset.theme = el.value;
 		else if (el.name === 'lang') root.lang = el.value;
+		// Prévia: mudar o som da celebração já o toca, sem precisar concluir nada.
+		else if (el.name === 'completeSound' && el.value !== 'off') playCompleteSound(el.value);
 	}
 
 	const ACCENT_LABEL: Record<string, string> = {
@@ -84,6 +87,32 @@
 				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] }
 			]
 		},
+		{
+			id: 'celebration',
+			label: 'Celebração',
+			fields: [
+				{
+					key: 'completeSound',
+					label: 'Som ao concluir',
+					hint: 'Toca ao concluir ações, projetos e objetivos. Mudar a opção aqui já toca o som.',
+					options: [
+						['off', 'Desativado'],
+						['ding', 'Ding'],
+						['pop', 'Pop'],
+						['chime', 'Sininhos']
+					]
+				},
+				{
+					key: 'completeConfetti',
+					label: 'Confete em projetos e objetivos',
+					hint: 'Uma celebração curta ao concluir um projeto ou objetivo.',
+					options: [
+						['off', 'Desativado'],
+						['on', 'Ativar']
+					]
+				}
+			]
+		},
 		{ id: 'shortcuts', label: 'Atalhos', fields: [] },
 		{ id: 'data', label: 'Dados', fields: [] },
 		{ id: 'integrations', label: 'Integrações', fields: [] }
@@ -145,6 +174,24 @@
 				</form>
 				{#if form?.section === 'prefs' && form.error}<p class="error">{t.msg(form.error)}</p>{/if}
 				{#if form?.section === 'prefs' && form.ok}<p class="ok">{t('Salvo.')}</p>{/if}
+			</section>
+
+			<section>
+				<h3>{t('Itens de exemplo')}</h3>
+				<p>
+					{t('O mesmo conjunto do primeiro acesso: o dia a dia de um profissional em uma grande empresa — áreas, contatos, projetos, ações em todas as listas, uma recorrência e um objetivo — para explorar cada recurso com dados reais.')}
+				</p>
+				<form method="POST" action="?/seedSample" use:enhance={() => ({ update }) => update({ reset: false })}>
+					<button type="submit" disabled={!data.canSeed}>{t('Gerar dados de exemplo')}</button>
+					{#if form?.section === 'seed'}
+						{#if form.error}<p class="error">{t.msg(form.error)}</p>{:else if form.message}<p class="ok">{t(form.message)}</p>{/if}
+					{/if}
+				</form>
+				{#if data.canSeed}
+					<small>{t('Só pode ser gerado enquanto os dados estão vazios.')}</small>
+				{:else}
+					<small>{t('Só pode ser gerado com os dados vazios — use "Apagar todos os dados" abaixo para recomeçar com eles.')}</small>
+				{/if}
 			</section>
 
 			<section>

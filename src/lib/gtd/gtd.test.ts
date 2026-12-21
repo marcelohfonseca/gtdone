@@ -541,8 +541,13 @@ describe('fase 5', () => {
 		const db = memDb();
 		expect(loadPreferences(db).theme).toBe('system');
 		expect(loadPreferences(db).contentAlignment).toBe('center');
+		expect(loadPreferences(db).completeSound).toBe('off');
+		expect(loadPreferences(db).completeConfetti).toBe('off');
 		savePreferences(db, { theme: 'dark', density: 'compact', contentAlignment: 'left' });
 		expect(loadPreferences(db)).toMatchObject({ theme: 'dark', density: 'compact', contentAlignment: 'left' });
+		savePreferences(db, { completeSound: 'chime', completeConfetti: 'on' });
+		expect(loadPreferences(db)).toMatchObject({ completeSound: 'chime', completeConfetti: 'on' });
+		expect(() => savePreferences(db, { completeSound: 'tada' })).toThrow(GtdError);
 		expect(() => savePreferences(db, { theme: 'neon', accent: 'blue' })).toThrow(GtdError);
 		expect(() => savePreferences(db, { contentAlignment: 'right' })).toThrow(GtdError);
 		expect(loadPreferences(db).accent).toBe('green');

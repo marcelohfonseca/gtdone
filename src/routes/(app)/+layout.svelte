@@ -2,6 +2,10 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
+	import { confettiBurst } from '#lib/client/confetti.ts';
+	import { playCompleteSound } from '#lib/client/sounds.ts';
+	import { CELEBRATE_EVENT, celebrationFor, type CelebrateDetail } from '#lib/celebration.ts';
 	import { LIST_META, type ListName } from '#lib/gtd/core.ts';
 	import { MODES, type Mode } from '#lib/modes.ts';
 	import Composer from '#lib/components/Composer.svelte';
@@ -79,6 +83,24 @@
 		if (currentAreaColor) root.style.setProperty('--accent-pick', currentAreaColor);
 		else root.style.removeProperty('--accent-pick');
 		return () => root.style.removeProperty('--accent-pick');
+	});
+
+	// Som/confete de conclusão: quem conclui avisa pelo evento `gtdone:celebrate`
+	// e só este lugar conhece as preferências e decide o que acontece.
+	$effect(() => {
+		const handler = (ev: Event) => {
+			const detail = (ev as CustomEvent<CelebrateDetail>).detail;
+			if (!detail) return;
+			const { sound, confetti } = celebrationFor(
+				detail.kind,
+				data.prefs.completeSound,
+				data.prefs.completeConfetti
+			);
+			if (sound) playCompleteSound(sound);
+			if (confetti) confettiBurst({ x: detail.x, y: detail.y, colors: detail.colors });
+		};
+		window.addEventListener(CELEBRATE_EVENT, handler);
+		return () => window.removeEventListener(CELEBRATE_EVENT, handler);
 	});
 
 	$effect(() => {
@@ -211,6 +233,14 @@
 		}
 	}
 
+	// Concluir pelo atalho "c": celebra como o checkbox da linha — só quando a
+	// ação realmente fecha (linha ainda não concluída) e a action teve sucesso.
+	async function completeSelected(row: HTMLElement) {
+		const was = row.classList.contains('done');
+		const err = await postAction('complete', { id: selectedId });
+		if (!err && !was) celebrate('item');
+	}
+
 	// Atalhos sobre o item selecionado; devolve true quando a tecla foi tratada.
 	function itemKey(e: KeyboardEvent): boolean {
 		const key = e.key.toLowerCase();
@@ -235,7 +265,7 @@
 			const opened = row.nextElementSibling?.matches('form.editor') ?? false;
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
 			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
-		} else if (key === 'c') void postAction('complete', { id });
+		} else if (key === 'c') void completeSelected(row);
 		else if (key === 'd') void postAction('duplicate', { id });
 		else if (e.key === '*') {
 			const starred = row.querySelector('.star.on') != null;
@@ -340,8 +370,12 @@
 		if (kind === 'state') err = await postAction('move', { id, state: arg });
 		else if (kind === 'project') err = await postAction('edit', { id, projectId: arg });
 		else if (kind === 'focus') err = await postAction('star', { id, starred: 1 });
-		else if (kind === 'completed') err = await postAction('complete', { id });
-		else if (kind === 'trash') err = await postAction('trash', { id });
+		else if (kind === 'completed') {
+			// Mesma celebração do checkbox: só se a ação ainda não estava concluída.
+			const was = document.querySelector(`main .row[data-id="${id}"]`)?.classList.contains('done') ?? false;
+			err = await postAction('complete', { id });
+			if (!err && !was) celebrate('item');
+		} else if (kind === 'trash') err = await postAction('trash', { id });
 		if (err) alert(translateMessage(data.prefs.lang, err));
 	}
 
@@ -707,73 +741,6 @@
 {/if}
 
 <style>
-	:global(:root) {
-		--bg: #15171c;
-		--surface: #1d2027;
-		--surface-2: #272b34;
-		--border: #2f343e;
-		--text: #e6e8ec;
-		--muted: #8a919e;
-		--accent-base: #4fb98a;
-		--accent: var(--accent-pick, var(--accent-base));
-		--danger: #ef6b6b;
-		/* Texto sobre fundos de destaque: o verde base (claro) pede texto escuro (WCAG ≥ 4.5). */
-		--on-accent: #15171c;
-		--star: #e8b400;
-		--row-pad: 0.45rem;
-		--row-font: 0.98rem;
-		--row-gap: 0.55rem;
-	}
-	/* A barra de rolagem tem espaço reservado sempre: conteúdo que cruza o fundo
-	   da página não muda a largura útil da janela (nada "anda" ao trocar de aba). */
-	:global(html) {
-		scrollbar-gutter: stable;
-	}
-	:global(:root[data-theme='light']) {
-		--bg: #f6f7f9;
-		--surface: #ffffff;
-		--surface-2: #eceef2;
-		--border: #dde0e6;
-		--text: #1c1f26;
-		--muted: #6b7280;
-		--accent-base: #1b7f5c;
-		--danger: #c0392b;
-		--star: #e8b400;
-		/* O verde base (escuro) aceita texto branco. */
-		--on-accent: #fff;
-	}
-	@media (prefers-color-scheme: light) {
-		:global(:root:not([data-theme='dark']):not([data-theme='light'])),
-		:global(:root[data-theme='system']) {
-			--bg: #f6f7f9;
-			--surface: #ffffff;
-			--surface-2: #eceef2;
-			--border: #dde0e6;
-			--text: #1c1f26;
-			--muted: #6b7280;
-			--accent-base: #1b7f5c;
-			--danger: #c0392b;
-			--star: #e8b400;
-			--on-accent: #fff;
-		}
-	}
-	/* Cores de destaque escolhíveis: o texto sobre elas (--on-accent) garante contraste
-	   WCAG ≥ 4.5 em ambas as direções. Azul, roxo e vermelho escureceram levemente
-	   (nenhum texto legível sobre os tons originais); os demais seguem com o tom
-	   escolhido e o texto certo por cima. */
-	:global(:root[data-accent='blue']) { --accent-pick: #2e74de; --on-accent: #fff; }
-	:global(:root[data-accent='purple']) { --accent-pick: #895ae0; --on-accent: #fff; }
-	:global(:root[data-accent='pink']) { --accent-pick: #d9548f; --on-accent: #15171c; }
-	:global(:root[data-accent='red']) { --accent-pick: #d6403a; --on-accent: #fff; }
-	:global(:root[data-accent='orange']) { --accent-pick: #d97a22; --on-accent: #15171c; }
-	:global(:root[data-accent='yellow']) { --accent-pick: #b8991a; --on-accent: #15171c; }
-	:global(:root[data-accent='teal']) { --accent-pick: #2a9db0; --on-accent: #15171c; }
-	:global(:root[data-accent='gray']) { --accent-pick: #6f7785; --on-accent: #fff; }
-	:global(:root[data-density='compact']) {
-		--row-pad: 0.24rem;
-		--row-font: 0.9rem;
-		--row-gap: 0.4rem;
-	}
 	:global(.row.kbd-selected) {
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
@@ -845,21 +812,6 @@
 		padding: 0.25rem 0.75rem 0.25rem 0;
 		vertical-align: top;
 	}
-	:global(body) {
-		margin: 0;
-		background: var(--bg);
-		color: var(--text);
-		font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-		line-height: 1.5;
-	}
-	:global(input, select, textarea) {
-		background: var(--surface);
-		color: inherit;
-		border: 1px solid var(--border);
-		border-radius: 0.4rem;
-		padding: 0.45rem 0.6rem;
-		font: inherit;
-	}
 	:global(input[type='checkbox']) {
 		appearance: none;
 		-webkit-appearance: none;
@@ -906,9 +858,6 @@
 	:global(input[type='checkbox']:disabled) {
 		opacity: 0.5;
 		cursor: default;
-	}
-	:global(button) {
-		font: inherit;
 	}
 	/* Cabeçalho vira toolbar de pílulas: mesma curvatura da busca em todos os controles. */
 	header .primary {

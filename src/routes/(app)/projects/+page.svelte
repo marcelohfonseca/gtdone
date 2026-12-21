@@ -17,19 +17,28 @@
 		['active', 'Ativos'],
 		['later', 'Depois'],
 		['scheduled', 'Agendados'],
-		['someday', 'Algum dia']
+		['someday', 'Algum dia'],
+		['completed', 'Concluídos']
 	] as const;
+
+	// Concluídos podem se acumular: a seção mostra os primeiros e guarda o resto atrás de "Mostrar mais".
+	const COMPLETED_LIMIT = 5;
+	let completedOpen = $state(false);
 
 	const needle = $derived(query.trim().toLocaleLowerCase());
 	const sections = $derived(
-		SECTIONS.map(([key, label]) => ({
-			key,
-			label,
-			total: data[key].length,
-			projects: needle
+		SECTIONS.map(([key, label]) => {
+			const projects = needle
 				? data[key].filter((p) => [p.name, p.desiredOutcome, p.nextAction ?? '', ...p.tags].join(' ').toLocaleLowerCase().includes(needle))
-				: data[key]
-		}))
+				: data[key];
+			return {
+				key,
+				label,
+				total: data[key].length,
+				projects,
+				shown: key === 'completed' && !completedOpen ? projects.slice(0, COMPLETED_LIMIT) : projects
+			};
+		})
 	);
 	const visible = $derived(sections.filter((s) => s.projects.length));
 	const totalAll = $derived(sections.reduce((n, s) => n + s.total, 0));
@@ -94,19 +103,28 @@
 		{t(s.label)}
 		<span class="n">{needle ? `${s.projects.length}/${s.total}` : s.total}</span>
 	</h3>
-	{#each s.projects as p (p.id)}
+	{#each s.shown as p (p.id)}
 		<ProjectRow
 			project={p}
 			today={data.today}
 			areas={data.areas}
 			tags={data.tags}
 			coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
-			draggable
+			draggable={s.key !== 'completed'}
 			dragging={draggingId === p.id}
 			ondragstart={(e) => dragProject(e, p.id)}
 			ondragend={() => (draggingId = null)}
 		/>
 	{/each}
+	{#if s.key === 'completed' && s.projects.length > s.shown.length}
+		{#if completedOpen}
+			<button class="ghost more" onclick={() => (completedOpen = false)}>{t('Mostrar menos')}</button>
+		{:else}
+			<button class="ghost more" onclick={() => (completedOpen = true)}>
+				{t('Mostrar mais {n} projeto(s)', { n: s.projects.length - s.shown.length })}
+			</button>
+		{/if}
+	{/if}
 {:else}
 	<div class="empty">
 		<Icon name="project" size={28} />
@@ -197,6 +215,11 @@
 		border-radius: 1rem;
 		background: var(--surface-2);
 		letter-spacing: 0;
+	}
+	/* Mesma fileira "Mostrar mais/menos" das listas de ações. */
+	.more {
+		margin: 0.35rem 0 0.55rem;
+		font-size: 0.85rem;
 	}
 	.empty {
 		display: flex;

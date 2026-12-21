@@ -85,6 +85,17 @@ export const EN_SHELL: Record<string, string> = {
 	'Filtro global de área': 'Global area filter',
 	'Ocultar itens sem área': 'Hide items without area',
 	'Manter itens sem área visíveis': 'Keep items without area visible',
+	// Celebração
+	Celebração: 'Celebration',
+	'Som ao concluir': 'Sound on completion',
+	'Toca ao concluir ações, projetos e objetivos. Mudar a opção aqui já toca o som.':
+		'Plays when completing actions, projects and goals. Changing the option here previews the sound.',
+	Desativado: 'Disabled',
+	Ding: 'Ding',
+	Pop: 'Pop',
+	Sininhos: 'Chime',
+	'Confete em projetos e objetivos': 'Confetti for projects and goals',
+	'Uma celebração curta ao concluir um projeto ou objetivo.': 'A short celebration when completing a project or goal.',
 	Atalhos: 'Shortcuts',
 	'Dados e integrações': 'Data & integrations',
 	Seções: 'Sections',
@@ -99,6 +110,13 @@ export const EN_SHELL: Record<string, string> = {
 	Turquesa: 'Teal',
 	Cinza: 'Gray',
 	'Exportar e importar': 'Export & import',
+	'Itens de exemplo': 'Sample items',
+	'Gerar dados de exemplo': 'Generate sample data',
+	'Só pode ser gerado enquanto os dados estão vazios.': 'Can only be generated while the data is empty.',
+	'Só pode ser gerado com os dados vazios — use "Apagar todos os dados" abaixo para recomeçar com eles.':
+		'Can only be generated with empty data — use "Delete all data" below to start over with them.',
+	'O mesmo conjunto do primeiro acesso: o dia a dia de um profissional em uma grande empresa — áreas, contatos, projetos, ações em todas as listas, uma recorrência e um objetivo — para explorar cada recurso com dados reais.':
+		'The same set offered on first run: the day-to-day of a professional at a large company — areas, contacts, projects, actions across every list, a recurring action and a goal — to explore each feature with realistic data.',
 	'Baixar exportação (JSON)': 'Download export (JSON)',
 	'Arquivo de exportação': 'Export file',
 	'Entendo que isto substitui todos os dados atuais (um backup é criado antes)': 'I understand this replaces all current data (a backup is created first)',
