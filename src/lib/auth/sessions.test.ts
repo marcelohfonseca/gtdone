@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase, closeDatabase, type Database } from '../db/client.ts';
 import { createSession, getSession, deleteSession, deleteExpiredSessions } from './sessions.ts';
-import { setupAccount, authenticate } from './account.ts';
+import { setupAccount, authenticate, hasAccount } from './account.ts';
 
 function freshDb(): Database {
 	return openDatabase(join(mkdtempSync(join(tmpdir(), 'gtdone-auth-')), 'test.db'));
@@ -109,6 +109,17 @@ describe('conta', () => {
 		try {
 			expect(setupAccount(db, 'sem-arroba', 'senha1111').ok).toBe(false);
 			expect(setupAccount(db, 'eu@exemplo.com', 'curta').ok).toBe(false);
+		} finally {
+			closeDatabase(db);
+		}
+	});
+
+	it('hasAccount reflete a existência da conta (fonte única do gate de setup)', () => {
+		const db = freshDb();
+		try {
+			expect(hasAccount(db)).toBe(false);
+			setupAccount(db, 'eu@exemplo.com', 'senha1111');
+			expect(hasAccount(db)).toBe(true);
 		} finally {
 			closeDatabase(db);
 		}

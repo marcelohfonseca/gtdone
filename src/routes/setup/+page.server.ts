@@ -1,12 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { setupAccount } from '#lib/auth/account.ts';
+import { hasAccount, setupAccount } from '#lib/auth/account.ts';
 import { markOnboardingPending } from '#lib/gtd/sample-data.ts';
 import { setSessionCookie } from '#lib/server/session-cookie.ts';
 
 export const load: PageServerLoad = ({ locals }) => {
 	if (locals.session) throw redirect(303, '/');
+	// Conta única por banco: com conta criada, a página explica em vez de oferecer o form.
+	return { hasAccount: hasAccount(getDb()) };
 };
 
 export const actions: Actions = {

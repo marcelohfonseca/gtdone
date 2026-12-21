@@ -4,6 +4,7 @@ import { getDb } from '#lib/server/db.ts';
 import { loadPreferences } from '#lib/gtd/preferences.ts';
 import { isOnboardingPending } from '#lib/gtd/sample-data.ts';
 import { getSession } from '#lib/auth/sessions.ts';
+import { hasAccount } from '#lib/auth/account.ts';
 import { SESSION_COOKIE } from '#lib/auth/constants.ts';
 import { log } from '#lib/server/log.ts';
 import type { Session } from '#lib/auth/sessions.ts';
@@ -23,8 +24,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.url.pathname === '/forgot-password' ||
 		event.url.pathname === '/reset-password';
 	if (!session && !isPublic) {
-		const { c } = db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number };
-		redirect(303, Number(c) === 0 ? '/setup' : '/login');
+		redirect(303, hasAccount(db) ? '/login' : '/setup');
 	}
 	if (session && isPublic) {
 		redirect(303, '/');

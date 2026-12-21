@@ -6,6 +6,12 @@ export type AccountResult =
 	| { ok: true; userId: number; token: string }
 	| { ok: false; reason: string };
 
+/** O GTDone é single-user: existe conta quando `users` tem ao menos uma linha. */
+export function hasAccount(db: DatabaseSync): boolean {
+	const { c } = db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number };
+	return Number(c) > 0;
+}
+
 export function setupAccount(db: DatabaseSync, email: string, password: string): AccountResult {
 	if (typeof email !== 'string' || email.trim().length === 0 || !email.includes('@')) {
 		return { ok: false, reason: 'email inválido' };
@@ -13,11 +19,9 @@ export function setupAccount(db: DatabaseSync, email: string, password: string):
 	if (typeof password !== 'string' || password.length < 8) {
 		return { ok: false, reason: 'senha deve ter pelo menos 8 caracteres' };
 	}
-	const existing = db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number };
-	if (Number(existing.c) > 0) {
+	if (hasAccount(db)) {
 		return { ok: false, reason: 'conta já existe' };
-	}
-	const now = Date.now();
+	}	const now = Date.now();
 	const hash = hashPassword(password);
 	db.exec('BEGIN;');
 	try {
