@@ -17,6 +17,11 @@ export type BoardGrouping = (typeof BOARD_GROUPINGS)[number];
 // Estados que podem virar coluna. "Agendadas" ficou de fora: mover para lá
 // exige uma data de início que o arraste não pergunta (o editor da ação define).
 export const BOARD_STATES = ['inbox', 'next', 'waiting', 'later', 'someday', 'completed'] as const;
+
+// Critérios de ordenação dentro da coluna: "manual" é a ordem de captura
+// (posição); "due"/"start" põem a data mais próxima primeiro (sem data no fim).
+export const BOARD_SORTS = ['manual', 'title', 'created-asc', 'created-desc', 'due', 'start'] as const;
+export type BoardSort = (typeof BOARD_SORTS)[number];
 export const DEFAULT_STATE_COLUMNS: [string, string][] = [
 	['inbox', 'Entrada'],
 	['next', 'Próximas'],
@@ -43,6 +48,8 @@ export type BoardColumn = {
 	name: string;
 	// Só colunas de estado e personalizadas são editáveis.
 	editable: boolean;
+	// Critério de ordenação aplicado aos itens da coluna (padrão: manual).
+	sort: BoardSort;
 	items: Item[];
 };
 
@@ -200,6 +207,96 @@ export function shiftColumn(db: DatabaseSync, boardId: number, columnId: number,
 	});
 }
 
+// Ordena os itens da coluna pelo critério escolhido. Pura: devolve nova lista
+// (exceto no "manual", que já vem na ordem de posição da consulta).
+export function sortBoardItems(items: Item[], sort: BoardSort): Item[] {
+	const byDate = (pick: (i: Item) => number | null) =>
+		[...items].sort((a, b) => {
+			const da = pick(a);
+			const db = pick(b);
+			if (da == null && db == null) return a.id - b.id;
+			if (da == null) return 1; // sem data vai para o fim
+			if (db == null) return -1;
+			return da - db || a.id - b.id;
+		});
+	switch (sort) {
+		case 'title':
+			return [...items].sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id);
+		case 'created-asc':
+			return [...items].sort((a, b) => a.createdAt - b.createdAt || a.id - b.id);
+		case 'created-desc':
+			return [...items].sort((a, b) => b.createdAt - a.createdAt || a.id - b.id);
+		case 'due':
+			return byDate((i) => i.dueAt);
+		case 'start':
+			return byDate((i) => i.startsAt);
+		default:
+			return items;
+	}
+}
+
+// Critérios guardados para as colunas do quadro (chaves inválidas são ignoradas).
+export function columnSorts(db: DatabaseSync, boardId: number): Map<string, BoardSort> {
+	const out = new Map<string, BoardSort>();
+	for (const r of db
+		.prepare('SELECT column_key, sort FROM board_column_sorts WHERE board_id = ?')
+		.all(boardId) as Record<string, unknown>[]) {
+		const sort = String(r.sort);
+		if ((BOARD_SORTS as readonly string[]).includes(sort)) out.set(String(r.column_key), sort as BoardSort);
+	}
+	return out;
+}
+
+// A chave precisa casar com uma coluna real do agrupamento (estado, coluna
+// personalizada, projeto/área ou "none") para não guardar lixo.
+function assertSortKey(db: DatabaseSync, board: Board, key: string): void {
+	if (board.groupBy === 'state') {
+		const ok =
+			(BOARD_STATES as readonly string[]).includes(key) ||
+			// Colunas legadas (ex.: "Agendadas" de quadros antigos) continuam válidas.
+			db.prepare('SELECT 1 FROM board_columns WHERE board_id = ? AND state_key = ?').get(board.id, key) != null;
+		if (!ok) throw new GtdError('coluna inválida');
+	} else if (board.groupBy === 'custom') {
+		if (!/^[1-9]\d*$/.test(key)) throw new GtdError('coluna inválida');
+		columnOf(db, board.id, Number(key)); // lança "coluna não encontrada"
+	} else if (board.groupBy === 'project') {
+		if (key !== NONE && (!/^[1-9]\d*$/.test(key) || !db.prepare('SELECT 1 FROM projects WHERE id = ?').get(Number(key))))
+			throw new GtdError('coluna inválida');
+	} else if (key !== NONE && (!/^[1-9]\d*$/.test(key) || !db.prepare('SELECT 1 FROM areas WHERE id = ?').get(Number(key)))) {
+		throw new GtdError('coluna inválida');
+	}
+}
+
+export function setColumnSort(db: DatabaseSync, boardId: number, columnKey: string, sort: unknown): void {
+	const board = getBoard(db, boardId);
+	const key = String(columnKey ?? '').trim();
+	if (!key) throw new GtdError('coluna inválida');
+	if (!(BOARD_SORTS as readonly string[]).includes(String(sort))) throw new GtdError('ordenação inválida');
+	assertSortKey(db, board, key);
+	db.prepare(
+		`INSERT INTO board_column_sorts (board_id, column_key, sort) VALUES (?, ?, ?)
+		ON CONFLICT(board_id, column_key) DO UPDATE SET sort = excluded.sort`
+	).run(boardId, key, String(sort));
+}
+
+// Reposiciona a coluna arrastada: a lista reordena e as posições são redistribuídas.
+export function moveColumnTo(db: DatabaseSync, boardId: number, columnId: number, index: number): void {
+	tx(db, () => {
+		columnOf(db, boardId, columnId);
+		const ids = db
+			.prepare('SELECT id FROM board_columns WHERE board_id = ? ORDER BY position, id')
+			.all(boardId)
+			.map((r) => Number(r.id));
+		const from = ids.indexOf(columnId);
+		if (from < 0) return;
+		ids.splice(from, 1);
+		const to = Math.max(0, Math.min(Math.trunc(index), ids.length));
+		ids.splice(to, 0, columnId);
+		const upd = db.prepare('UPDATE board_columns SET position = ? WHERE id = ?');
+		ids.forEach((id, pos) => upd.run(pos, id));
+	});
+}
+
 export function boardView(
 	db: DatabaseSync,
 	id: number,
@@ -209,11 +306,20 @@ export function boardView(
 ): BoardView {
 	const board = getBoard(db, id);
 	const items = listBoardItems(db, filter, today, board.projectId);
+	const sorts = columnSorts(db, id);
+	const sorted = (key: string, list: Item[]) => sortBoardItems(list, sorts.get(key) ?? 'manual');
 	const columns: BoardColumn[] = [];
 	if (board.groupBy === 'state') {
 		for (const c of db.prepare('SELECT * FROM board_columns WHERE board_id = ? ORDER BY position, id').all(id)) {
 			const key = String(c.state_key);
-			columns.push({ key, id: Number(c.id), name: String(c.name), editable: true, items: items.filter((i) => i.state === key) });
+			columns.push({
+				key,
+				id: Number(c.id),
+				name: String(c.name),
+				editable: true,
+				sort: sorts.get(key) ?? 'manual',
+				items: sorted(key, items.filter((i) => i.state === key))
+			});
 		}
 	} else if (board.groupBy === 'custom') {
 		const assigned = new Map(
@@ -227,21 +333,41 @@ export function boardView(
 		// Cartões ainda não distribuídos ficam na primeira coluna; concluídos só aparecem se já foram colocados.
 		for (const c of cols) {
 			const cid = Number(c.id);
+			const key = String(cid);
 			columns.push({
-				key: String(cid),
+				key,
 				id: cid,
 				name: String(c.name),
 				editable: true,
-				items: items.filter((i) => (assigned.get(i.id) ?? (i.state === 'completed' ? null : first)) === cid)
+				sort: sorts.get(key) ?? 'manual',
+				items: sorted(
+					key,
+					items.filter((i) => (assigned.get(i.id) ?? (i.state === 'completed' ? null : first)) === cid)
+				)
 			});
 		}
 	} else if (board.groupBy === 'project') {
 		const projects = board.projectId
 			? db.prepare('SELECT id, name FROM projects WHERE id = ?').all(board.projectId)
 			: db.prepare("SELECT id, name FROM projects WHERE state NOT IN ('completed', 'trash') ORDER BY name COLLATE NOCASE").all();
-		columns.push({ key: NONE, id: null, name: names.none, editable: false, items: items.filter((i) => i.projectId == null) });
+		columns.push({
+			key: NONE,
+			id: null,
+			name: names.none,
+			editable: false,
+			sort: sorts.get(NONE) ?? 'manual',
+			items: sorted(NONE, items.filter((i) => i.projectId == null))
+		});
 		for (const p of projects) {
-			columns.push({ key: String(p.id), id: null, name: String(p.name), editable: false, items: items.filter((i) => i.projectId === Number(p.id)) });
+			const key = String(p.id);
+			columns.push({
+				key,
+				id: null,
+				name: String(p.name),
+				editable: false,
+				sort: sorts.get(key) ?? 'manual',
+				items: sorted(key, items.filter((i) => i.projectId === Number(p.id)))
+			});
 		}
 	} else {
 		const rows = db.prepare('SELECT id, name FROM areas ORDER BY position, id').all();
@@ -252,9 +378,24 @@ export function boardView(
 				.map((r) => [Number(r.id), r.area_id == null ? null : Number(r.area_id)])
 		);
 		const areaOf = (i: Item) => i.areaId ?? (i.projectId ? (projectAreas.get(i.projectId) ?? null) : null);
-		columns.push({ key: NONE, id: null, name: names.none, editable: false, items: items.filter((i) => areaOf(i) == null) });
+		columns.push({
+			key: NONE,
+			id: null,
+			name: names.none,
+			editable: false,
+			sort: sorts.get(NONE) ?? 'manual',
+			items: sorted(NONE, items.filter((i) => areaOf(i) == null))
+		});
 		for (const a of rows) {
-			columns.push({ key: String(a.id), id: null, name: String(a.name), editable: false, items: items.filter((i) => areaOf(i) === Number(a.id)) });
+			const key = String(a.id);
+			columns.push({
+				key,
+				id: null,
+				name: String(a.name),
+				editable: false,
+				sort: sorts.get(key) ?? 'manual',
+				items: sorted(key, items.filter((i) => areaOf(i) === Number(a.id)))
+			});
 		}
 	}
 	return { board, columns };

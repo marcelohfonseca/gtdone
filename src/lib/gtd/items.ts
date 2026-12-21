@@ -58,6 +58,8 @@ export type Item = {
 	/** Modo de execução preservado para quando o item virar projeto. */
 	executionMode: 'parallel' | 'sequential' | null;
 	position: number;
+	/** Criação; usada pela ordenação de quadros (criação asc/desc). */
+	createdAt: number;
 	completedAt: number | null;
 	/** Última atualização; na lixeira é o carimbo da exclusão (o que a purga usa). */
 	updatedAt: number;
@@ -122,6 +124,7 @@ function mapItem(r: Record<string, unknown>): Item {
 		somedayCategoryId: numOrNull(r.someday_category_id),
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : r.execution_mode === 'parallel' ? 'parallel' : null,
 		position: Number(r.position),
+		createdAt: Number(r.created_at),
 		completedAt: numOrNull(r.completed_at),
 		updatedAt: Number(r.updated_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],

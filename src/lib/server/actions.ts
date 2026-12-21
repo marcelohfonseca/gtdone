@@ -50,8 +50,10 @@ import {
 	createBoard,
 	deleteBoard,
 	moveCard,
+	moveColumnTo,
 	removeColumn,
 	renameColumn,
+	setColumnSort,
 	shiftColumn,
 	updateBoard
 } from '#lib/gtd/kanban.ts';
@@ -442,8 +444,16 @@ export const appActions = {
 		else if (op === 'rename') renameColumn(db, boardId, reqId(fd, 'columnId'), fd.get('name'));
 		else if (op === 'remove') removeColumn(db, boardId, reqId(fd, 'columnId'));
 		else if (op === 'left' || op === 'right') shiftColumn(db, boardId, reqId(fd, 'columnId'), op === 'left' ? -1 : 1);
-		else throw new GtdError('operação inválida');
+		else if (op === 'move') {
+			// Arraste da coluna para outra posição: o índice é a coluna de destino.
+			const index = Number(fd.get('index'));
+			if (!Number.isInteger(index) || index < 0) throw new GtdError('posição inválida');
+			moveColumnTo(db, boardId, reqId(fd, 'columnId'), index);
+		} else throw new GtdError('operação inválida');
 	}),
+	boardSort: act((db, fd) =>
+		setColumnSort(db, reqId(fd, 'boardId'), String(fd.get('column') ?? ''), fd.get('sort'))
+	),
 	boardMove: act((db, fd, _ev, today) =>
 		moveCard(db, reqId(fd, 'boardId'), reqId(fd, 'itemId'), String(fd.get('column') ?? ''), today)
 	),

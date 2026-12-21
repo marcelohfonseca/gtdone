@@ -39,6 +39,8 @@ export const EN_SERVER: Record<string, string> = {
 	'modo de execução inválido': 'invalid execution mode',
 	'no máximo 50 remetentes': 'at most 50 senders',
 	'operação inválida': 'invalid operation',
+	'ordenação inválida': 'invalid sort',
+	'posição inválida': 'invalid position',
 	'passo não encontrado': 'step not found',
 	'projeto não encontrado': 'project not found',
 	'envie um arquivo de imagem': 'send an image file',

@@ -453,6 +453,23 @@ const MIGRATIONS: Migration[] = [
 				WHERE kind = 'reference' AND state IN ('next', 'later', 'waiting', 'scheduled', 'someday')`
 			);
 		}
+	},
+	{
+		version: 20,
+		name: 'board-column-sorts',
+		up: (db) => {
+			// Ordenação por coluna do quadro Kanban: a chave da coluna é o estado
+			// (agrupamento por estado), o id da coluna personalizada, o id de
+			// projeto/área (agrupamentos automáticos) ou "none".
+			db.exec(`
+				CREATE TABLE board_column_sorts (
+					board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+					column_key TEXT NOT NULL,
+					sort TEXT NOT NULL,
+					PRIMARY KEY (board_id, column_key)
+				);
+			`);
+		}
 	}
 ];
 

@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
 	import { dueInfo } from '#lib/format.ts';
-	import { BOARD_STATES } from '#lib/gtd/kanban.ts';
+	import { BOARD_STATES, type BoardColumn, type BoardSort } from '#lib/gtd/kanban.ts';
 	import { somedayClearNotice } from '#lib/gtd/core.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -14,6 +14,7 @@
 	const prefs = usePrefs();
 	let error = $state('');
 	let overKey = $state<string | null>(null);
+	let overCol = $state(false);
 
 	// Configuração em popup flutuante ancorado ao botão, no padrão do FilterBar:
 	// não empurra o quadro, Esc/clique fora fecham, foco volta ao gatilho.
@@ -30,6 +31,14 @@
 	let addForm = $state<HTMLFormElement>();
 	let newColumn = $state('');
 	let newState = $state('');
+
+	// Menu de ordenação da coluna: fixo na tela (escapa do scroll do quadro),
+	// no visual dos menus do cabeçalho (role="menu", ✓ na atual).
+	let sortMenu = $state<{ key: string; sort: BoardSort; x: number; y: number; trigger: HTMLElement } | null>(null);
+	let sortMenuEl = $state<HTMLDivElement>();
+
+	const CARD_DRAG = 'application/x-gtdone-card';
+	const COL_DRAG = 'application/x-gtdone-col';
 
 	const board = $derived(data.view.board);
 	const columns = $derived(data.view.columns);
@@ -49,6 +58,14 @@
 		['area', 'Área'],
 		['custom', 'Colunas personalizadas']
 	] as const;
+	const SORT_OPTIONS: [BoardSort, string][] = [
+		['manual', 'Manual'],
+		['title', 'Nome (A–Z)'],
+		['created-asc', 'Criação (antigas primeiro)'],
+		['created-desc', 'Criação (recentes primeiro)'],
+		['due', 'Vencimento (mais próximo primeiro)'],
+		['start', 'Início (mais próximo primeiro)']
+	];
 	const freeStates = $derived(BOARD_STATES.filter((s) => !columns.some((c) => c.key === s)));
 	const canAddColumn = $derived(board.groupBy === 'custom' || freeStates.length > 0);
 
@@ -67,9 +84,18 @@
 		void run('boardMove', { boardId: board.id, itemId: item.id, column: key });
 	}
 
-	function drop(e: DragEvent, key: string) {
+	function drop(e: DragEvent, key: string, index: number) {
 		overKey = null;
-		const id = Number(e.dataTransfer?.getData('application/x-gtdone-card'));
+		const dt = e.dataTransfer;
+		if (!dt) return;
+		// Arraste de coluna (agrupamentos editáveis): assume a posição da coluna de destino.
+		if (dt.types.includes(COL_DRAG)) {
+			const id = Number(dt.getData(COL_DRAG));
+			if (!id || columns[index]?.id === id) return;
+			void run('boardColumn', { op: 'move', boardId: board.id, columnId: id, index });
+			return;
+		}
+		const id = Number(dt.getData(CARD_DRAG));
 		if (!id) return;
 		const it = columns.flatMap((c) => c.items).find((i) => i.id === id);
 		if (it) moveTo(it, key);
@@ -81,6 +107,13 @@
 	}
 
 	function onwindowkeydown(e: KeyboardEvent) {
+		if (sortMenu && e.key === 'Escape') {
+			e.preventDefault();
+			const el = sortMenu.trigger;
+			sortMenu = null;
+			el?.focus();
+			return;
+		}
 		if (settings && e.key === 'Escape') {
 			e.preventDefault();
 			closeSettings(true);
@@ -88,6 +121,9 @@
 	}
 
 	function onwindowpointerdown(e: PointerEvent) {
+		const target = e.target as HTMLElement;
+		// O gatilho .sortbtn cuida do próprio toggle; fora dele e do menu, fecha.
+		if (sortMenu && !target.closest('.sortmenu, .sortbtn')) sortMenu = null;
 		if (settings && cfgRoot && !cfgRoot.contains(e.target as Node)) closeSettings();
 	}
 
@@ -99,6 +135,9 @@
 	});
 	$effect(() => {
 		if (adding) addForm?.querySelector<HTMLElement>('select, input')?.focus();
+	});
+	$effect(() => {
+		if (sortMenu) sortMenuEl?.querySelector<HTMLElement>('button')?.focus();
 	});
 
 	async function saveBoard(e: SubmitEvent) {
@@ -136,6 +175,22 @@
 			newState = '';
 			adding = false;
 		}
+	}
+
+	function openSort(e: MouseEvent, col: BoardColumn) {
+		const el = e.currentTarget as HTMLElement;
+		const r = el.getBoundingClientRect();
+		// Abre para baixo; vira para cima se faltar espaço (menu ≈ 19rem de altura).
+		const H = 300;
+		const y = r.bottom + 6 + H > window.innerHeight ? Math.max(8, r.top - 6 - H) : r.bottom + 6;
+		sortMenu = { key: col.key, sort: col.sort, x: r.left, y, trigger: el };
+	}
+
+	async function chooseSort(value: BoardSort) {
+		const m = sortMenu;
+		if (!m) return;
+		sortMenu = null;
+		await run('boardSort', { boardId: board.id, column: m.key, sort: value });
 	}
 </script>
 
@@ -185,18 +240,38 @@
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<div class="board">
+<div class="board" role="list">
 	{#each columns as col, i (col.key)}
 		<section
 			class="col"
-			class:over={overKey === col.key}
+			class:dragable={col.editable}
+			class:over={overKey === col.key && !overCol}
+			class:overcol={overKey === col.key && overCol}
+			role="listitem"
 			aria-label={col.name}
+			draggable={col.editable && renaming === null ? 'true' : undefined}
+			ondragstart={(e) => {
+				if (!col.editable || renaming != null) {
+					e.preventDefault();
+					return;
+				}
+				// Arraste que nasce num cartão segue sendo de cartão; controles não arrastam a coluna.
+				const src = e.target as Element;
+				if (src.closest('.card')) return;
+				if (src.closest('button, input, select')) {
+					e.preventDefault();
+					return;
+				}
+				e.dataTransfer?.setData(COL_DRAG, String(col.id));
+				if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+			}}
 			ondragover={(e) => {
 				e.preventDefault();
+				overCol = e.dataTransfer?.types.includes(COL_DRAG) ?? false;
 				overKey = col.key;
 			}}
 			ondragleave={() => (overKey = null)}
-			ondrop={(e) => drop(e, col.key)}
+			ondrop={(e) => drop(e, col.key, i)}
 		>
 			<header class="colhead">
 				{#if renaming === col.id}
@@ -218,7 +293,20 @@
 					</form>
 				{:else}
 					<h3>{col.name}</h3>
-					<span class="badge">{col.items.length}</span>
+					<button
+						type="button"
+						class="tool sortbtn"
+						class:active={col.sort !== 'manual'}
+						aria-label={t('Ordenar')}
+						aria-haspopup="menu"
+						aria-expanded={sortMenu?.key === col.key}
+						onclick={(e) => {
+							if (sortMenu?.key === col.key) sortMenu = null;
+							else openSort(e, col);
+						}}
+					>
+						<Icon name="sort" size={14} />
+					</button>
 					{#if col.editable}
 						<div class="coltools">
 							<button type="button" class="tool" aria-label={t('Renomear coluna')} onclick={() => startRename(col.id!, col.name)}><Icon name="edit" size={14} /></button>
@@ -227,6 +315,7 @@
 							<button type="button" class="tool" aria-label={t('Remover coluna')} onclick={() => column('remove', col.id!)}><Icon name="close" size={14} /></button>
 						</div>
 					{/if}
+					<span class="badge">{col.items.length}</span>
 				{/if}
 			</header>
 			{#each col.items as item (item.id)}
@@ -240,7 +329,7 @@
 					class:done={item.state === 'completed'}
 					draggable="true"
 					title={t('Arraste para mover')}
-					ondragstart={(e) => e.dataTransfer?.setData('application/x-gtdone-card', String(item.id))}
+					ondragstart={(e) => e.dataTransfer?.setData(CARD_DRAG, String(item.id))}
 				>
 					<span class="title">{item.title}</span>
 					{#if (item.projectName && !board.projectId && board.groupBy !== 'project') || due || item.tags.length}
@@ -254,10 +343,10 @@
 			{/each}
 		</section>
 	{:else}
-		{#if !editable}<p class="muted">{t('Este quadro não tem colunas.')}</p>{/if}
+		{#if !editable}<p class="muted" role="listitem">{t('Este quadro não tem colunas.')}</p>{/if}
 	{/each}
 	{#if editable && canAddColumn}
-		<section class="addcol">
+		<section class="addcol" role="listitem">
 			{#if adding}
 				<form class="addform" bind:this={addForm} onsubmit={addColumn}>
 					{#if board.groupBy === 'state'}
@@ -280,6 +369,26 @@
 		</section>
 	{/if}
 </div>
+
+{#if sortMenu}
+	{@const m = sortMenu}
+	<div
+		class="sortmenu"
+		bind:this={sortMenuEl}
+		role="menu"
+		aria-label={t('Ordenar')}
+		style:left="{m.x}px"
+		style:top="{m.y}px"
+	>
+		<span class="menu-title">{t('Ordenar')}</span>
+		{#each SORT_OPTIONS as [value, label] (value)}
+			<button type="button" role="menuitem" class:on={m.sort === value} onclick={() => chooseSort(value)}>
+				<span>{t(label)}</span>
+				{#if m.sort === value}<span class="chk" aria-hidden="true">✓</span>{/if}
+			</button>
+		{/each}
+	</div>
+{/if}
 
 <style>
 	.head {
@@ -402,8 +511,12 @@
 		flex-direction: column;
 		gap: 0.4rem;
 	}
+	/* Cartão chegando: contorno tracejado; coluna chegando: contorno cheio. */
 	.col.over {
 		outline: 2px dashed var(--accent);
+	}
+	.col.overcol {
+		outline: 2px solid var(--accent);
 	}
 	.colhead {
 		display: flex;
@@ -411,6 +524,17 @@
 		gap: 0.35rem;
 		margin: 0.2rem 0.2rem 0.4rem;
 		min-height: 1.7rem;
+	}
+	/* Coluna editável é arrastável para reordenar (fora dos cartões e controles). */
+	.col.dragable {
+		cursor: grab;
+	}
+	.col.dragable:active {
+		cursor: grabbing;
+	}
+	.col.dragable h3 {
+		user-select: none;
+		-webkit-user-select: none;
 	}
 	/* Título da coluna na linguagem dos grupos de lista (ItemList .group/.sect). */
 	.colhead h3 {
@@ -426,6 +550,7 @@
 		letter-spacing: 0.055em;
 		color: var(--muted);
 	}
+	/* Selo de volume alinhado à direita, fechando o cabeçalho. */
 	.badge {
 		flex: none;
 		min-width: 1.15rem;
@@ -480,6 +605,13 @@
 	.tool:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
+	}
+	/* Critério de ordenação em uso: o ícone acende no destaque. */
+	.sortbtn.active {
+		color: var(--accent);
+	}
+	.sortbtn.active:hover {
+		color: var(--accent);
 	}
 	.rename {
 		display: flex;
@@ -588,6 +720,56 @@
 		gap: 0.4rem;
 	}
 
+	/* Menu de ordenação: fixo na tela para escapar do scroll horizontal do
+	   quadro, com o visual dos menus do cabeçalho (MenuSelect). */
+	.sortmenu {
+		position: fixed;
+		z-index: 40;
+		min-width: 14rem;
+		max-height: 19rem;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		padding: 0.25rem 0;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 0.5rem;
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+		animation: panel-in 0.12s ease-out;
+	}
+	.menu-title {
+		padding: 0.35rem 0.9rem;
+		font-size: 0.8rem;
+		color: var(--muted);
+		font-style: italic;
+	}
+	.sortmenu button {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		gap: 0.5rem;
+		background: none;
+		border: none;
+		color: var(--text);
+		padding: 0.45rem 0.9rem;
+		cursor: pointer;
+		text-align: left;
+		width: 100%;
+		box-sizing: border-box;
+		line-height: 1.4;
+		font-size: 0.85rem;
+	}
+	.sortmenu button:hover {
+		background: var(--surface-2);
+	}
+	.sortmenu button:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.chk {
+		color: var(--accent);
+	}
+
 	.muted {
 		color: var(--muted);
 	}
@@ -597,8 +779,10 @@
 
 	@media print {
 		.anchor,
+		.sortbtn,
 		.coltools,
-		.addcol {
+		.addcol,
+		.sortmenu {
 			display: none;
 		}
 	}

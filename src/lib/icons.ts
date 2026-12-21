@@ -88,7 +88,8 @@ export const ICONS = {
 		},
 		{ c: [12, 12, 3] }
 	],
-	logout: [{ d: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4' }, { d: 'M16 17l5-5-5-5' }, { d: 'M21 12H9' }]
+	logout: [{ d: 'M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4' }, { d: 'M16 17l5-5-5-5' }, { d: 'M21 12H9' }],
+	sort: [{ d: 'M11 6h9M11 12h6M11 18h3' }, { d: 'M5 4v16M2 17l3 3 3-3' }]
 } as const satisfies Record<string, readonly Shape[]>;
 
 export type IconName = keyof typeof ICONS;

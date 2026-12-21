@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, getItem } from './items.ts';
 import { createProject } from './projects.ts';
 import { NO_FILTER } from './items.ts';
-import { addColumn, boardView, createBoard, deleteBoard, moveCard, removeColumn, renameColumn, shiftColumn, updateBoard } from './kanban.ts';
+import { addColumn, boardView, createBoard, deleteBoard, moveCard, moveColumnTo, removeColumn, renameColumn, setColumnSort, shiftColumn, updateBoard } from './kanban.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
 const names = { none: 'Nenhum' };
@@ -78,6 +78,83 @@ describe('kanban', () => {
 		expect(cols.find((c) => c.key === 'next')?.items.map((i) => i.title)).toEqual(['Ação']);
 		// E o POST direto com o id da referência também não passa.
 		expect(() => moveCard(db, b, ref, 'next', TODAY)).toThrow('referências não entram nos quadros');
+	});
+
+	it('reposiciona colunas livremente (arraste no quadro)', () => {
+		const db = memDb();
+		const b = createBoard(db, { name: 'Estados' });
+		const ids = () => boardView(db, b, NO_FILTER, TODAY, names).columns.map((c) => c.id);
+		const [inbox, next] = ids();
+		// Primeira coluna vai para o fim: assume o índice de destino.
+		moveColumnTo(db, b, inbox!, ids().length - 1);
+		expect(ids()[ids().length - 1]).toBe(inbox);
+		expect(ids()[0]).toBe(next);
+		// E volta para o início.
+		moveColumnTo(db, b, inbox!, 0);
+		expect(ids()[0]).toBe(inbox);
+		// Índice fora dos limites é clampado; coluna de outro quadro é rejeitada.
+		moveColumnTo(db, b, next!, 99);
+		expect(ids()[ids().length - 1]).toBe(next);
+		const other = createBoard(db, { name: 'Outro' });
+		expect(() => moveColumnTo(db, other, inbox!, 0)).toThrow('coluna não encontrada');
+	});
+
+	it('ordena os itens da coluna pelo critério escolhido, por coluna', () => {
+		const db = memDb();
+		const day = (n: number) => Date.UTC(2026, 0, n);
+		const a = captureItem(db, { title: 'Zebra', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'Abacaxi', state: 'next' }, TODAY);
+		const c = captureItem(db, { title: 'Manga', state: 'next' }, TODAY);
+		// Datas/criação via UPDATE: início futuro na captura resolveria para "scheduled".
+		const upd = db.prepare('UPDATE items SET created_at = ?, due_at = ?, starts_at = ? WHERE id = ?');
+		upd.run(day(1), day(20), day(10), a);
+		upd.run(day(2), day(5), null, b);
+		upd.run(day(3), null, day(2), c);
+		const board = createBoard(db, { name: 'Estados' });
+		const titles = (key: string) =>
+			boardView(db, board, NO_FILTER, TODAY, names).columns.find((x) => x.key === key)!.items.map((i) => i.title);
+
+		// Padrão: manual (ordem de captura/posição).
+		expect(titles('next')).toEqual(['Zebra', 'Abacaxi', 'Manga']);
+
+		setColumnSort(db, board, 'next', 'title');
+		expect(titles('next')).toEqual(['Abacaxi', 'Manga', 'Zebra']);
+
+		setColumnSort(db, board, 'next', 'created-asc');
+		expect(titles('next')).toEqual(['Zebra', 'Abacaxi', 'Manga']);
+		setColumnSort(db, board, 'next', 'created-desc');
+		expect(titles('next')).toEqual(['Manga', 'Abacaxi', 'Zebra']);
+
+		// Vencimento/início: mais próximo primeiro, sem data no fim — só na coluna "next".
+		setColumnSort(db, board, 'next', 'due');
+		expect(titles('next')).toEqual(['Abacaxi', 'Zebra', 'Manga']);
+		setColumnSort(db, board, 'next', 'start');
+		expect(titles('next')).toEqual(['Manga', 'Zebra', 'Abacaxi']);
+		// As outras colunas seguem manuais.
+		expect(titles('inbox')).toEqual([]);
+
+		// Critério persiste entre views e sobrescreve.
+		setColumnSort(db, board, 'next', 'manual');
+		expect(titles('next')).toEqual(['Zebra', 'Abacaxi', 'Manga']);
+
+		// Validação: critério e coluna desconhecidos não passam.
+		expect(() => setColumnSort(db, board, 'next', 'bogus')).toThrow('ordenação inválida');
+		expect(() => setColumnSort(db, board, 'nope', 'title')).toThrow('coluna inválida');
+	});
+
+	it('guarda ordenação também nos agrupamentos automáticos (projeto/área)', () => {
+		const db = memDb();
+		const p = createProject(db, { name: 'P' }, TODAY);
+		captureItem(db, { title: 'B', state: 'next', projectId: p }, TODAY);
+		captureItem(db, { title: 'A', state: 'next', projectId: p }, TODAY);
+		const b = createBoard(db, { name: 'Proj', groupBy: 'project' });
+		const col = () => boardView(db, b, NO_FILTER, TODAY, names).columns.find((c) => c.key === String(p))!;
+		expect(col().items.map((i) => i.title)).toEqual(['B', 'A']);
+		setColumnSort(db, b, String(p), 'title');
+		expect(col().items.map((i) => i.title)).toEqual(['A', 'B']);
+		// A coluna "none" também tem critério próprio; id inexistente é rejeitado.
+		setColumnSort(db, b, 'none', 'title');
+		expect(() => setColumnSort(db, b, '999', 'title')).toThrow('coluna inválida');
 	});
 
 	it('rejeita coluna "Agendadas" e orienta o arraste de colunas legadas', () => {
