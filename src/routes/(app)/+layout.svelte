@@ -479,6 +479,7 @@
 							{@const tint = p.areaId != null ? (areaColors.get(p.areaId) ?? null) : null}
 							<a
 								href={`/projects/${p.id}`}
+								class="dense"
 								class:active={path === `/projects/${p.id}`}
 								class:tinted={tint}
 								style:--tint={tint}
@@ -498,7 +499,7 @@
 							{#each data.inactiveProjects as p (p.id)}
 								{@const tint = p.areaId != null ? (areaColors.get(p.areaId) ?? null) : null}
 								<a
-									class="inactive"
+									class="inactive dense"
 									href={`/projects/${p.id}`}
 									class:active={path === `/projects/${p.id}`}
 									class:tinted={tint}
@@ -516,7 +517,7 @@
 							</button>
 						{/if}
 					{/if}
-					<h4 class="sidebar-section goals-sep">
+					<h4 class="sidebar-section">
 						<a class="h4link" href="/goals">{t('Objetivos')}</a>
 						<button
 							type="button"
@@ -530,6 +531,7 @@
 							{@const tint = g.areaId != null ? (areaColors.get(g.areaId) ?? null) : null}
 							<a
 								href={`/goals/${g.id}`}
+								class="dense"
 								class:active={path === `/goals/${g.id}`}
 								class:tinted={tint}
 								style:--tint={tint}
@@ -981,6 +983,12 @@
 	nav a:hover {
 		background: var(--surface-2);
 	}
+	/* Itens das listas de Projetos/Objetivos da sidebar: um pouco mais compactos
+	   que os links das listas principais — só o espaçamento entre eles muda. */
+	nav a.dense {
+		min-height: 1.85rem;
+		padding-block: 0.2rem;
+	}
 	nav :global(a.drop-over) {
 		outline: 2px dashed var(--accent);
 		background: color-mix(in srgb, var(--accent) 15%, transparent);
@@ -1045,10 +1053,6 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-	}
-	/* Respiro só entre as listas de Projetos e Objetivos; as demais seções seguem o h4 padrão. */
-	h4.sidebar-section.goals-sep {
-		margin-top: 1.5rem;
 	}
 	.section-toggle {
 		all: unset;
