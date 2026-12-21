@@ -189,13 +189,13 @@
 	{/if}
 	{#if data.reviewProjects.length}
 		<div class="toolbar">
+			<SearchPill bind:value={query} placeholder="Filtrar projetos…" />
 			<div class="stats">
 				<span class="stat"><strong>{data.reviewProjects.length}</strong> {data.reviewProjects.length === 1 ? t('ativo') : t('ativos')}</span>
 				<span class="stat"><strong>{openActions}</strong> {openActions === 1 ? t('ação aberta') : t('ações abertas')}</span>
 				{#if stalledCount}<span class="stat warn"><strong>{stalledCount}</strong> {t('sem próxima ação')}</span>{/if}
 				{#if overdueCount}<span class="stat warn"><strong>{overdueCount}</strong> {overdueCount === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
 			</div>
-			<SearchPill bind:value={query} placeholder="Filtrar projetos…" />
 		</div>
 	{/if}
 	{#each shownProjects as p (p.id)}

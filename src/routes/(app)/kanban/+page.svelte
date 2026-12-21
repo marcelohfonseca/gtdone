@@ -3,6 +3,7 @@
 	import MenuSelect from '#lib/components/MenuSelect.svelte';
 	import SearchPill from '#lib/components/SearchPill.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import { copyText } from '#lib/format.ts';
 	import { useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -59,6 +60,44 @@
 		error = err ?? '';
 		// Mesma regra das outras criações: o campo limpa só quando o quadro foi criado.
 		if (!err) name = '';
+	}
+
+	// Seleção em lote (exclusão), cópia e impressão — a barra de ações do ItemList.
+	let selecting = $state(false);
+	let selected = $state<number[]>([]);
+	let copied = $state('');
+	let copyOk = $state(false);
+	let copyTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function boardText(b: (typeof data.boards)[number]) {
+		const proj = b.projectId != null ? projectOf(b.projectId)?.name : null;
+		return `${b.name} — ${t('Agrupado por {label}', { label: t(GROUPING_LABEL[b.groupBy] ?? b.groupBy) })}${proj ? ` · ${t('Apenas {name}', { name: proj })}` : ''}`;
+	}
+
+	async function copy() {
+		const ok = await copyText(filtered.map(boardText).join('\n'));
+		copyOk = ok;
+		copied = ok ? t('{n} quadro(s) copiado(s)', { n: filtered.length }) : t('não foi possível copiar');
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => (copied = ''), 3000);
+	}
+
+	function togglePick(id: number) {
+		selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
+	}
+
+	async function removeSelected() {
+		if (!selected.length) return;
+		if (!confirm(t('Excluir {n} quadro(s)? As ações não são apagadas.', { n: selected.length }))) return;
+		for (const id of selected) {
+			const err = await postAction('deleteBoard', { id });
+			if (err) {
+				error = err;
+				return;
+			}
+		}
+		selected = [];
+		selecting = false;
 	}
 
 	function clearFilter(key: string) {
@@ -156,14 +195,59 @@
 		{#if chips.length > 1}
 			<button type="button" class="link" onclick={clearAll}>{t('Limpar')}</button>
 		{/if}
-		<SearchPill bind:value={query} placeholder="Buscar quadros…" />
+	</div>
+
+	<div class="bulkbar" class:selecting role="toolbar" aria-label={t('Ações da lista')}>
+		{#if !selecting}
+			<SearchPill bind:value={query} placeholder="Buscar quadros…" />
+			<span class="status muted" role="status">{copied}</span>
+			<div class="tools">
+				<button type="button" class="tool" title={t('Selecionar')} aria-label={t('Selecionar')} onclick={() => (selecting = true)}>
+					<Icon name="select" size={16} />
+				</button>
+				<button type="button" class="tool" title={t('Copiar')} aria-label={t('Copiar')} onclick={copy}>
+					<Icon name={copied && copyOk ? 'check' : 'copy'} size={16} />
+				</button>
+				<button type="button" class="tool" title={t('Imprimir')} aria-label={t('Imprimir')} onclick={() => window.print()}>
+					<Icon name="print" size={16} />
+				</button>
+			</div>
+		{:else}
+			<button type="button" class="tool" title={t('Cancelar seleção')} aria-label={t('Cancelar seleção')} onclick={() => ((selecting = false), (selected = []))}>
+				<Icon name="close" size={16} />
+			</button>
+			<span class="bcount" role="status">{t('{n} selecionado(s)', { n: selected.length })}</span>
+			<button type="button" class="ghost small" onclick={() => (selected = selected.length === filtered.length ? [] : filtered.map((b) => b.id))}>
+				{selected.length === filtered.length ? t('Nenhum') : t('Todos')}
+			</button>
+			<button type="button" class="ghost small danger" disabled={selected.length === 0} onclick={removeSelected}>{t('Excluir')}</button>
+		{/if}
 	</div>
 {/if}
 
 <ul class="boards">
 	{#each filtered as b (b.id)}
 		<li>
-			<a class="bcard" href={`/kanban/${b.id}`}>
+			<a
+				class="bcard"
+				href={selecting ? undefined : `/kanban/${b.id}`}
+				onclick={(e) => {
+					if (selecting) {
+						e.preventDefault();
+						togglePick(b.id);
+					}
+				}}
+			>
+				{#if selecting}
+					<input
+						type="checkbox"
+						class="pick"
+						checked={selected.includes(b.id)}
+						onchange={() => togglePick(b.id)}
+						onclick={(e) => e.stopPropagation()}
+						aria-label={b.name}
+					/>
+				{/if}
 				<span class="tile"><Icon name="kanban" size={20} /></span>
 				<span class="main">
 					<span class="name">{b.name}</span>
@@ -361,9 +445,88 @@
 	.link:hover {
 		color: var(--text);
 	}
-	/* Busca em pílula (SearchPill) empurrada para a direita da fileira. */
-	.filters :global(.within) {
-		margin-left: auto;
+	/* Barra de ações no padrão do ItemList: busca à esquerda, ferramentas em
+	   pílula à direita; em seleção, barra contextual com exclusão em lote. */
+	.bulkbar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		align-items: center;
+		justify-content: flex-end;
+		margin: 0 0 1rem;
+		font-size: 0.85rem;
+	}
+	.bulkbar :global(.within) {
+		margin-right: auto;
+	}
+	.status {
+		margin-right: 0.35rem;
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 1px;
+		padding: 2px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+	}
+	.tool {
+		display: inline-grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		background: none;
+		border: 0;
+		border-radius: 999px;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.tool:hover {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.tool:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.bulkbar.selecting {
+		justify-content: flex-start;
+		gap: 0.5rem;
+		padding: 0.35rem 0.5rem;
+		background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+		border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
+		border-radius: 0.5rem;
+	}
+	.bcount {
+		font-weight: 600;
+	}
+	.small {
+		padding: 0.25rem 0.65rem;
+		font-size: 0.85rem;
+	}
+	/* Ação destrutiva em lote: mesmo destaque das outras páginas. */
+	.danger {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.danger:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
+	}
+	.danger:disabled {
+		opacity: 0.5;
+		cursor: default;
+	}
+	.bcard input.pick {
+		flex: none;
+	}
+	@media print {
+		.add,
+		.filters,
+		.bulkbar {
+			display: none;
+		}
 	}
 
 	/* Cartões de quadro na linguagem de ProjectRow/GoalRow: tile, nome, fatos, seta. */

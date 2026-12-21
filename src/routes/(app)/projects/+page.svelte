@@ -83,13 +83,13 @@
 
 {#if totalAll > 0}
 	<div class="toolbar">
+		<SearchPill bind:value={query} placeholder="Filtrar projetos…" />
 		<div class="stats">
 			<span class="stat"><strong>{data.active.length}</strong> {data.active.length === 1 ? t('ativo') : t('ativos')}</span>
 			<span class="stat"><strong>{openActions}</strong> {openActions === 1 ? t('ação aberta') : t('ações abertas')}</span>
 			{#if stalled}<span class="stat warn"><strong>{stalled}</strong> {t('sem próxima ação')}</span>{/if}
 			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
 		</div>
-		<SearchPill bind:value={query} placeholder="Filtrar projetos…" />
 	</div>
 {/if}
 
