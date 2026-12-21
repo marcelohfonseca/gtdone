@@ -63,7 +63,7 @@
 	}
 
 	function toSchedule(id: number) {
-		const text = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
+		const text = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat, prefs().lang) }));
 		if (!text) return;
 		const iso = dayTextToIso(text, prefs().dateFormat);
 		if (!iso) {

@@ -80,7 +80,7 @@
 	}
 
 	async function schedule() {
-		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
+		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat, prefs().lang) }));
 		if (!date) return;
 		const iso = dayTextToIso(date, prefs().dateFormat);
 		if (!iso) {

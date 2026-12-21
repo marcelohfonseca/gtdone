@@ -9,6 +9,7 @@
 	import { LIST_META, somedayClearNotice, type ListName } from '#lib/gtd/core.ts';
 	import { MODES, type Mode } from '#lib/modes.ts';
 	import Composer from '#lib/components/Composer.svelte';
+	import DateField from '#lib/components/DateField.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { providePrefs } from '#lib/prefs-context.ts';
 	import { tintCss } from '#lib/hues.ts';
@@ -37,7 +38,8 @@
 	let tagsCollapsed = $state(false);
 	let searchInput: HTMLInputElement | undefined = $state();
 	let scheduleDialog: HTMLDialogElement | undefined = $state();
-	let scheduleDateInput: HTMLInputElement | undefined = $state();
+	// Instância do DateField (expõe focus()).
+	let scheduleDateInput: { focus: () => void } | undefined = $state();
 	let scheduleItemId = $state<number | null>(null);
 	let scheduleDate = $state('');
 	let scheduleError = $state('');
@@ -332,12 +334,8 @@
 		scheduleDate = tomorrowDateInput();
 		scheduleError = '';
 		if (!scheduleDialog?.open) scheduleDialog?.showModal();
-		if (scheduleDateInput) scheduleDateInput.value = scheduleDate;
-		try {
-			scheduleDateInput?.showPicker();
-		} catch {
-			scheduleDateInput?.focus();
-		}
+		// bind:value já mostra a data no formato da preferência; só falta o foco.
+		scheduleDateInput?.focus();
 	}
 
 	async function scheduleDroppedItem(e: SubmitEvent) {
@@ -743,7 +741,7 @@
 		<h2 id="schedule-title">{t('Agendar para')}</h2>
 		<label class="schedule-date">
 			<span>{t('Data de início')}</span>
-			<input bind:this={scheduleDateInput} type="date" bind:value={scheduleDate} required />
+			<DateField bind:value={scheduleDate} required label={t('Data de início')} bind:this={scheduleDateInput} />
 		</label>
 		{#if scheduleError}<p class="schedule-error" role="alert">{scheduleError}</p>{/if}
 		<div class="schedule-actions">
@@ -830,7 +828,7 @@
 		flex-direction: column;
 		gap: 0.3rem;
 	}
-	.schedule-date input {
+	.schedule-date :global(input.datefield) {
 		width: 100%;
 		box-sizing: border-box;
 	}

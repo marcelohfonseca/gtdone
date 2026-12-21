@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateField from './DateField.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 
 	import type { Mode } from '#lib/modes.ts';
@@ -69,7 +70,7 @@
 			{:else if mode.kind === 'goal'}
 				<input bind:value={extra} placeholder={t('Descrição (opcional)')} />
 			{:else if mode.state === 'scheduled'}
-				<input type="date" bind:value={extra} required aria-label={t('Data de início')} />
+				<DateField bind:value={extra} required label={t('Data de início')} />
 			{/if}
 			{#if error}<p class="error">{t.msg(error)}</p>{/if}
 			<div class="actions">

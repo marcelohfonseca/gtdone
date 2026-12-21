@@ -8,6 +8,7 @@
 	import { scheduleBucket } from '#lib/calendar.ts';
 	import { DATE_BUCKETS, dateBucketKey } from '#lib/date-buckets.ts';
 	import ItemRow from './ItemRow.svelte';
+	import DateField from './DateField.svelte';
 	import ProjectRow from './ProjectRow.svelte';
 	import Icon from './Icon.svelte';
 	import { ENERGY_LABEL, TIME_OPTIONS, copyText, itemsAsText, minutesLabel } from '#lib/format.ts';
@@ -218,6 +219,9 @@
 	let selected = $state<number[]>([]);
 	let op = $state('complete');
 	let arg = $state('next');
+	// Texto de data do lote que ainda não valida: Aplicar fica desabilitado
+	// (vazio de propósito remove a data — lixo digitado não pode passar).
+	let dateBad = $state(false);
 	let dragId: number | null = null;
 	let expanded = $state<string[]>([]);
 	const limitedGrouping = $derived(limitPerGroup > 0 && groupBy !== 'none');
@@ -355,7 +359,7 @@
 			<button class="ghost small" onclick={() => (selected = selected.length === filtered.length ? [] : filtered.map((i) => i.id))}>
 				{selected.length === filtered.length ? t('Nenhum') : t('Todos')}
 			</button>
-			<select bind:value={op} onchange={() => (arg = op === 'move' ? 'next' : '')} aria-label={t('Operação em lote')}>
+			<select bind:value={op} onchange={() => { arg = op === 'move' ? 'next' : ''; dateBad = false; }} aria-label={t('Operação em lote')}>
 				<option value="complete">{t('Concluir')}</option>
 				<option value="move">{t('Mover para…')}</option>
 				<option value="tag">{t('Definir contexto…')}</option>
@@ -375,7 +379,7 @@
 					{/each}
 				</select>
 			{:else if op === 'due' || op === 'start'}
-				<input type="date" bind:value={arg} aria-label={t('Data')} />
+				<DateField bind:value={arg} bind:invalid={dateBad} label={t('Data')} />
 				<span class="muted">{t('(vazio remove a data)')}</span>
 			{:else if op === 'energy'}
 				<select bind:value={arg} aria-label={t('Energia')}>
@@ -392,7 +396,7 @@
 			{:else if op === 'tag'}
 				<input bind:value={arg} placeholder={t('tag')} aria-label={t('Tag')} />
 			{/if}
-			<button class="primary small" disabled={selected.length === 0} onclick={applyBulk}>{t('Aplicar')}</button>
+			<button class="primary small" disabled={selected.length === 0 || ((op === 'due' || op === 'start') && dateBad)} onclick={applyBulk}>{t('Aplicar')}</button>
 		{/if}
 	</div>
 {/if}

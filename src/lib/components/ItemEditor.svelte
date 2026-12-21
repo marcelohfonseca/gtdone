@@ -17,6 +17,7 @@
 	import type { Item } from '#lib/gtd/items.ts';
 	import TagPicker from './TagPicker.svelte';
 	import EditorCard from './EditorCard.svelte';
+	import DateField from './DateField.svelte';
 	import Icon from './Icon.svelte';
 	import PropPopover from './PropPopover.svelte';
 	import CategoryPopover from './CategoryPopover.svelte';
@@ -403,13 +404,12 @@
 					{#if sub === 'scheduled'}
 						<div class="sub">
 							<span class="sec">{t('Agendar para')}</span>
-							<input
-								type="date"
+							<DateField
 								value={startsAt}
-								aria-label={t('Agendar para')}
-								onchange={(e) => {
-									setStart(e.currentTarget.value);
-									if (e.currentTarget.value) {
+								label={t('Agendar para')}
+								oncommit={(iso) => {
+									setStart(iso);
+									if (iso) {
 										st = 'scheduled';
 										setContactToken();
 									}
@@ -511,7 +511,7 @@
 							<button type="button" class="chip-btn" onclick={() => { setStart(quickDay(n)); closePanel(); }}>{t(name)}</button>
 						{/each}
 					</div>
-					<input type="date" data-autofocus value={startsAt} aria-label={st === 'waiting' ? t('Data para acompanhar') : t('Data de início')} onchange={(e) => setStart(e.currentTarget.value)} />
+					<DateField value={startsAt} focusmark label={st === 'waiting' ? t('Data para acompanhar') : t('Data de início')} oncommit={(iso) => setStart(iso)} />
 					{#if startsAt}<button type="button" class="opt danger" onclick={() => { setStart(''); closePanel(); }}>{t('Remover data')}</button>{/if}
 				</div>
 			</PropPopover>
@@ -539,7 +539,7 @@
 					{/if}
 					{#if recUnit}
 						<label class="line"><input type="checkbox" bind:checked={recAfter} /> {t('Contar a partir da conclusão')}</label>
-						<label class="line">{t('Terminar em')} <input type="date" bind:value={recUntil} /></label>
+						<label class="line">{t('Terminar em')} <DateField bind:value={recUntil} label={t('Terminar em')} /></label>
 						<label class="line">{t('Repetir mais')} <input type="number" min="0" max="1000" bind:value={recCount} placeholder="∞" class="num" /> {t('vez(es)')}</label>
 					{/if}
 				</div>
