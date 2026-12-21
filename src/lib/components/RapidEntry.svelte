@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateField from './DateField.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 	import { useT } from '#lib/prefs-context.ts';
@@ -53,7 +54,7 @@
 	/>
 	{#if listState === 'scheduled'}
 		<!-- "Hoje" é o dia local (ms de meia-noite UTC), não o instante atual. -->
-		<input type="date" bind:value={startsAt} min={toDateInput(startOfTodayUtc())} aria-label={t('Data de início')} required />
+		<DateField bind:value={startsAt} min={toDateInput(startOfTodayUtc())} required picker label={t('Data de início')} />
 	{/if}
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
@@ -69,7 +70,7 @@
 	}
 	/* Entrada minimalista: sem caixa, só o filete embaixo — a cor de destaque marca o foco. */
 	.rapid input:first-child,
-	.rapid input[type='date'] {
+	.rapid :global(input.datefield) {
 		border: none;
 		border-bottom: 1px solid var(--border);
 		border-radius: 0;
@@ -77,7 +78,7 @@
 		padding: 0.45rem 0.1rem;
 	}
 	.rapid input:first-child:focus,
-	.rapid input[type='date']:focus {
+	.rapid :global(input.datefield):focus {
 		border-bottom-color: var(--accent);
 	}
 	.error {

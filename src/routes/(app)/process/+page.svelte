@@ -3,7 +3,7 @@
 	import ItemEditor from '#lib/components/ItemEditor.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { dayFormatHint, dayTextToIso, dueInfo, minutesLabel } from '#lib/format.ts';
-	import { LIST_META } from '#lib/gtd/core.ts';
+	import { LIST_META, somedayClearNotice } from '#lib/gtd/core.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -63,7 +63,7 @@
 	}
 
 	function toSchedule(id: number) {
-		const text = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
+		const text = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat, prefs().lang) }));
 		if (!text) return;
 		const iso = dayTextToIso(text, prefs().dateFormat);
 		if (!iso) {
@@ -71,6 +71,17 @@
 			return;
 		}
 		void act(() => postAction('move', { id, state: 'scheduled', startsAt: iso }));
+	}
+
+	// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição.
+	function toSomeday(id: number) {
+		const notice = somedayClearNotice(
+			current?.dueAt ?? null,
+			current?.startsAt ?? null,
+			current?.recurrence ?? null
+		);
+		if (notice && !confirm(t(notice))) return;
+		void act(() => postAction('move', { id, state: 'someday' }));
 	}
 
 	function toProject(id: number, projectId: string) {
@@ -96,7 +107,7 @@
 		}
 		if (key === 'n') void act(() => postAction('move', { id, state: 'next' }));
 		else if (key === 'l') void act(() => postAction('move', { id, state: 'later' }));
-		else if (key === 's') void act(() => postAction('move', { id, state: 'someday' }));
+		else if (key === 's') toSomeday(id);
 		else if (key === 'x') void act(() => postAction('trash', { id }));
 		else if (key === 'w') void toWaiting(id);
 		else if (key === 'a') toSchedule(id);

@@ -11,6 +11,7 @@ import {
 	reorderItems,
 	restoreItem,
 	searchItems,
+	setKind,
 	trashItem,
 	updateItem,
 	activateScheduled,
@@ -24,6 +25,7 @@ import {
 	duplicateItem,
 	listReferences
 } from './items.ts';
+import { getGoal, goalFromItem } from './goals.ts';
 import { loadPreferences, savePreferences } from './preferences.ts';
 import { trashProject, restoreProject, createProject, getProject, listProjects, projectFromItem, reopenProject, completeProject, updateProject, alignProjectArea, divergentItemAreas, deleteProjectPermanently, activateScheduledProjects } from './projects.ts';
 import { createNamed, deleteNamed, listNamed, convertNamed, parseTagNames, renameNamed, setNamedColor, resolveTagField, createSomedayCategory } from './organize.ts';
@@ -223,7 +225,7 @@ describe('engajar', () => {
 });
 
 describe('projetos e encerramento', () => {
-	it('move projeto entre ativo, Depois e Algum dia preservando suas datas', () => {
+	it('move projeto entre ativo, Depois e Algum dia; Algum dia zera as datas', () => {
 		const db = memDb();
 		const p = createProject(db, {
 			name: 'P',
@@ -232,10 +234,11 @@ describe('projetos e encerramento', () => {
 		}, TODAY);
 		updateProject(db, p, { state: 'later' }, TODAY);
 		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'later', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+		// Sem compromisso atual: entrar em Algum dia zera início e prazo.
 		updateProject(db, p, { state: 'someday' }, TODAY);
-		expect(getProject(db, p, TODAY).state).toBe('someday');
+		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'someday', startsAt: null, dueAt: null });
 		updateProject(db, p, { state: 'active' }, TODAY);
-		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'active', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'active', startsAt: null, dueAt: null });
 	});
 
 	it('projeto agendado: exige data futura, vira ativo no dia e sem data volta a ativo', () => {
@@ -550,14 +553,61 @@ describe('fase 5', () => {
 		expect(listItems(db, 'next', undefined, TODAY)).toHaveLength(1);
 	});
 
-	it('referências: criação, busca e conversão', () => {
+	it('referências: só na página Referências, com conversões e subitens', () => {
 		const db = memDb();
-		captureItem(db, { title: 'Senha do wifi', kind: 'reference', state: 'someday' }, TODAY);
+		const ref = captureItem(db, { title: 'Senha do wifi', kind: 'reference', state: 'someday' }, TODAY);
 		captureItem(db, { title: 'Comprar pão', state: 'next' }, TODAY);
+		// O estado pedido é ignorado: referência guarda 'inbox' e não aparece em
+		// nenhuma lista de ação, só na página Referências.
+		expect(getItem(db, ref)).toMatchObject({ kind: 'reference', state: 'inbox' });
 		expect(listReferences(db).map((i) => i.title)).toEqual(['Senha do wifi']);
 		expect(listReferences(db, 'wifi')).toHaveLength(1);
 		expect(listReferences(db, 'pão')).toHaveLength(0);
 		expect(listReferences(db, 'wifi', { area: 'none', tagId: null })).toHaveLength(1);
+		expect(listItems(db, 'someday')).toHaveLength(0);
+		expect(listItems(db, 'inbox')).toHaveLength(0);
+		// Subitens como passos (checklist).
+		const step = addChecklistEntry(db, ref, 'Roteador');
+		toggleChecklistEntry(db, step, true);
+		expect(getItem(db, ref).checklist.map((c) => c.done)).toEqual([true]);
+		// Conversão em ação: volta para a Entrada.
+		setKind(db, ref, 'task');
+		expect(getItem(db, ref)).toMatchObject({ kind: 'task', state: 'inbox' });
+		expect(listItems(db, 'inbox')).toHaveLength(1);
+		expect(listReferences(db)).toHaveLength(0);
+	});
+
+	it('referência antiga com estado de lista não vaza para as listas de ação', () => {
+		const db = memDb();
+		const now = Date.now();
+		// Dados de antes da migração 19: referência guardada como someday.
+		const id = Number(
+			db
+				.prepare(
+					"INSERT INTO items (kind, title, state, position, created_at, updated_at) VALUES ('reference', 'r', 'someday', 0, ?, ?)"
+				)
+				.run(now, now).lastInsertRowid
+		);
+		expect(getItem(db, id).kind).toBe('reference');
+		expect(listItems(db, 'someday')).toHaveLength(0);
+		expect(listItems(db, 'focus')).toHaveLength(0);
+		expect(listItems(db, 'logbook')).toHaveLength(0);
+		expect(listReferences(db)).toHaveLength(1);
+	});
+
+	it('transforma referência em objetivo, preservando nome, notas e área', () => {
+		const db = memDb();
+		const area = createNamed(db, 'areas', 'Casa');
+		const id = captureItem(db, { title: 'Aprender alemão', notes: 'material do curso', kind: 'reference', areaId: area }, TODAY);
+		const gid = goalFromItem(db, id);
+		expect(getGoal(db, gid)).toMatchObject({
+			name: 'Aprender alemão',
+			description: 'material do curso',
+			areaId: area,
+			status: 'active'
+		});
+		expect(getItem(db, id).state).toBe('trash');
+		expect(listReferences(db)).toHaveLength(0);
 	});
 
 	it('preferências: padrões, validação e área sem atribuição', () => {

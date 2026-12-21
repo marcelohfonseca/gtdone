@@ -1,4 +1,5 @@
 <script lang="ts">
+	import DateField from './DateField.svelte';
 	import PropPopover from './PropPopover.svelte';
 	import { QUICK_DAYS, dayLabel, quickDay } from '#lib/format.ts';
 	import { useT } from '#lib/prefs-context.ts';
@@ -42,7 +43,7 @@
 				<button type="button" class="chip-btn" onclick={() => { value = quickDay(n); onclose(); }}>{t(label)}</button>
 			{/each}
 		</div>
-		<input type="date" data-autofocus bind:value aria-label={t('Prazo')} />
+		<DateField {format} focusmark bind:value label={t('Prazo')} />
 		{#if value}<button type="button" class="opt danger" onclick={() => { value = ''; onclose(); }}>{t('Remover data')}</button>{/if}
 	</div>
 </PropPopover>

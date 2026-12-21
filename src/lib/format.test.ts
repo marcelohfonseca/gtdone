@@ -56,6 +56,10 @@ describe('formato de data por preferência', () => {
 		expect(dayFormatHint('dmy')).toBe('DD/MM/AAAA');
 		expect(dayFormatHint('mdy')).toBe('MM/DD/AAAA');
 		expect(dayFormatHint('ymd')).toBe('AAAA-MM-DD');
+		// Em inglês o ano é YYYY — a máscara acompanha o idioma (placeholder do DateField).
+		expect(dayFormatHint('dmy', 'en-US')).toBe('DD/MM/YYYY');
+		expect(dayFormatHint('mdy', 'en-US')).toBe('MM/DD/YYYY');
+		expect(dayFormatHint('ymd', 'en-US')).toBe('YYYY-MM-DD');
 	});
 
 	it('converte texto digitado no formato da preferência para ISO', () => {

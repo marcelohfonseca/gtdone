@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError } from './core.ts';
-import { tx } from './items.ts';
+import { getItem, tx } from './items.ts';
 
 export const GOAL_STATUSES = ['active', 'achieved', 'archived'] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
@@ -129,6 +129,23 @@ export function updateGoal(db: DatabaseSync, id: number, input: GoalInput): void
 export function deleteGoal(db: DatabaseSync, id: number): void {
 	getGoal(db, id);
 	db.prepare('DELETE FROM goals WHERE id = ?').run(id);
+}
+
+// Transforma uma ação ou referência em objetivo: o título vira o nome, as
+// notas a descrição, a área é preservada e o item sai da lista (vai para a
+// lixeira, como o "Transformar em projeto").
+export function goalFromItem(db: DatabaseSync, itemId: number): number {
+	const item = getItem(db, itemId);
+	return tx(db, () => {
+		const id = createGoal(db, { name: item.title, description: item.notes, areaId: item.areaId });
+		db.prepare('UPDATE items SET state = ?, previous_state = ?, updated_at = ? WHERE id = ?').run(
+			'trash',
+			item.state === 'trash' || item.state === 'completed' ? 'inbox' : item.state,
+			Date.now(),
+			itemId
+		);
+		return id;
+	});
 }
 
 export type LinkTarget = { itemId: number } | { projectId: number };

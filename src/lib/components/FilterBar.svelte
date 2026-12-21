@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import DateField from '#lib/components/DateField.svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { TIME_FILTER_OPTIONS, ENERGY_LABEL } from '#lib/format.ts';
@@ -165,10 +166,10 @@
 						</select>
 					</label>
 					<label>{t('Início de')}
-						<input type="date" value={params.get('from') ?? ''} onchange={(e) => set('from', e.currentTarget.value)} />
+						<DateField value={params.get('from') ?? ''} label={t('Início de')} oncommit={(v) => set('from', v)} />
 					</label>
 					<label>{t('Início até')}
-						<input type="date" value={params.get('to') ?? ''} onchange={(e) => set('to', e.currentTarget.value)} />
+						<DateField value={params.get('to') ?? ''} label={t('Início até')} oncommit={(v) => set('to', v)} />
 					</label>
 				</div>
 				{#if chips.length}
@@ -321,7 +322,7 @@
 		min-width: 0;
 	}
 	label select,
-	label input {
+	label :global(input.datefield) {
 		width: 100%;
 		box-sizing: border-box;
 		min-width: 0;

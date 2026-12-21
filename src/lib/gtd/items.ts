@@ -58,7 +58,11 @@ export type Item = {
 	/** Modo de execução preservado para quando o item virar projeto. */
 	executionMode: 'parallel' | 'sequential' | null;
 	position: number;
+	/** Criação; usada pela ordenação de quadros (criação asc/desc). */
+	createdAt: number;
 	completedAt: number | null;
+	/** Última atualização; na lixeira é o carimbo da exclusão (o que a purga usa). */
+	updatedAt: number;
 	tags: string[];
 	recurrence: string | null;
 	checklist: ChecklistEntry[];
@@ -120,7 +124,9 @@ function mapItem(r: Record<string, unknown>): Item {
 		somedayCategoryId: numOrNull(r.someday_category_id),
 		executionMode: r.execution_mode === 'sequential' ? 'sequential' : r.execution_mode === 'parallel' ? 'parallel' : null,
 		position: Number(r.position),
+		createdAt: Number(r.created_at),
 		completedAt: numOrNull(r.completed_at),
+		updatedAt: Number(r.updated_at),
 		tags: r.tag_names ? String(r.tag_names).split('\x1f').sort() : [],
 		recurrence: r.recurrence == null ? null : String(r.recurrence),
 		checklist: (JSON.parse(String(r.checklist_json ?? '[]')) as { id: number; title: string; done: number }[]).map(
@@ -193,7 +199,7 @@ export function resolveState(state: string, startsAt: number | null, today: numb
 }
 
 // Área do projeto (para preencher a área própria do item que entra nele sem área).
-function projectAreaId(db: DatabaseSync, projectId: number): number | null {
+export function projectAreaId(db: DatabaseSync, projectId: number): number | null {
 	const r = db.prepare('SELECT area_id FROM projects WHERE id = ?').get(projectId) as { area_id: number | null } | undefined;
 	return r?.area_id ?? null;
 }
@@ -234,7 +240,10 @@ export function captureItem(
 	return tx(db, () => {
 		const title = cleanTitle(input.title);
 		const startsAt = input.startsAt ?? null;
-		const state = resolveState(String(input.state ?? 'inbox'), startsAt, today);
+		// Referência não é acionável: ignora o estado pedido e guarda 'inbox',
+		// o destino quando converter de volta em ação (fica só na página Referências).
+		const state =
+			input.kind === 'reference' ? 'inbox' : resolveState(String(input.state ?? 'inbox'), startsAt, today);
 		const projectId = input.projectId ?? null;
 		// Item em projeto com área e sem área própria: herda a área já na captura
 		// (a tag do item reflete o que a exibição mostraria por displayAreaId).
@@ -284,6 +293,9 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		}
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		// Entrar em Algum dia vindo de outra lista zera as datas e a repetição
+		// (sem compromisso atual); quem já está lá mantém o que os dados tiverem.
+		const bare = state === 'someday' && cur.state !== 'someday';
 		const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
 		// Sem área própria em projeto com área: a área do projeto vira própria
 		// (inclusive ao trocar de projeto ou limpar a área explicitamente).
@@ -302,8 +314,8 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			cleanTitle(input.title ?? cur.title),
 			String(input.notes ?? cur.notes),
 			state,
-			input.dueAt === undefined ? cur.dueAt : input.dueAt,
-			startsAt,
+			bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			bare ? null : startsAt,
 			input.energy === undefined ? cur.energy : cleanEnergy(input.energy),
 			input.minutes === undefined ? cur.minutes : cleanMinutes(input.minutes),
 			(input.starred ?? cur.starred) ? 1 : 0,
@@ -316,7 +328,9 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			id
 		);
 		if (input.tags !== undefined) setTags(db, id, input.tags);
-		if (input.recurrence !== undefined) setRecurrence(db, id, input.recurrence);
+		// Entrar em Algum dia ignora a repetição enviada (sem datas, ela não vinga).
+		if (bare) db.prepare('DELETE FROM recurrences WHERE item_id = ?').run(id);
+		else if (input.recurrence !== undefined) setRecurrence(db, id, input.recurrence);
 	});
 }
 
@@ -342,18 +356,25 @@ export function moveItem(
 	today: number,
 	startsAt?: number | null
 ): void {
-	const cur = getItem(db, id);
-	if (cur.state === 'trash' || cur.state === 'completed') {
-		throw new GtdError('restaure o item antes de mover');
-	}
-	const start = startsAt === undefined ? cur.startsAt : startsAt;
-	const target = resolveState(state, start, today);
-	db.prepare('UPDATE items SET state = ?, starts_at = ?, updated_at = ? WHERE id = ?').run(
-		target,
-		start,
-		Date.now(),
-		id
-	);
+	tx(db, () => {
+		const cur = getItem(db, id);
+		if (cur.state === 'trash' || cur.state === 'completed') {
+			throw new GtdError('restaure o item antes de mover');
+		}
+		const start = startsAt === undefined ? cur.startsAt : startsAt;
+		const target = resolveState(state, start, today);
+		// Algum dia é sem compromisso atual: entrar vindo de outra lista zera as
+		// datas e a repetição que delas depende (a UI confirma antes).
+		const bare = target === 'someday' && cur.state !== 'someday';
+		db.prepare('UPDATE items SET state = ?, starts_at = ?, due_at = ?, updated_at = ? WHERE id = ?').run(
+			target,
+			bare ? null : start,
+			bare ? null : cur.dueAt,
+			Date.now(),
+			id
+		);
+		if (bare) db.prepare('DELETE FROM recurrences WHERE item_id = ?').run(id);
+	});
 }
 
 function archive(db: DatabaseSync, id: number, state: 'completed' | 'trash') {
@@ -534,7 +555,14 @@ export function setStarred(db: DatabaseSync, id: number, starred: boolean): void
 export function setKind(db: DatabaseSync, id: number, kind: string): void {
 	if (kind !== 'task' && kind !== 'reference') throw new GtdError('tipo inválido');
 	getItem(db, id);
-	db.prepare('UPDATE items SET kind = ?, updated_at = ? WHERE id = ?').run(kind, Date.now(), id);
+	// A conversão redefine o estado: referência não tem estado de lista (fica só
+	// na página Referências) e a ação convertida volta para a Entrada, para ser
+	// esclarecida de novo.
+	db.prepare("UPDATE items SET kind = ?, state = 'inbox', updated_at = ? WHERE id = ?").run(
+		kind,
+		Date.now(),
+		id
+	);
 }
 
 // Redistribui as posições já usadas entre os ids, na nova ordem.
@@ -749,18 +777,20 @@ export function listItems(
 			where = `(i.starred = 1 OR (i.kind = 'task' AND i.due_at IS NOT NULL AND i.due_at < ?)
 				OR (i.state = 'next' AND i.due_at = ?)
 				OR (i.kind = 'task' AND i.state = 'waiting' AND i.starts_at IS NOT NULL AND i.starts_at <= ?))
-				AND i.state NOT IN ('completed', 'trash')${ACTIONABLE}${SEQUENTIAL}`;
+				AND i.state NOT IN ('completed', 'trash') AND i.kind = 'task'${ACTIONABLE}${SEQUENTIAL}`;
 			params.push(today, today, today);
 			break;
+		// Listas de ação só trazem tarefas: referências (kind='reference') vivem
+		// apenas na página Referências, qualquer que seja o estado guardado.
 		case 'inbox':
-			where = "i.state = 'inbox'";
+			where = "i.state = 'inbox' AND i.kind = 'task'";
 			break;
 		case 'scheduled':
-			where = `i.state = 'scheduled'${ACTIONABLE}`;
+			where = `i.state = 'scheduled' AND i.kind = 'task'${ACTIONABLE}`;
 			order = 'i.starts_at IS NULL, i.starts_at, i.position, i.id';
 			break;
 		default:
-			where = `i.state = ?${ACTIONABLE}${list === 'next' ? SEQUENTIAL : ''}`;
+			where = `i.state = ? AND i.kind = 'task'${ACTIONABLE}${list === 'next' ? SEQUENTIAL : ''}`;
 			params.push(list);
 	}
 	where += filterSql(filter, params, today);
@@ -813,7 +843,8 @@ export function listCalendarItems(
 	const due = mode === 'planned' ? '' : bound('i.due_at', includeOverdue ? null : from);
 	const start = mode === 'deadlines' ? '' : bound('i.starts_at', includeOverdue ? (from ?? today) : from);
 	const dates = mode === 'planned' ? start : mode === 'deadlines' ? due : `(${due} OR ${start})`;
-	let where = `i.state NOT IN ('completed', 'trash') AND ${dates}`;
+	// Referências não são ações: ficam de fora do calendário.
+	let where = `i.kind = 'task' AND i.state NOT IN ('completed', 'trash') AND ${dates}`;
 	where += filterSql(filter, params, today);
 	params.push(limit);
 	return db
@@ -832,7 +863,8 @@ export function listGanttItems(
 	limit = 500
 ): Item[] {
 	const params: SQLInputValue[] = [to, from];
-	let where = `i.state NOT IN ('completed', 'trash') AND i.starts_at IS NOT NULL AND i.due_at IS NOT NULL AND i.starts_at <= ? AND i.due_at >= ?`;
+	// Referências não são ações: ficam de fora do gantt.
+	let where = `i.kind = 'task' AND i.state NOT IN ('completed', 'trash') AND i.starts_at IS NOT NULL AND i.due_at IS NOT NULL AND i.starts_at <= ? AND i.due_at >= ?`;
 	where += filterSql(filter, params, today);
 	params.push(limit);
 	return db
@@ -914,7 +946,8 @@ export function projectItems(db: DatabaseSync, projectId: number, completedLast 
 
 export { STATE_LISTS };
 
-// Itens exibidos nos quadros Kanban: tudo que não está na lixeira; concluídos limitados aos 100 mais recentes.
+// Itens exibidos nos quadros Kanban: ações fora da lixeira; concluídos limitados aos 100 mais recentes.
+// Referências não são ações: ficam de fora dos quadros.
 export function listBoardItems(
 	db: DatabaseSync,
 	filter: ViewFilter,
@@ -925,7 +958,7 @@ export function listBoardItems(
 	const where = filterSql({ ...filter, projectId: projectId ?? filter.projectId }, params, today);
 	return db
 		.prepare(
-			`${SELECT} WHERE i.state != 'trash'
+			`${SELECT} WHERE i.kind = 'task' AND i.state != 'trash'
 			AND (i.state != 'completed' OR i.id IN (
 				SELECT id FROM items WHERE state = 'completed' ORDER BY completed_at DESC LIMIT 100))${where}
 			ORDER BY i.position, i.id`

@@ -4,9 +4,11 @@
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Snippet } from 'svelte';
 	import type { Project } from '#lib/gtd/projects.ts';
-	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
+	import { LIST_META, STATE_LISTS, somedayClearNotice } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
+	import { DATE_BUCKETS, dateBucketKey } from '#lib/date-buckets.ts';
 	import ItemRow from './ItemRow.svelte';
+	import DateField from './DateField.svelte';
 	import ProjectRow from './ProjectRow.svelte';
 	import Icon from './Icon.svelte';
 	import { ENERGY_LABEL, TIME_OPTIONS, copyText, itemsAsText, minutesLabel } from '#lib/format.ts';
@@ -28,6 +30,7 @@
 		showProject,
 		searchWithin,
 		rowTrailing,
+		weaveTrailing,
 		emptyText
 	}: {
 		items: Item[];
@@ -38,7 +41,7 @@
 		tags: Named[];
 		// Categorias de Algum dia (para o agrupamento por categoria).
 		somedayCategories?: { id: number; name: string }[];
-		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory';
+		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory' | 'completed' | 'trashed';
 		// Em qualquer agrupamento (exceto 'none'), limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
@@ -48,6 +51,8 @@
 		searchWithin?: string;
 		// Ação extra no fim de cada linha (ex.: desvincular na página de um objetivo).
 		rowTrailing?: Snippet<[Item]>;
+		// Ação extra no fim de cada cartão de projeto tecido nos grupos (ex.: Reabrir no Diário).
+		weaveTrailing?: Snippet<[Project]>;
 		// Projetos someday tecidos nos grupos de Área/Categoria (página Algum dia); `cover` (updated_at) vira ?v= da capa.
 		weaveProjects?: (Project & { cover?: number | string | null })[];
 		emptyText: string;
@@ -67,6 +72,25 @@
 
 	const groups = $derived.by<Group[]>(() => {
 		if (groupBy === 'none') return [{ key: 'all', title: null, href: null, items: filtered }];
+		// Diário e Lixeira: mesmo balde de datas (ações e projetos juntas), na
+		// ordem das faixas. O carimbo é completed_at nas conclusões e, na
+		// lixeira, updated_at do item / completed_at do projeto — o que a purga usa.
+		if (groupBy === 'completed' || groupBy === 'trashed') {
+			const map = new Map<string, Group>();
+			const bucketOf = (key: string) => {
+				if (!map.has(key)) {
+					const meta = DATE_BUCKETS.find((b) => b.key === key)!;
+					map.set(key, { key, title: t(meta.label), href: null, items: [], projects: [] });
+				}
+				return map.get(key)!;
+			};
+			for (const it of filtered) {
+				const stamp = groupBy === 'completed' ? it.completedAt : it.updatedAt;
+				bucketOf(dateBucketKey(stamp, today)).items.push(it);
+			}
+			for (const wp of weaveProjects) bucketOf(dateBucketKey(wp.completedAt ?? null, today)).projects!.push(wp);
+			return DATE_BUCKETS.map((b) => map.get(b.key)).filter((g): g is Group => g != null);
+		}
 		if (groupBy === 'state') {
 			const order = ['next', 'waiting', 'later', 'scheduled', 'someday', 'inbox', 'completed'];
 			return order
@@ -195,6 +219,9 @@
 	let selected = $state<number[]>([]);
 	let op = $state('complete');
 	let arg = $state('next');
+	// Texto de data do lote que ainda não valida: Aplicar fica desabilitado
+	// (vazio de propósito remove a data — lixo digitado não pode passar).
+	let dateBad = $state(false);
 	let dragId: number | null = null;
 	let expanded = $state<string[]>([]);
 	const limitedGrouping = $derived(limitPerGroup > 0 && groupBy !== 'none');
@@ -232,6 +259,17 @@
 	}
 
 	async function applyBulk() {
+		// Algum dia zera datas/repetição: avisa uma vez quando algum selecionado tem.
+		if (op === 'move' && arg === 'someday') {
+			const hit = filtered.find(
+				(i) =>
+					selected.includes(i.id) &&
+					i.state !== 'someday' &&
+					(i.dueAt != null || i.startsAt != null || i.recurrence != null)
+			);
+			const notice = hit ? somedayClearNotice(hit.dueAt, hit.startsAt, hit.recurrence) : '';
+			if (notice && !confirm(t(notice))) return;
+		}
 		// Em lote a celebração é uma só por "Aplicar" — e só se algo de fato fechar.
 		const completing =
 			op === 'complete' && filtered.some((i) => selected.includes(i.id) && i.state !== 'completed');
@@ -321,7 +359,7 @@
 			<button class="ghost small" onclick={() => (selected = selected.length === filtered.length ? [] : filtered.map((i) => i.id))}>
 				{selected.length === filtered.length ? t('Nenhum') : t('Todos')}
 			</button>
-			<select bind:value={op} onchange={() => (arg = op === 'move' ? 'next' : '')} aria-label={t('Operação em lote')}>
+			<select bind:value={op} onchange={() => { arg = op === 'move' ? 'next' : ''; dateBad = false; }} aria-label={t('Operação em lote')}>
 				<option value="complete">{t('Concluir')}</option>
 				<option value="move">{t('Mover para…')}</option>
 				<option value="tag">{t('Definir contexto…')}</option>
@@ -341,7 +379,7 @@
 					{/each}
 				</select>
 			{:else if op === 'due' || op === 'start'}
-				<input type="date" bind:value={arg} aria-label={t('Data')} />
+				<DateField bind:value={arg} bind:invalid={dateBad} label={t('Data')} />
 				<span class="muted">{t('(vazio remove a data)')}</span>
 			{:else if op === 'energy'}
 				<select bind:value={arg} aria-label={t('Energia')}>
@@ -358,11 +396,11 @@
 			{:else if op === 'tag'}
 				<input bind:value={arg} placeholder={t('tag')} aria-label={t('Tag')} />
 			{/if}
-			<button class="primary small" disabled={selected.length === 0} onclick={applyBulk}>{t('Aplicar')}</button>
+			<button class="primary small" disabled={selected.length === 0 || ((op === 'due' || op === 'start') && dateBad)} onclick={applyBulk}>{t('Aplicar')}</button>
 		{/if}
 	</div>
 {/if}
-{#if filtered.length === 0}
+{#if filtered.length === 0 && weaveProjects.length === 0}
 	<p class="empty">{query.trim() ? t('Nenhuma ação corresponde à busca.') : t(emptyText)}</p>
 {/if}
 {#each groups as group (group.key)}
@@ -380,7 +418,11 @@
 					{areas}
 					{tags}
 					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
-				/>
+				>
+					{#snippet trailing()}
+						{#if weaveTrailing}{@render weaveTrailing(p)}{/if}
+					{/snippet}
+				</ProjectRow>
 			{/each}
 		{/if}
 		{#each visible(group) as item (item.id)}
@@ -396,6 +438,12 @@
 					}
 					dragId = item.id;
 					e.dataTransfer?.setData('application/x-gtdone-item', String(item.id));
+					// Datas/repetição do item arrastado: o drop na barra lateral usa para
+					// o aviso de zeramento ao soltar na lista Algum dia.
+					e.dataTransfer?.setData(
+						'application/x-gtdone-item-dates',
+						JSON.stringify({ d: item.dueAt, s: item.startsAt, r: item.recurrence })
+					);
 					if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 				}}
 				ondragend={() => (dragId = null)}

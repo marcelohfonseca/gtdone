@@ -383,7 +383,7 @@
 	.btn {
 		padding: 0.25rem 0.6rem;
 		border: 1px solid var(--border);
-		border-radius: 6px;
+		border-radius: 0.4rem;
 		text-decoration: none;
 		color: var(--text);
 	}
@@ -468,7 +468,7 @@
 		margin-top: 0.75rem;
 		padding: 0.5rem 0.75rem;
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		border-radius: 10px;
 		background: var(--surface);
 	}
 	.detail header {

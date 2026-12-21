@@ -2,6 +2,7 @@
 export const EN_SERVER: Record<string, string> = {
 	'área inválida': 'invalid area',
 	'quadro não encontrado': 'board not found',
+	'referências não entram nos quadros': 'references do not belong on boards',
 	'coluna não encontrada': 'column not found',
 	'coluna inválida': 'invalid column',
 	'agrupamento inválido': 'invalid grouping',
@@ -38,6 +39,10 @@ export const EN_SERVER: Record<string, string> = {
 	'modo de execução inválido': 'invalid execution mode',
 	'no máximo 50 remetentes': 'at most 50 senders',
 	'operação inválida': 'invalid operation',
+	'ordenação inválida': 'invalid sort',
+	'posição inválida': 'invalid position',
+	'largura inválida': 'invalid width',
+	'limite inválido': 'invalid limit',
 	'passo não encontrado': 'step not found',
 	'projeto não encontrado': 'project not found',
 	'envie um arquivo de imagem': 'send an image file',

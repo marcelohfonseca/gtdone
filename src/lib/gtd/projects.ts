@@ -219,6 +219,9 @@ export function updateProject(
 		if (!name) throw new GtdError('informe o nome do projeto');
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		// Entrar em Algum dia vindo de outro estado zera as datas (sem compromisso
+		// atual), como nos itens; quem já está lá mantém o que os dados tiverem.
+		const bare = state === 'someday' && cur.state !== 'someday';
 		const somedayCategoryId =
 			input.somedayCategoryId === undefined
 				? cur.somedayCategoryId
@@ -232,8 +235,8 @@ export function updateProject(
 			String(input.notes ?? cur.notes),
 			state,
 			input.areaId === undefined ? cur.areaId : input.areaId,
-			startsAt,
-			input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			bare ? null : startsAt,
+			bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt,
 			cleanMode(input.executionMode, cur.executionMode),
 			somedayCategoryId,
 			Date.now(),

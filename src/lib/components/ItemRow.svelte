@@ -2,8 +2,8 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
-	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
-	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
+	import { LIST_META, STATE_LISTS, somedayClearNotice } from '#lib/gtd/core.ts';
+	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { tintCss } from '#lib/hues.ts';
 	import type { Item } from '#lib/gtd/items.ts';
@@ -80,7 +80,7 @@
 	}
 
 	async function schedule() {
-		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
+		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat, prefs().lang) }));
 		if (!date) return;
 		const iso = dayTextToIso(date, prefs().dateFormat);
 		if (!iso) {
@@ -88,6 +88,15 @@
 			return;
 		}
 		await run('move', { state: 'scheduled', startsAt: iso });
+	}
+
+	// Algum dia é sem compromisso atual: confirma antes de zerar datas/repetição.
+	function move(state: string) {
+		if (state === 'someday') {
+			const notice = somedayClearNotice(item.dueAt, item.startsAt, item.recurrence);
+			if (notice && !confirm(t(notice))) return;
+		}
+		void run('move', { state });
 	}
 </script>
 
@@ -135,7 +144,14 @@
 	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)} title={t('Contexto')}>#{tag}</span>{/each}
 	{#if item.minutes}<span class="muted small" class:two={item.minutes <= 2}>{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
 	{#if due}<span class="due" class:late={due.late}>{due.text}</span>{/if}
-	{#if !archived}
+	<!-- Diário: quando a ação foi concluída (os cartões de projeto já mostram). -->
+	{#if item.state === 'completed' && item.completedAt != null}
+		<span class="doneat" title={t('Concluído em {date}', { date: formatDay(item.completedAt, prefs().dateFormat) })}>
+			{formatDay(item.completedAt, prefs().dateFormat)}
+		</span>
+	{/if}
+	<!-- Estrela é para o Foco, que só lista tarefas: referências não entram. -->
+	{#if !archived && item.kind === 'task'}
 		<button
 			class="star"
 			class:on={item.starred}
@@ -164,9 +180,15 @@
 							>{t('Excluir definitivamente')}</button
 						>
 					{/if}
+				{:else if item.kind === 'reference'}
+					<!-- Referência só converte: em ação (cai na Entrada), em projeto ou em objetivo. -->
+					<button role="menuitem" onclick={() => run('kind', { kind: 'task' })}>{t('Converter em ação')}</button>
+					<button role="menuitem" onclick={() => run('toProject')}>{t('Transformar em projeto')}</button>
+					<button role="menuitem" onclick={() => run('toGoal')}>{t('Transformar em objetivo')}</button>
+					<button role="menuitem" class="danger" onclick={() => run('trash')}>{t('Excluir')}</button>
 				{:else}
 					{#each STATE_LISTS.filter((s) => s !== 'scheduled' && s !== item.state) as s (s)}
-						<button role="menuitem" onclick={() => run('move', { state: s })}>
+						<button role="menuitem" onclick={() => move(s)}>
 							{t('Mover para {list}', { list: t(LIST_META[s].label) })}
 						</button>
 					{/each}
@@ -294,6 +316,11 @@
 	}
 	.due.late {
 		color: var(--danger);
+	}
+	.doneat {
+		font-size: 0.78rem;
+		color: var(--muted);
+		white-space: nowrap;
 	}
 	.star {
 		background: none;

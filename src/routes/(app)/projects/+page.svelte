@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import SearchPill from '#lib/components/SearchPill.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import type { PageProps } from './$types';
@@ -54,9 +55,12 @@
 		if (!error) name = '';
 	}
 
-	function dragProject(e: DragEvent, id: number) {
-		draggingId = id;
-		e.dataTransfer?.setData(PROJECT_DRAG_TYPE, String(id));
+	function dragProject(e: DragEvent, p: { id: number; dueAt: number | null; startsAt: number | null }) {
+		draggingId = p.id;
+		e.dataTransfer?.setData(PROJECT_DRAG_TYPE, String(p.id));
+		// Datas do projeto arrastado: o drop na lista Algum dia da barra lateral
+		// usa para o aviso de zeramento.
+		e.dataTransfer?.setData('application/x-gtdone-project-dates', JSON.stringify({ d: p.dueAt, s: p.startsAt }));
 		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 	}
 </script>
@@ -79,22 +83,13 @@
 
 {#if totalAll > 0}
 	<div class="toolbar">
+		<SearchPill bind:value={query} placeholder="Filtrar projetos…" />
 		<div class="stats">
 			<span class="stat"><strong>{data.active.length}</strong> {data.active.length === 1 ? t('ativo') : t('ativos')}</span>
 			<span class="stat"><strong>{openActions}</strong> {openActions === 1 ? t('ação aberta') : t('ações abertas')}</span>
 			{#if stalled}<span class="stat warn"><strong>{stalled}</strong> {t('sem próxima ação')}</span>{/if}
 			{#if overdue}<span class="stat warn"><strong>{overdue}</strong> {overdue === 1 ? t('com prazo vencido') : t('com prazos vencidos')}</span>{/if}
 		</div>
-		<label class="within">
-			<Icon name="search" size={15} />
-			<input
-				type="search"
-				bind:value={query}
-				placeholder={t('Filtrar projetos…')}
-				aria-label={t('Filtrar projetos…')}
-				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
-			/>
-		</label>
 	</div>
 {/if}
 
@@ -112,7 +107,7 @@
 			coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
 			draggable={s.key !== 'completed'}
 			dragging={draggingId === p.id}
-			ondragstart={(e) => dragProject(e, p.id)}
+			ondragstart={(e) => dragProject(e, p)}
 			ondragend={() => (draggingId = null)}
 		/>
 	{/each}
@@ -174,30 +169,6 @@
 	.stat.warn,
 	.stat.warn strong {
 		color: var(--danger);
-	}
-	/* Busca no mesmo padrão da página do projeto: ícone, sublinhada, Esc limpa. */
-	.within {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		color: var(--muted);
-	}
-	.within input {
-		width: 13rem;
-		max-width: 45vw;
-		border: none;
-		border-bottom: 1px solid var(--border);
-		border-radius: 0;
-		background: transparent;
-		padding: 0.2rem 0.15rem;
-		font-size: 0.85rem;
-	}
-	.within input:focus {
-		border-bottom-color: var(--accent);
-		outline: none;
-	}
-	.within input::-webkit-search-cancel-button {
-		-webkit-appearance: none;
 	}
 	h3.section {
 		display: flex;

@@ -439,6 +439,59 @@ const MIGRATIONS: Migration[] = [
 				UPDATE contacts SET color = ${hues} WHERE color IS NOT NULL;
 			`);
 		}
+	},
+	{
+		version: 19,
+		name: 'reference-state-inbox',
+		up: (db) => {
+			// Referências não são acionáveis e passam a ficar fora das listas de
+			// ação (kind='reference' filtrado): o estado deixa de significar lista
+			// e o padrão passa a ser 'inbox' — o destino ao converter de volta em
+			// ação. Normaliza o que veio do antigo "capturar como someday".
+			db.exec(
+				`UPDATE items SET state = 'inbox'
+				WHERE kind = 'reference' AND state IN ('next', 'later', 'waiting', 'scheduled', 'someday')`
+			);
+		}
+	},
+	{
+		version: 20,
+		name: 'board-column-sorts',
+		up: (db) => {
+			// Ordenação por coluna do quadro Kanban: a chave da coluna é o estado
+			// (agrupamento por estado), o id da coluna personalizada, o id de
+			// projeto/área (agrupamentos automáticos) ou "none".
+			db.exec(`
+				CREATE TABLE board_column_sorts (
+					board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+					column_key TEXT NOT NULL,
+					sort TEXT NOT NULL,
+					PRIMARY KEY (board_id, column_key)
+				);
+			`);
+		}
+	},
+	{
+		version: 21,
+		name: 'board-column-prefs',
+		up: (db) => {
+			// Largura das colunas do quadro (em rem; NULL = padrão de 16) e limite
+			// de WIP por coluna. A tabela de ordenação vira a de preferências por
+			// coluna, levando o que já foi escolhido.
+			db.exec(`
+				ALTER TABLE boards ADD COLUMN column_width INTEGER;
+				CREATE TABLE board_column_prefs (
+					board_id INTEGER NOT NULL REFERENCES boards(id) ON DELETE CASCADE,
+					column_key TEXT NOT NULL,
+					sort TEXT NOT NULL DEFAULT 'manual',
+					max_items INTEGER,
+					PRIMARY KEY (board_id, column_key)
+				);
+				INSERT INTO board_column_prefs (board_id, column_key, sort)
+					SELECT board_id, column_key, sort FROM board_column_sorts;
+				DROP TABLE board_column_sorts;
+			`);
+		}
 	}
 ];
 

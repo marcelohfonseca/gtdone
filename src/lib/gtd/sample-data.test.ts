@@ -93,7 +93,8 @@ describe('itens de exemplo', () => {
 		expect(goalLinks(db, goals[0].id).projects.map((p) => p.name)).toContain('Certificação de arquitetura de software');
 		const refs = listReferences(db, '', undefined);
 		expect(refs).toHaveLength(2);
-		expect(refs.every((r) => r.state === 'someday')).toBe(true);
+		// Referências guardam 'inbox' (estado interno) e não vazam para as listas.
+		expect(refs.every((r) => r.state === 'inbox')).toBe(true);
 
 		// O FTS acompanhou a criação: a busca acha o que foi semeado.
 		expect(searchItems(db, 'relatório semanal').some((i) => i.title === 'Enviar o relatório semanal de status')).toBe(true);

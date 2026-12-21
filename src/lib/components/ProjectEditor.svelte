@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
+	import { parseDateInput, somedayClearNotice, toDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
 	import { QUICK_DAYS, dayLabel, quickDay } from '#lib/format.ts';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import EditorCard from './EditorCard.svelte';
+	import DateField from './DateField.svelte';
 	import Icon from './Icon.svelte';
 	import PropPopover from './PropPopover.svelte';
 	import CategoryPopover from './CategoryPopover.svelte';
@@ -119,6 +120,14 @@
 	const goalCurrent = $derived(((page.data.goalLinks?.projects?.[p.id] ?? []) as number[])[0]);
 
 	function pickState(next: string) {
+		// Algum dia é sem compromisso atual: confirma o zeramento das datas (o
+		// servidor faz o mesmo ao entrar no estado vindo de outro).
+		if (next === 'someday' && st !== 'someday') {
+			const notice = somedayClearNotice(parseDateInput(dueAt), parseDateInput(startsAt), null);
+			if (notice && !confirm(t(notice))) return;
+			dueAt = '';
+			startsAt = '';
+		}
 		st = next;
 		if ((next === 'active' || next === 'later') && startsAt > todayStr) startsAt = '';
 		ui.closePanel();
@@ -196,13 +205,12 @@
 					{#if ui.sub === 'scheduled'}
 						<div class="sub">
 							<span class="sec">{t('Agendar para')}</span>
-							<input
-								type="date"
+							<DateField
 								value={startsAt}
-								aria-label={t('Agendar para')}
-								onchange={(e) => {
-									setStart(e.currentTarget.value);
-									if (e.currentTarget.value) st = 'scheduled';
+								label={t('Agendar para')}
+								oncommit={(iso) => {
+									setStart(iso);
+									if (iso) st = 'scheduled';
 								}}
 							/>
 						</div>
@@ -251,7 +259,7 @@
 					<button type="button" class="chip-btn" onclick={() => { setStart(quickDay(n)); ui.closePanel(); }}>{t(label)}</button>
 				{/each}
 			</div>
-			<input type="date" data-autofocus value={startsAt} aria-label={t('Data de início')} onchange={(e) => setStart(e.currentTarget.value)} />
+			<DateField value={startsAt} focusmark label={t('Data de início')} oncommit={(iso) => setStart(iso)} />
 			{#if startsAt}<button type="button" class="opt danger" onclick={() => { setStart(''); ui.closePanel(); }}>{t('Remover data')}</button>{/if}
 		</div>
 	</PropPopover>

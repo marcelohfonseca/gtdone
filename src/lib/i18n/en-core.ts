@@ -18,6 +18,17 @@ export const EN_CORE: Record<string, string> = {
 	'Algum dia': 'Someday',
 	'Ideias e desejos sem compromisso.': 'Ideas and wishes without commitment.',
 	'Nenhuma ideia guardada.': 'No ideas saved.',
+	// Aviso de zeramento ao entrar em Algum dia (somedayClearNotice em core.ts).
+	'Mover para Algum dia zera o prazo. Continuar?': 'Moving to Someday clears the due date. Continue?',
+	'Mover para Algum dia zera a data de início. Continuar?': 'Moving to Someday clears the start date. Continue?',
+	'Mover para Algum dia zera a data de início e o prazo. Continuar?':
+		'Moving to Someday clears the start and due dates. Continue?',
+	'Mover para Algum dia zera o prazo e remove a repetição. Continuar?':
+		'Moving to Someday clears the due date and removes the recurrence. Continue?',
+	'Mover para Algum dia zera a data de início e remove a repetição. Continuar?':
+		'Moving to Someday clears the start date and removes the recurrence. Continue?',
+	'Mover para Algum dia zera a data de início e o prazo e remove a repetição. Continuar?':
+		'Moving to Someday clears the start and due dates and removes the recurrence. Continue?',
 	Foco: 'Focus',
 	'O que você marcou com estrela.': 'What you starred.',
 	'Marque ações com estrela para focar nelas.': 'Star actions to focus on them.',

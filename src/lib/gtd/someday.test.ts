@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations, currentVersion } from '#lib/db/migrations.ts';
 import { createNamed, createSomedayCategory, listSomedayCategories } from './organize.ts';
-import { captureItem, getItem, updateItem } from './items.ts';
+import { captureItem, getItem, moveItem, updateItem } from './items.ts';
 import { createProject, getProject, projectFromItem, updateProject } from './projects.ts';
+import { somedayClearNotice } from './core.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
+const DAY = 86_400_000;
 
 function memDb() {
 	const db = new DatabaseSync(':memory:');
@@ -18,7 +20,7 @@ describe('categorias de algum dia', () => {
 	it('a migração 14 cria someday_categories e as colunas de items', () => {
 		const db = memDb();
 		try {
-			expect(currentVersion(db)).toBe(18);
+			expect(currentVersion(db)).toBe(21);
 			const tables = (
 				db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
 			).map((r) => r.name);
@@ -149,6 +151,93 @@ describe('categorias de algum dia', () => {
 			updateProject(db, pid, { somedayCategoryId: null }, TODAY);
 			expect(getProject(db, pid, TODAY).somedayCategoryId).toBeNull();
 			expect(() => updateProject(db, pid, { somedayCategoryId: 999 }, TODAY)).toThrow();
+		} finally {
+			db.close();
+		}
+	});
+});
+
+describe('mover para Algum dia zera o compromisso', () => {
+	it('moveItem zera início, prazo e repetição ao entrar no estado', () => {
+		const db = memDb();
+		try {
+			const id = captureItem(
+				db,
+				{ title: 'Relatório', state: 'inbox', dueAt: TODAY + 2 * DAY, startsAt: TODAY + DAY, recurrence: 'weekly:1' },
+				TODAY
+			);
+			moveItem(db, id, 'someday', TODAY);
+			expect(getItem(db, id)).toMatchObject({ state: 'someday', dueAt: null, startsAt: null, recurrence: null });
+		} finally {
+			db.close();
+		}
+	});
+
+	it('updateItem para Algum dia zera as datas e ignora a repetição enviada', () => {
+		const db = memDb();
+		try {
+			const id = captureItem(db, { title: 'Relatório', state: 'inbox', dueAt: TODAY + DAY }, TODAY);
+			updateItem(db, id, { state: 'someday', recurrence: 'weekly:1' }, TODAY);
+			expect(getItem(db, id)).toMatchObject({ state: 'someday', dueAt: null, recurrence: null });
+		} finally {
+			db.close();
+		}
+	});
+
+	it('item que já está em Algum dia mantém as datas ao ser editado', () => {
+		const db = memDb();
+		try {
+			const id = captureItem(db, { title: 'Relatório', state: 'someday', dueAt: TODAY + DAY }, TODAY);
+			updateItem(db, id, { dueAt: TODAY + 2 * DAY }, TODAY);
+			expect(getItem(db, id)).toMatchObject({ state: 'someday', dueAt: TODAY + 2 * DAY });
+		} finally {
+			db.close();
+		}
+	});
+
+	it('mover para outras listas mantém as datas', () => {
+		const db = memDb();
+		try {
+			const id = captureItem(db, { title: 'Relatório', state: 'inbox', dueAt: TODAY + DAY }, TODAY);
+			moveItem(db, id, 'later', TODAY);
+			expect(getItem(db, id)).toMatchObject({ state: 'later', dueAt: TODAY + DAY });
+		} finally {
+			db.close();
+		}
+	});
+
+	it('o aviso menciona apenas o que será zerado', () => {
+		expect(somedayClearNotice(null, null, null)).toBe('');
+		expect(somedayClearNotice(null, null, 'weekly:1')).toBe('');
+		expect(somedayClearNotice(TODAY, null, null)).toBe('Mover para Algum dia zera o prazo. Continuar?');
+		expect(somedayClearNotice(null, TODAY, null)).toBe('Mover para Algum dia zera a data de início. Continuar?');
+		expect(somedayClearNotice(TODAY, TODAY, null)).toBe(
+			'Mover para Algum dia zera a data de início e o prazo. Continuar?'
+		);
+		expect(somedayClearNotice(TODAY, null, 'weekly:1')).toBe(
+			'Mover para Algum dia zera o prazo e remove a repetição. Continuar?'
+		);
+		expect(somedayClearNotice(null, TODAY, 'weekly:1')).toBe(
+			'Mover para Algum dia zera a data de início e remove a repetição. Continuar?'
+		);
+		expect(somedayClearNotice(TODAY, TODAY, 'weekly:1')).toBe(
+			'Mover para Algum dia zera a data de início e o prazo e remove a repetição. Continuar?'
+		);
+	});
+
+	it('projeto: updateProject para Algum dia zera as datas; quem já está mantém', () => {
+		const db = memDb();
+		try {
+			const pid = createProject(
+				db,
+				{ name: 'Site pessoal', state: 'active', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY },
+				TODAY
+			);
+			updateProject(db, pid, { state: 'someday' }, TODAY);
+			expect(getProject(db, pid, TODAY)).toMatchObject({ state: 'someday', startsAt: null, dueAt: null });
+			// Sem transição (já é Algum dia), as datas seguem editáveis.
+			updateProject(db, pid, { dueAt: TODAY + 3 * DAY }, TODAY);
+			expect(getProject(db, pid, TODAY).dueAt).toBe(TODAY + 3 * DAY);
 		} finally {
 			db.close();
 		}

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import MenuSelect from '#lib/components/MenuSelect.svelte';
+	import SearchPill from '#lib/components/SearchPill.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import type { IconName } from '#lib/icons.ts';
 	import type { NamedKind } from '#lib/gtd/organize.ts';
@@ -20,6 +22,12 @@
 		{ key: 'tags', label: 'Contextos', prefix: '#', icon: 'tag', hint: 'Onde, com o quê ou em que modo (#)' }
 	];
 	const NEW_LABEL: Record<NamedKind, string> = { areas: 'Área', contacts: 'Pessoa', tags: 'Contexto' };
+	const NEW_PLACEHOLDER: Record<NamedKind, string> = {
+		areas: 'Nova área… (Enter para criar)',
+		contacts: 'Novo contato… (Enter para criar)',
+		tags: 'Nova tag… (Enter para criar)'
+	};
+	const KIND_OPTIONS: [string, string][] = SECTIONS.map((s) => [s.key, NEW_LABEL[s.key]]);
 
 	const needle = $derived(query.trim().toLocaleLowerCase().replace(/^[!@#]/, ''));
 	const sections = $derived(
@@ -45,13 +53,11 @@
 <p class="subtitle">{t('Áreas, pessoas e contextos que classificam suas ações. Abra um para ver tudo que está ligado a ele.')}</p>
 
 <form class="add" onsubmit={create}>
-	<select bind:value={newKind} aria-label={t('Tipo')}>
-		{#each SECTIONS as s (s.key)}<option value={s.key}>{t(NEW_LABEL[s.key])}</option>{/each}
-	</select>
+	<MenuSelect name="kind" label="Tipo" value={newKind} options={KIND_OPTIONS} onpick={(v) => (newKind = v as NamedKind)} />
 	<input
 		bind:value={name}
-		placeholder={t('Nova tag… (Enter para criar)')}
-		aria-label={t('Nova tag')}
+		placeholder={t(NEW_PLACEHOLDER[newKind])}
+		aria-label={t(NEW_PLACEHOLDER[newKind])}
 		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
 		required
 	/>
@@ -60,21 +66,12 @@
 
 {#if totalAll > 0}
 	<div class="toolbar">
+		<SearchPill bind:value={query} placeholder="Filtrar tags…" />
 		<div class="stats">
 			{#each sections as s (s.key)}
 				<span class="stat"><strong>{s.total}</strong> {t(s.label).toLocaleLowerCase()}</span>
 			{/each}
 		</div>
-		<label class="within">
-			<Icon name="search" size={15} />
-			<input
-				type="search"
-				bind:value={query}
-				placeholder={t('Filtrar tags…')}
-				aria-label={t('Filtrar tags…')}
-				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
-			/>
-		</label>
 	</div>
 {/if}
 
@@ -120,11 +117,12 @@
 	}
 	.add {
 		display: flex;
-		gap: 0.5rem;
+		flex-wrap: wrap;
+		gap: 0.6rem;
 	}
 	.add input {
 		flex: 1;
-		min-width: 0;
+		min-width: 10rem;
 		box-sizing: border-box;
 		border: none;
 		border-bottom: 1px solid var(--border);
@@ -134,6 +132,21 @@
 	}
 	.add input:focus {
 		border-bottom-color: var(--accent);
+	}
+	/* Seletor de tipo no mesmo idioma visual da fileira (molde do Kanban). */
+	.add :global(.ms) {
+		width: auto;
+	}
+	.add :global(.selbtn) {
+		width: auto;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.add :global(.selbtn:hover) {
+		border-bottom-color: color-mix(in srgb, var(--muted) 55%, var(--border));
 	}
 	.toolbar {
 		display: flex;
@@ -157,30 +170,6 @@
 	}
 	.stat strong {
 		color: var(--text);
-	}
-	/* Busca no mesmo padrão das outras páginas: ícone, sublinhada, Esc limpa. */
-	.within {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		color: var(--muted);
-	}
-	.within input {
-		width: 13rem;
-		max-width: 45vw;
-		border: none;
-		border-bottom: 1px solid var(--border);
-		border-radius: 0;
-		background: transparent;
-		padding: 0.2rem 0.15rem;
-		font-size: 0.85rem;
-	}
-	.within input:focus {
-		border-bottom-color: var(--accent);
-		outline: none;
-	}
-	.within input::-webkit-search-cancel-button {
-		-webkit-appearance: none;
 	}
 	h3.section {
 		display: flex;

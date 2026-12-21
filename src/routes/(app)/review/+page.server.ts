@@ -2,12 +2,13 @@ import { listCalendarItems, listItems } from '#lib/gtd/items.ts';
 import { listProjects, divergentItemAreas } from '#lib/gtd/projects.ts';
 import { horizonGoals } from '#lib/gtd/goals.ts';
 import { listTagStats } from '#lib/gtd/tags.ts';
+import { coverVersions } from '#lib/gtd/covers.ts';
 import { appActions } from '#lib/server/actions.ts';
 import { getDb } from '#lib/server/db.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 const DAY = 86_400_000;
-const STEPS = ['inbox', 'calendar', 'projects', 'next', 'waiting', 'scheduled', 'someday', 'summary'] as const;
+const STEPS = ['inbox', 'calendar', 'projects', 'next', 'waiting', 'scheduled', 'later', 'someday', 'summary'] as const;
 
 export const load: PageServerLoad = async ({ url, parent }) => {
 	const { filter, today } = await parent();
@@ -17,6 +18,8 @@ export const load: PageServerLoad = async ({ url, parent }) => {
 	const asked = Number(url.searchParams.get('step'));
 	const step = Number.isInteger(asked) && asked >= 0 && asked < STEPS.length ? asked : 0;
 	const name = STEPS[step];
+	// Capas dos cartões de projeto (projetos ativos e inativos das fases de lista).
+	const covers = coverVersions(db, 'project');
 	// Ações abertas com área diferente da área do projeto: inconsistência a resolver na revisão.
 	const divergences = name === 'projects' ? divergentItemAreas(db) : new Map<number, { areaId: number; count: number }[]>();
 	// Horizontes (fase de projetos): objetivos estagnados/com prazo próximo e áreas silenciosas.
@@ -49,7 +52,16 @@ export const load: PageServerLoad = async ({ url, parent }) => {
 			name === 'projects'
 				? listProjects(db, ['active'], reviewFilter, today).map((p) => ({
 						...p,
+						cover: covers.get(p.id) ?? null,
 						divergentAreas: divergences.get(p.id) ?? []
+					}))
+				: [],
+		// Projetos inativos das fases Depois e Algum dia (como nas páginas das listas).
+		inactiveProjects:
+			name === 'later' || name === 'someday'
+				? listProjects(db, [name], reviewFilter, today).map((p) => ({
+						...p,
+						cover: covers.get(p.id) ?? null
 					}))
 				: [],
 		calendarRecent:
