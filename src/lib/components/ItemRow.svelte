@@ -312,6 +312,10 @@
 		align-items: center;
 		color: var(--muted);
 	}
+	/* Snippet de linha sempre presente via ItemList, mas vazio quando não há ação extra. */
+	.trail:empty {
+		display: none;
+	}
 	.menu {
 		position: absolute;
 		right: 0;

@@ -2,6 +2,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import type { Item } from '#lib/gtd/items.ts';
+	import type { Snippet } from 'svelte';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
@@ -26,6 +27,7 @@
 		showArea = true,
 		showProject,
 		searchWithin,
+		rowTrailing,
 		emptyText
 	}: {
 		items: Item[];
@@ -44,6 +46,8 @@
 		showProject?: boolean;
 		// Placeholder da busca local (ex.: "Buscar no projeto…"); filtra título e notas no cliente.
 		searchWithin?: string;
+		// Ação extra no fim de cada linha (ex.: desvincular na página de um objetivo).
+		rowTrailing?: Snippet<[Item]>;
 		// Projetos someday tecidos nos grupos de Área/Categoria (página Algum dia); `cover` (updated_at) vira ?v= da capa.
 		weaveProjects?: (Project & { cover?: number | string | null })[];
 		emptyText: string;
@@ -387,7 +391,11 @@
 					showArea={showArea}
 					{selecting}
 					onmove={(id, dir) => step(group, id, dir)}
-				/>
+				>
+					{#snippet trailing()}
+						{#if rowTrailing}{@render rowTrailing(item)}{/if}
+					{/snippet}
+				</ItemRow>
 				</div>
 			</div>
 		{/each}

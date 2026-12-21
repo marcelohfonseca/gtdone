@@ -84,7 +84,31 @@
 				{ key: 'later', label: 'Depois', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] }
+				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{
+					key: 'listGroupLimit',
+					label: 'Itens por grupo nas listas',
+					hint: 'Máximo de ações exibidas por grupo antes de "Mostrar mais".',
+					options: [
+						['3', '3 (padrão)'],
+						['5', '5'],
+						['10', '10'],
+						['15', '15'],
+						['0', 'Sem limite']
+					]
+				},
+				{
+					key: 'projectGroupLimit',
+					label: 'Itens por grupo em projetos e objetivos',
+					hint: 'Máximo de ações por grupo na página de um projeto ou objetivo.',
+					options: [
+						['10', '10 (padrão)'],
+						['3', '3'],
+						['5', '5'],
+						['15', '15'],
+						['0', 'Sem limite']
+					]
+				}
 			]
 		},
 		{

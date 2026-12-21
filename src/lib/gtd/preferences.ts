@@ -38,6 +38,11 @@ export const PREF_DEFS = {
 	waiting: { default: 'on', options: ['on', 'off'] },
 	calendar: { default: 'on', options: ['on', 'off'] },
 	kanban: { default: 'on', options: ['on', 'off'] },
+	// Limite de ações exibidas por grupo antes de "Mostrar mais" ('0' = sem limite):
+	// listGroupLimit para as listas comuns agrupadas; projectGroupLimit para as
+	// páginas de detalhe de projeto/objetivo (agrupamento por estado).
+	listGroupLimit: { default: '3', options: ['3', '5', '10', '15', '0'] },
+	projectGroupLimit: { default: '10', options: ['3', '5', '10', '15', '0'] },
 	sequentialSidebar: { default: 'on', options: ['on', 'off'] },
 	inboxArea: { default: 'keep', options: ['keep', 'assign'] },
 	unassignedUnderFilter: { default: 'hidden', options: ['hidden', 'visible'] }
