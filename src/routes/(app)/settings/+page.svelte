@@ -525,16 +525,17 @@
 	.swatch input:focus-visible + span {
 		outline: 2px solid var(--text);
 	}
-	/* Amostras fiéis: exatamente as cores aplicadas pelo tema (accent-pick/base). */
-	span[data-accent='green'] { background: #1b7f5c; }
-	span[data-accent='blue'] { background: #2e74de; }
-	span[data-accent='purple'] { background: #895ae0; }
-	span[data-accent='pink'] { background: #d9548f; }
-	span[data-accent='red'] { background: #d6403a; }
-	span[data-accent='orange'] { background: #d97a22; }
-	span[data-accent='yellow'] { background: #b8991a; }
-	span[data-accent='teal'] { background: #2a9db0; }
-	span[data-accent='gray'] { background: #6f7785; }
+	/* Amostras fiéis: a própria matiz do tema (--hue-* é a fonte única — o
+	   --accent resolve nela), então a cor mostrada é sempre a aplicada. */
+	span[data-accent='green'] { background: var(--hue-green); }
+	span[data-accent='blue'] { background: var(--hue-blue); }
+	span[data-accent='purple'] { background: var(--hue-purple); }
+	span[data-accent='pink'] { background: var(--hue-pink); }
+	span[data-accent='red'] { background: var(--hue-red); }
+	span[data-accent='orange'] { background: var(--hue-orange); }
+	span[data-accent='yellow'] { background: var(--hue-yellow); }
+	span[data-accent='teal'] { background: var(--hue-teal); }
+	span[data-accent='gray'] { background: var(--hue-gray); }
 	table {
 		border-collapse: collapse;
 	}

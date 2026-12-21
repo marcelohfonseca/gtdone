@@ -3,8 +3,9 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import { LIST_META, STATE_LISTS, somedayClearNotice } from '#lib/gtd/core.ts';
-	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
+	import { dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import { tintCss } from '#lib/hues.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Snippet } from 'svelte';
@@ -79,15 +80,11 @@
 		if (!error && !was) celebrate('item');
 	}
 
-	async function schedule() {
-		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat, prefs().lang) }));
-		if (!date) return;
-		const iso = dayTextToIso(date, prefs().dateFormat);
-		if (!iso) {
-			error = 'data inválida';
-			return;
-		}
-		await run('move', { state: 'scheduled', startsAt: iso });
+	// "Agendar…" abre o diálogo nativo do layout (DateField + picker), o mesmo do
+	// arraste para Agendadas — nada de prompt(): o layout escuta o evento.
+	function schedule() {
+		menu = false;
+		window.dispatchEvent(new CustomEvent('gtdone:schedule', { detail: { id: item.id } }));
 	}
 
 	// Algum dia é sem compromisso atual: confirma antes de zerar datas/repetição.
@@ -168,7 +165,7 @@
 			onclick={() => (menu = !menu)}
 		><Icon name="chevron-down" size={15} /></button>
 		{#if menu}
-			<div class="menu" role="menu">
+			<div class="menu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 				<button role="menuitem" onclick={() => run('duplicate')}>{t('Duplicar')}</button>
 				{#if archived}
 					<button role="menuitem" onclick={() => run('restore')}>{t('Restaurar')}</button>

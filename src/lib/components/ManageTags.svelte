@@ -3,6 +3,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
 	import { HUES, HUE_LABEL, isHue, tintCss } from '#lib/hues.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 
 	type Entry = { id: number; name: string; color?: string | null };
 	type Kind = 'areas' | 'contacts' | 'tags';
@@ -57,7 +58,7 @@
 
 <svelte:window onclick={(ev) => { if (openId !== null && !(ev.target as HTMLElement).closest('.row-menu')) openId = null; }} />
 
-<div class="tabs" role="tablist">
+<div class="tabs" role="tablist" tabindex="-1" onkeydown={onMenuKeydown}>
 	{#each TABS as [k, label] (k)}
 		<button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => { tab = k; openId = null; }}>{t(label)}</button>
 	{/each}
@@ -77,24 +78,24 @@
 			<div class="row-menu">
 				<button class="ghost caret" aria-label={t('Opções')} aria-expanded={openId === e.id} onclick={() => (openId = openId === e.id ? null : e.id)}><Icon name="chevron-down" size={14} /></button>
 				{#if openId === e.id}
-					<div class="menu" role="menu">
+					<div class="menu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 						<span class="cap">{e.name}</span>
 						<button role="menuitem" onclick={() => rename(e)}>{t('Renomear…')}</button>
 						<button role="menuitem" class="danger" onclick={() => remove(e)}>{t('Excluir…')}</button>
 						{#if tab !== 'areas'}
 							<span class="cap">{t('Tipo')}</span>
-							<button role="menuitem" onclick={() => tab === 'tags' && convert(e)}><span class="check">{tab === 'contacts' ? '✓' : ''}</span>{t('Pessoa')}</button>
-							<button role="menuitem" onclick={() => tab === 'contacts' && convert(e)}><span class="check">{tab === 'tags' ? '✓' : ''}</span>{t('Contexto')}</button>
+							<button role="menuitem" onclick={() => tab === 'tags' && convert(e)}><span class="check" aria-hidden="true">{tab === 'contacts' ? '✓' : ''}</span>{t('Pessoa')}</button>
+							<button role="menuitem" onclick={() => tab === 'contacts' && convert(e)}><span class="check" aria-hidden="true">{tab === 'tags' ? '✓' : ''}</span>{t('Contexto')}</button>
 						{/if}
 						<span class="cap">{t('Cor')}</span>
-						<button role="menuitem" onclick={() => color(e, '')}><span class="check">{!e.color ? '✓' : ''}</span>{t('nenhuma')}</button>
+						<button role="menuitem" onclick={() => color(e, '')}><span class="check" aria-hidden="true">{!e.color ? '✓' : ''}</span>{t('nenhuma')}</button>
 						{#each COLORS as [c, label] (c)}
 							<button role="menuitem" onclick={() => color(e, c)}>
-								<span class="check">{e.color === c ? '✓' : ''}</span><i style:background={tintCss(c)}></i>{t(label)}
+								<span class="check" aria-hidden="true">{e.color === c ? '✓' : ''}</span><i style:background={tintCss(c)}></i>{t(label)}
 							</button>
 						{/each}
 						<label class="custom">
-							<span class="check">{isCustom(e) ? '✓' : ''}</span><i class="wheel" style:background={isCustom(e) ? e.color : undefined}></i>{t('Cor personalizada')}
+							<span class="check" aria-hidden="true">{isCustom(e) ? '✓' : ''}</span><i class="wheel" style:background={isCustom(e) ? e.color : undefined}></i>{t('Cor personalizada')}
 							<input type="color" value={e.color ?? '#888888'} onchange={(ev) => color(e, ev.currentTarget.value)} />
 						</label>
 					</div>

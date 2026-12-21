@@ -5,6 +5,7 @@
 	import { dueInfo } from '#lib/format.ts';
 	import { BOARD_STATES, type BoardColumn, type BoardSort } from '#lib/gtd/kanban.ts';
 	import { somedayClearNotice } from '#lib/gtd/core.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -468,7 +469,7 @@
 								}}
 							><Icon name="chevron-down" size={13} /></button>
 							{#if cardMenu === item.id}
-								<div class="cardmenu" role="menu">
+								<div class="cardmenu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 									{#each columns.filter((c) => c.key !== col.key) as target (target.key)}
 										<button role="menuitem" onclick={() => moveToColumn(item, target)}>
 											{t('Mover para {column}', { column: target.name })}
@@ -518,6 +519,8 @@
 		aria-label={t('Ordenar')}
 		style:left="{m.x}px"
 		style:top="{m.y}px"
+		tabindex="-1"
+		onkeydown={onMenuKeydown}
 	>
 		<span class="menu-title">{t('Ordenar')}</span>
 		{#each SORT_OPTIONS as [value, label] (value)}

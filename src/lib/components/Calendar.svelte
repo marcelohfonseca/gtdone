@@ -16,6 +16,7 @@
 	} from '#lib/calendar.ts';
 	import { formatDay } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import ItemRow from './ItemRow.svelte';
 
 	type Named = { id: number; name: string };
@@ -160,7 +161,7 @@
 
 <div class="cal">
 	<div class="bar">
-		<div class="tabs" role="tablist" aria-label={t('O que exibir')} class:hidden={view === 'gantt'}>
+		<div class="tabs" role="tablist" aria-label={t('O que exibir')} class:hidden={view === 'gantt'} tabindex="-1" onkeydown={onMenuKeydown}>
 			{#each CAL_MODES as m (m)}
 				<a
 					role="tab"
@@ -172,7 +173,7 @@
 				>
 			{/each}
 		</div>
-		<div class="tabs" role="tablist" aria-label={t('Visão do calendário')}>
+		<div class="tabs" role="tablist" aria-label={t('Visão do calendário')} tabindex="-1" onkeydown={onMenuKeydown}>
 			{#each CAL_VIEWS as v (v)}
 				<a
 					role="tab"

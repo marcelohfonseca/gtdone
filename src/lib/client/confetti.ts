@@ -16,10 +16,15 @@ function palette(colors: (string | null)[] | undefined): string[] {
 	const picked = (colors ?? [])
 		.filter((c): c is string => c != null)
 		.map((c) => (isHue(c) ? hueValue(c) : c));
-	const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+	const style = getComputedStyle(document.documentElement);
+	const accent = style.getPropertyValue('--accent').trim();
 	const base = picked[0] ?? accent ?? '#2ea043';
+	// Canvas não resolve var(): dourado e âmbar saem do tema atual (estrela e
+	// aviso); os hex históricos são só o fallback se a leitura vier vazia.
+	const gold = style.getPropertyValue('--star').trim() || '#ffd60a';
+	const amber = style.getPropertyValue('--warn').trim() || '#f3f5f8';
 	// A cor do dono (ou do tema) repetida, com dourado e um claro para brilho.
-	return [base, base, '#ffd60a', '#f3f5f8'];
+	return [base, base, gold, amber];
 }
 
 export function confettiBurst({ x, y, colors }: BurstOpts = {}): void {
