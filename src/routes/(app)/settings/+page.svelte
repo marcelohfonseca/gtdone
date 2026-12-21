@@ -102,9 +102,9 @@
 					label: 'Itens por grupo em projetos e objetivos',
 					hint: 'Máximo de ações por grupo na página de um projeto ou objetivo.',
 					options: [
-						['10', '10 (padrão)'],
-						['3', '3'],
+						['3', '3 (padrão)'],
 						['5', '5'],
+						['10', '10'],
 						['15', '15'],
 						['0', 'Sem limite']
 					]
