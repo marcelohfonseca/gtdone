@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations } from '#lib/db/migrations.ts';
-import { seedSampleData, isOnboardingPending, markOnboardingDone, markOnboardingPending } from './sample-data.ts';
+import {
+	seedSampleData,
+	canSeedSampleData,
+	isOnboardingPending,
+	markOnboardingDone,
+	markOnboardingPending
+} from './sample-data.ts';
 import { captureItem, getItem, listItems, listReferences, searchItems } from './items.ts';
 import { listProjects } from './projects.ts';
 import { listNamed } from './organize.ts';
@@ -31,9 +37,18 @@ describe('onboarding', () => {
 });
 
 describe('itens de exemplo', () => {
+	it('canSeedSampleData reflete "banco vazio" (mesma regra do guard e do botão de Preferências)', () => {
+		const db = memDb();
+		expect(canSeedSampleData(db)).toBe(true);
+		captureItem(db, { title: 'qualquer coisa' }, TODAY);
+		expect(canSeedSampleData(db)).toBe(false);
+		expect(() => seedSampleData(db, TODAY)).toThrow(GtdError);
+	});
+
 	it('não nasce sobre dados existentes (defesa contra decisões repetidas)', () => {
 		const db = memDb();
 		expect(() => seedSampleData(db, TODAY)).not.toThrow();
+		expect(canSeedSampleData(db)).toBe(false);
 		expect(() => seedSampleData(db, TODAY)).toThrow(GtdError);
 
 		const outro = memDb();

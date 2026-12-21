@@ -26,17 +26,24 @@ export function markOnboardingPending(db: DatabaseSync): void {
 	setSetting(db, ONBOARDING_KEY, ONBOARDING_PENDING);
 }
 
-// Cria o conjunto de exemplo (dia a dia de um profissional em uma grande empresa)
-// em uma única transação. Só nasce em banco vazio: /welcome só aparece para conta
-// nova, mas a defesa fica aqui — decisões repetidas nunca duplicam.
-export function seedSampleData(db: DatabaseSync, today = startOfTodayUtc()): number {
+// "Banco vazio" para efeito da semente: nada em items, projetos, áreas, objetivos,
+// tags ou contatos. A mesma definição alimenta o guard daqui e o botão de gerar
+// dados de exemplo em Preferências › Dados (que só habilita quando dá pra semear).
+export function canSeedSampleData(db: DatabaseSync): boolean {
 	const occupied = db
 		.prepare(
 			`SELECT (SELECT COUNT(*) FROM items) + (SELECT COUNT(*) FROM projects) + (SELECT COUNT(*) FROM areas)
 			+ (SELECT COUNT(*) FROM goals) + (SELECT COUNT(*) FROM tags) + (SELECT COUNT(*) FROM contacts) AS c`
 		)
 		.get() as { c: number };
-	if (Number(occupied.c) > 0) {
+	return Number(occupied.c) === 0;
+}
+
+// Cria o conjunto de exemplo (dia a dia de um profissional em uma grande empresa)
+// em uma única transação. Só nasce em banco vazio: /welcome só aparece para conta
+// nova, mas a defesa fica aqui — decisões repetidas nunca duplicam.
+export function seedSampleData(db: DatabaseSync, today = startOfTodayUtc()): number {
+	if (!canSeedSampleData(db)) {
 		throw new GtdError('já existem dados; os itens de exemplo só podem ser criados em um banco vazio');
 	}
 
