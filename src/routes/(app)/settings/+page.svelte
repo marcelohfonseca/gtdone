@@ -332,7 +332,14 @@
 				{#each tb.fields as f (f.key)}
 					<label class="field">
 						<span>{t(f.label)}</span>
-						<select name={f.key} value={prefs()[f.key]}>
+						<!-- Tema aplica ao vivo: cada seta/ opção percorrida já muda a página e persiste
+						     (oninput dispara por passo; o change final não repete o envio do form). -->
+						<select
+							name={f.key}
+							value={prefs()[f.key]}
+							oninput={f.key === 'theme' ? (e) => { applyNow(e.currentTarget); formEl?.requestSubmit(); } : undefined}
+							onchange={f.key === 'theme' ? (e) => e.stopPropagation() : undefined}
+						>
 							{#each f.options as [v, text] (v)}<option value={v}>{t(text)}</option>{/each}
 						</select>
 						{#if f.hint}<small>{t(f.hint)}</small>{/if}

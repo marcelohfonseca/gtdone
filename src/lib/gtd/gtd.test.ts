@@ -562,7 +562,7 @@ describe('fase 5', () => {
 
 	it('preferências: padrões, validação e área sem atribuição', () => {
 		const db = memDb();
-		expect(loadPreferences(db).theme).toBe('system');
+		expect(loadPreferences(db).theme).toBe('dark');
 		expect(loadPreferences(db).contentAlignment).toBe('center');
 		expect(loadPreferences(db).completeSound).toBe('off');
 		expect(loadPreferences(db).completeConfetti).toBe('off');
