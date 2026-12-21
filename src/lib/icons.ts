@@ -66,6 +66,9 @@ export const ICONS = {
 	copy: [{ r: [9, 9, 13, 13, 2] }, { d: 'M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1' }],
 	print: [{ d: 'M6 9V2h12v7' }, { d: 'M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2' }, { r: [6, 14, 12, 8, 1] }],
 	select: [{ r: [3, 3, 18, 18, 4] }, { d: 'M8 12.5l3 3 5-6' }],
+	// Recolher/expandir todos os grupos limitados da lista: chevrons convergindo (recolher) e divergindo (expandir).
+	'collapse-all': [{ d: 'M7 4.5l5 5 5-5' }, { d: 'M7 19.5l5-5 5 5' }],
+	'expand-all': [{ d: 'M7 9.5l5-5 5 5' }, { d: 'M7 14.5l5 5 5-5' }],
 	check: [{ d: 'M5 12.5l4.5 4.5L19 7.5' }],
 	close: [{ d: 'M6 6l12 12M18 6L6 18' }],
 	plus: [{ d: 'M12 5v14M5 12h14' }],
