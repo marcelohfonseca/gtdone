@@ -2,7 +2,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
-	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
+	import { LIST_META, STATE_LISTS, somedayClearNotice } from '#lib/gtd/core.ts';
 	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { tintCss } from '#lib/hues.ts';
@@ -88,6 +88,15 @@
 			return;
 		}
 		await run('move', { state: 'scheduled', startsAt: iso });
+	}
+
+	// Algum dia é sem compromisso atual: confirma antes de zerar datas/repetição.
+	function move(state: string) {
+		if (state === 'someday') {
+			const notice = somedayClearNotice(item.dueAt, item.startsAt, item.recurrence);
+			if (notice && !confirm(t(notice))) return;
+		}
+		void run('move', { state });
 	}
 </script>
 
@@ -179,7 +188,7 @@
 					<button role="menuitem" class="danger" onclick={() => run('trash')}>{t('Excluir')}</button>
 				{:else}
 					{#each STATE_LISTS.filter((s) => s !== 'scheduled' && s !== item.state) as s (s)}
-						<button role="menuitem" onclick={() => run('move', { state: s })}>
+						<button role="menuitem" onclick={() => move(s)}>
 							{t('Mover para {list}', { list: t(LIST_META[s].label) })}
 						</button>
 					{/each}

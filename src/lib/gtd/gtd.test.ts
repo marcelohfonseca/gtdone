@@ -225,7 +225,7 @@ describe('engajar', () => {
 });
 
 describe('projetos e encerramento', () => {
-	it('move projeto entre ativo, Depois e Algum dia preservando suas datas', () => {
+	it('move projeto entre ativo, Depois e Algum dia; Algum dia zera as datas', () => {
 		const db = memDb();
 		const p = createProject(db, {
 			name: 'P',
@@ -234,10 +234,11 @@ describe('projetos e encerramento', () => {
 		}, TODAY);
 		updateProject(db, p, { state: 'later' }, TODAY);
 		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'later', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+		// Sem compromisso atual: entrar em Algum dia zera início e prazo.
 		updateProject(db, p, { state: 'someday' }, TODAY);
-		expect(getProject(db, p, TODAY).state).toBe('someday');
+		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'someday', startsAt: null, dueAt: null });
 		updateProject(db, p, { state: 'active' }, TODAY);
-		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'active', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY });
+		expect(getProject(db, p, TODAY)).toMatchObject({ state: 'active', startsAt: null, dueAt: null });
 	});
 
 	it('projeto agendado: exige data futura, vira ativo no dia e sem data volta a ativo', () => {

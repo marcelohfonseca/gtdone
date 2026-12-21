@@ -10,6 +10,7 @@
 		startOfTodayUtc,
 		LIST_META,
 		STATE_LISTS,
+		somedayClearNotice,
 		type RecurrenceUnit
 	} from '#lib/gtd/core.ts';
 	import { TIME_OPTIONS, QUICK_DAYS, dayLabel, extractLinks, minutesLabel, quickDay, recurrenceLabel } from '#lib/format.ts';
@@ -218,6 +219,15 @@
 	const goalCurrent = $derived(((page.data.goalLinks?.items?.[item.id] ?? []) as number[])[0]);
 
 	function pickState(next: string) {
+		// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição
+		// (o servidor faz o mesmo ao entrar no estado vindo de outra lista).
+		if (next === 'someday' && st !== 'someday') {
+			const notice = somedayClearNotice(parseDateInput(dueAt), parseDateInput(startsAt), recValue || null);
+			if (notice && !confirm(t(notice))) return;
+			dueAt = '';
+			startsAt = '';
+			recUnit = '';
+		}
 		st = next;
 		if (next !== 'waiting') setContactToken();
 		if ((next === 'next' || next === 'later') && startsAt > todayStr) startsAt = '';
