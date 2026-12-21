@@ -13,8 +13,21 @@
 	const t = useT();
 	const prefs = usePrefs();
 	let error = $state('');
-	let settings = $state(false);
 	let overKey = $state<string | null>(null);
+
+	// Configuração em popup flutuante ancorado ao botão, no padrão do FilterBar:
+	// não empurra o quadro, Esc/clique fora fecham, foco volta ao gatilho.
+	let settings = $state(false);
+	let cfgRoot = $state<HTMLElement>();
+	let cfgTrigger = $state<HTMLButtonElement>();
+	let cfgPanel = $state<HTMLElement>();
+
+	// Colunas: renomear inline no cabeçalho e adicionar pelo "+" no fim do quadro.
+	let renaming = $state<number | null>(null);
+	let renameValue = $state('');
+	let renameInput = $state<HTMLInputElement>();
+	let adding = $state(false);
+	let addForm = $state<HTMLFormElement>();
 	let newColumn = $state('');
 	let newState = $state('');
 
@@ -37,24 +50,21 @@
 		['custom', 'Colunas personalizadas']
 	] as const;
 	const freeStates = $derived(BOARD_STATES.filter((s) => !columns.some((c) => c.key === s)));
+	const canAddColumn = $derived(board.groupBy === 'custom' || freeStates.length > 0);
 
 	async function run(name: string, body: Record<string, string | number>) {
 		error = (await postAction(name, body)) ?? '';
 		return !error;
 	}
 
-	function move(itemId: number, column: string) {
-		return run('boardMove', { boardId: board.id, itemId, column });
-	}
-
-	// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição
-	// (vale para o arraste e para o select "Mover para…" do cartão).
+	// Cartões mudam de coluna apenas por arraste — a forma natural de um quadro.
+	// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição.
 	function moveTo(item: Item, key: string) {
 		if (board.groupBy === 'state' && key === 'someday' && item.state !== 'someday') {
 			const notice = somedayClearNotice(item.dueAt, item.startsAt, item.recurrence);
 			if (notice && !confirm(t(notice))) return;
 		}
-		void move(item.id, key);
+		void run('boardMove', { boardId: board.id, itemId: item.id, column: key });
 	}
 
 	function drop(e: DragEvent, key: string) {
@@ -65,11 +75,37 @@
 		if (it) moveTo(it, key);
 	}
 
+	function closeSettings(restoreFocus = false) {
+		settings = false;
+		if (restoreFocus) cfgTrigger?.focus();
+	}
+
+	function onwindowkeydown(e: KeyboardEvent) {
+		if (settings && e.key === 'Escape') {
+			e.preventDefault();
+			closeSettings(true);
+		}
+	}
+
+	function onwindowpointerdown(e: PointerEvent) {
+		if (settings && cfgRoot && !cfgRoot.contains(e.target as Node)) closeSettings();
+	}
+
+	$effect(() => {
+		if (settings) cfgPanel?.querySelector<HTMLElement>('input, select')?.focus();
+	});
+	$effect(() => {
+		if (renaming != null) renameInput?.select();
+	});
+	$effect(() => {
+		if (adding) addForm?.querySelector<HTMLElement>('select, input')?.focus();
+	});
+
 	async function saveBoard(e: SubmitEvent) {
 		e.preventDefault();
 		const body: Record<string, string> = { id: String(board.id) };
 		new FormData(e.currentTarget as HTMLFormElement).forEach((v, k) => (body[k] = String(v)));
-		await run('updateBoard', body);
+		if (await run('updateBoard', body)) closeSettings();
 	}
 
 	async function removeBoard() {
@@ -77,74 +113,80 @@
 		if (await run('deleteBoard', { id: board.id })) await goto('/kanban');
 	}
 
+	function column(op: string, columnId: number) {
+		return run('boardColumn', { op, boardId: board.id, columnId });
+	}
+
+	function startRename(id: number, name: string) {
+		renaming = id;
+		renameValue = name;
+	}
+
+	async function saveRename(e: SubmitEvent) {
+		e.preventDefault();
+		if (renaming == null) return;
+		if (await column('rename', renaming)) renaming = null;
+	}
+
 	async function addColumn(e: SubmitEvent) {
 		e.preventDefault();
 		const name = newColumn.trim() || (board.groupBy === 'state' ? STATE_LABEL[newState] : '');
-		if (await run('boardColumn', { op: 'add', boardId: board.id, name, stateKey: newState })) newColumn = newState = '';
+		if (await run('boardColumn', { op: 'add', boardId: board.id, name, stateKey: newState })) {
+			newColumn = '';
+			newState = '';
+			adding = false;
+		}
 	}
 </script>
+
+<svelte:window onkeydown={onwindowkeydown} onpointerdown={onwindowpointerdown} />
 
 <svelte:head><title>{board.name} · Kanban · GTDone</title></svelte:head>
 
 <div class="head">
 	<h1 class="titled"><Icon name="kanban" size={24} />{board.name}</h1>
-	<button class="ghost" aria-expanded={settings} onclick={() => (settings = !settings)}><span class="btn-ico"><Icon name="sliders" size={15} />{t('Configurar')}</span></button>
-</div>
-
-{#if settings}
-	<div class="panel">
-		<form class="row" onsubmit={saveBoard}>
-			<label>{t('Nome')} <input name="name" value={board.name} required /></label>
-			<label>
-				{t('Agrupar por')}
-				<select name="groupBy">
-					{#each GROUPINGS as [v, l] (v)}<option value={v} selected={board.groupBy === v}>{t(l)}</option>{/each}
-				</select>
-			</label>
-			<label>
-				{t('Apenas o projeto')}
-				<select name="projectId">
-					<option value="">{t('Todos os projetos')}</option>
-					{#each data.projects as p (p.id)}<option value={String(p.id)} selected={board.projectId === p.id}>{p.name}</option>{/each}
-				</select>
-			</label>
-			<button type="submit">{t('Salvar')}</button>
-			<button type="button" class="ghost danger" onclick={removeBoard}>{t('Excluir')}</button>
-		</form>
-		<p class="muted small">{t('Trocar o agrupamento recria as colunas.')}</p>
-
-		{#if editable}
-			<h3>{t('Colunas')}</h3>
-			{#each columns as c, i (c.key)}
-				<div class="colrow">
-					<input
-						value={c.name}
-						aria-label={t('Nome da coluna')}
-						onchange={(e) => run('boardColumn', { op: 'rename', boardId: board.id, columnId: c.id ?? '', name: e.currentTarget.value })}
-					/>
-					{#if board.groupBy === 'state'}<span class="muted small">{t(STATE_LABEL[c.key] ?? c.key)}</span>{/if}
-					<button class="ghost" disabled={i === 0} aria-label={t('Mover para a esquerda')} onclick={() => run('boardColumn', { op: 'left', boardId: board.id, columnId: c.id ?? '' })}><Icon name="arrow-left" size={15} /></button>
-					<button class="ghost" disabled={i === columns.length - 1} aria-label={t('Mover para a direita')} onclick={() => run('boardColumn', { op: 'right', boardId: board.id, columnId: c.id ?? '' })}><Icon name="arrow-right" size={15} /></button>
-					<button class="ghost" aria-label={t('Remover coluna')} onclick={() => run('boardColumn', { op: 'remove', boardId: board.id, columnId: c.id ?? '' })}><Icon name="close" size={15} /></button>
-				</div>
-			{/each}
-			<form class="colrow" onsubmit={addColumn}>
-				{#if board.groupBy === 'state'}
-					<select bind:value={newState} aria-label={t('Estado')} required>
-						<option value="">{t('Estado…')}</option>
-						{#each freeStates as s (s)}<option value={s}>{t(STATE_LABEL[s])}</option>{/each}
-					</select>
-				{/if}
-				<input bind:value={newColumn} placeholder={t('Nome da nova coluna')} aria-label={t('Nome da nova coluna')} required={board.groupBy === 'custom'} />
-				<button type="submit">{t('Adicionar coluna')}</button>
-			</form>
+	<div class="anchor" bind:this={cfgRoot}>
+		<button
+			type="button"
+			class="ghost trigger"
+			class:open={settings}
+			bind:this={cfgTrigger}
+			aria-expanded={settings}
+			onclick={() => (settings = !settings)}
+		>
+			<Icon name="sliders" size={15} />{t('Configurar')}<Icon name="chevron-down" size={14} />
+		</button>
+		{#if settings}
+			<div class="panel" bind:this={cfgPanel} role="group" aria-label={t('Configurar')}>
+				<form onsubmit={saveBoard}>
+					<label>{t('Nome')}<input name="name" value={board.name} required /></label>
+					<label>
+						{t('Agrupar por')}
+						<select name="groupBy">
+							{#each GROUPINGS as [v, l] (v)}<option value={v} selected={board.groupBy === v}>{t(l)}</option>{/each}
+						</select>
+					</label>
+					<label>
+						{t('Apenas o projeto')}
+						<select name="projectId">
+							<option value="">{t('Todos os projetos')}</option>
+							{#each data.projects as p (p.id)}<option value={String(p.id)} selected={board.projectId === p.id}>{p.name}</option>{/each}
+						</select>
+					</label>
+					<p class="hint">{t('Trocar o agrupamento recria as colunas.')}</p>
+					<div class="actions">
+						<button type="submit">{t('Salvar')}</button>
+						<button type="button" class="ghost danger" onclick={removeBoard}>{t('Excluir quadro')}</button>
+					</div>
+				</form>
+			</div>
 		{/if}
 	</div>
-{/if}
+</div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
 <div class="board">
-	{#each columns as col (col.key)}
+	{#each columns as col, i (col.key)}
 		<section
 			class="col"
 			class:over={overKey === col.key}
@@ -156,7 +198,37 @@
 			ondragleave={() => (overKey = null)}
 			ondrop={(e) => drop(e, col.key)}
 		>
-			<h3>{col.name} <span class="muted small">{col.items.length}</span></h3>
+			<header class="colhead">
+				{#if renaming === col.id}
+					<form class="rename" onsubmit={saveRename}>
+						<input
+							bind:value={renameValue}
+							bind:this={renameInput}
+							aria-label={t('Nome da coluna')}
+							onkeydown={(e) => {
+								if (e.key === 'Escape') {
+									e.preventDefault();
+									renaming = null;
+								}
+							}}
+							required
+						/>
+						<button type="submit" class="tool" aria-label={t('Salvar')}><Icon name="check" size={14} /></button>
+						<button type="button" class="tool" aria-label={t('Cancelar')} onclick={() => (renaming = null)}><Icon name="close" size={14} /></button>
+					</form>
+				{:else}
+					<h3>{col.name}</h3>
+					<span class="badge">{col.items.length}</span>
+					{#if col.editable}
+						<div class="coltools">
+							<button type="button" class="tool" aria-label={t('Renomear coluna')} onclick={() => startRename(col.id!, col.name)}><Icon name="edit" size={14} /></button>
+							<button type="button" class="tool" disabled={i === 0} aria-label={t('Mover para a esquerda')} onclick={() => column('left', col.id!)}><Icon name="arrow-left" size={14} /></button>
+							<button type="button" class="tool" disabled={i === columns.length - 1} aria-label={t('Mover para a direita')} onclick={() => column('right', col.id!)}><Icon name="arrow-right" size={14} /></button>
+							<button type="button" class="tool" aria-label={t('Remover coluna')} onclick={() => column('remove', col.id!)}><Icon name="close" size={14} /></button>
+						</div>
+					{/if}
+				{/if}
+			</header>
 			{#each col.items as item (item.id)}
 				{@const due = dueInfo(item.dueAt, data.today, {
 					format: prefs().dateFormat,
@@ -167,32 +239,55 @@
 					class="card"
 					class:done={item.state === 'completed'}
 					draggable="true"
+					title={t('Arraste para mover')}
 					ondragstart={(e) => e.dataTransfer?.setData('application/x-gtdone-card', String(item.id))}
 				>
 					<span class="title">{item.title}</span>
-					<span class="meta">
-						{#if item.projectName && !board.projectId && board.groupBy !== 'project'}<span class="chip">{item.projectName}</span>{/if}
-						{#if due}<span class="chip" class:late={due.late} title={t('Prazo')}>{due.text}</span>{/if}
-						{#each item.tags as tg (tg)}<span class="chip">#{tg}</span>{/each}
-					</span>
-					<select aria-label={t('Mover para')} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) moveTo(item, v); }}>
-						<option value="">{t('Mover para…')}</option>
-						{#each columns.filter((c) => c.key !== col.key) as c (c.key)}<option value={c.key}>{c.name}</option>{/each}
-					</select>
+					{#if (item.projectName && !board.projectId && board.groupBy !== 'project') || due || item.tags.length}
+						<span class="meta">
+							{#if item.projectName && !board.projectId && board.groupBy !== 'project'}<span class="chip">{item.projectName}</span>{/if}
+							{#if due}<span class="chip" class:late={due.late} title={t('Prazo')}>{due.text}</span>{/if}
+							{#each item.tags as tg (tg)}<span class="chip">#{tg}</span>{/each}
+						</span>
+					{/if}
 				</article>
 			{/each}
 		</section>
 	{:else}
-		<p class="muted">{t('Este quadro não tem colunas. Abra Configurar para adicionar.')}</p>
+		{#if !editable}<p class="muted">{t('Este quadro não tem colunas.')}</p>{/if}
 	{/each}
+	{#if editable && canAddColumn}
+		<section class="addcol">
+			{#if adding}
+				<form class="addform" bind:this={addForm} onsubmit={addColumn}>
+					{#if board.groupBy === 'state'}
+						<select bind:value={newState} aria-label={t('Estado')} required>
+							<option value="">{t('Estado…')}</option>
+							{#each freeStates as s (s)}<option value={s}>{t(STATE_LABEL[s])}</option>{/each}
+						</select>
+					{/if}
+					<input bind:value={newColumn} placeholder={t('Nome da nova coluna')} aria-label={t('Nome da nova coluna')} required={board.groupBy === 'custom'} />
+					<div class="addrow">
+						<button type="submit">{t('Adicionar coluna')}</button>
+						<button type="button" class="tool" aria-label={t('Cancelar')} onclick={() => (adding = false)}><Icon name="close" size={14} /></button>
+					</div>
+				</form>
+			{:else}
+				<button type="button" class="addbtn" onclick={() => (adding = true)}>
+					<Icon name="plus" size={16} />{t('Adicionar coluna')}
+				</button>
+			{/if}
+		</section>
+	{/if}
 </div>
 
 <style>
 	.head {
 		display: flex;
 		align-items: center;
+		justify-content: space-between;
 		gap: 1rem;
-		margin-bottom: 1rem;
+		margin-bottom: 0.75rem;
 	}
 	.head h1 {
 		display: flex;
@@ -200,37 +295,96 @@
 		gap: 0.55rem;
 		margin: 0;
 		font-size: 1.5rem;
+		min-width: 0;
 	}
-	.btn-ico {
+
+	/* Popup de configuração: a mesma âncora/painel do FilterBar, abrindo para a esquerda. */
+	.anchor {
+		position: relative;
+	}
+	.trigger {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.4rem;
 	}
+	.trigger :global(svg:last-child) {
+		transition: transform 0.12s ease;
+	}
+	.trigger.open :global(svg:last-child) {
+		transform: rotate(180deg);
+	}
 	.panel {
-		background: var(--surface);
-		border: 1px solid var(--border);
-		border-radius: 10px;
-		padding: 0.8rem 1rem;
-		margin: 0.75rem 0;
-	}
-	.row,
-	.colrow {
-		display: flex;
-		gap: 0.5rem;
-		align-items: flex-end;
-		flex-wrap: wrap;
-		margin-bottom: 0.4rem;
-	}
-	.colrow {
-		align-items: center;
-	}
-	label {
+		position: absolute;
+		z-index: 30;
+		top: calc(100% + 4px);
+		right: 0;
+		box-sizing: border-box;
+		width: min(22rem, calc(100vw - 2rem));
 		display: flex;
 		flex-direction: column;
-		font-size: 0.8rem;
-		color: var(--muted);
-		gap: 0.3rem;
+		gap: 0.7rem;
+		padding: 0.8rem;
+		background: var(--surface-2);
+		border: 1px solid var(--border);
+		border-radius: 0.6rem;
+		box-shadow: 0 10px 28px rgb(0 0 0 / 0.28);
+		color: var(--text);
+		animation: panel-in 0.12s ease-out;
 	}
+	@keyframes panel-in {
+		from {
+			opacity: 0;
+			transform: translateY(-2px);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.panel,
+		.trigger :global(svg:last-child) {
+			animation: none;
+			transition: none;
+		}
+	}
+	.panel form {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.panel label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+		font-size: 0.78rem;
+		color: var(--muted);
+	}
+	.panel input,
+	.panel select {
+		width: 100%;
+		box-sizing: border-box;
+		min-width: 0;
+		padding: 0.3rem 0.45rem;
+		font-size: 0.85rem;
+	}
+	.hint {
+		margin: 0;
+		font-size: 0.78rem;
+		color: var(--muted);
+	}
+	.actions {
+		display: flex;
+		justify-content: space-between;
+		gap: 0.5rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+	/* Ação destrutiva: destaque como o "Excluir" da página de objetivo. */
+	.danger {
+		color: var(--danger);
+		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
+	}
+	.danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
+	}
+
 	.board {
 		display: flex;
 		gap: 0.75rem;
@@ -251,10 +405,96 @@
 	.col.over {
 		outline: 2px dashed var(--accent);
 	}
-	.col h3 {
+	.colhead {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
 		margin: 0.2rem 0.2rem 0.4rem;
-		font-size: 0.85rem;
+		min-height: 1.7rem;
 	}
+	/* Título da coluna na linguagem dos grupos de lista (ItemList .group/.sect). */
+	.colhead h3 {
+		margin: 0;
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.8rem;
+		line-height: 1.35;
+		text-transform: uppercase;
+		letter-spacing: 0.055em;
+		color: var(--muted);
+	}
+	.badge {
+		flex: none;
+		min-width: 1.15rem;
+		padding: 0 0.3rem;
+		border-radius: 1rem;
+		background: var(--surface);
+		color: var(--muted);
+		font-size: 0.72rem;
+		line-height: 1.15rem;
+		text-align: center;
+	}
+	/* Ferramentas da coluna aparecem no hover/foco (touch as mantém visíveis). */
+	.coltools {
+		display: flex;
+		gap: 1px;
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	.colhead:hover .coltools,
+	.colhead:focus-within .coltools {
+		opacity: 1;
+	}
+	@media (hover: none) {
+		.coltools {
+			opacity: 1;
+		}
+	}
+	.tool {
+		display: inline-grid;
+		place-items: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		padding: 0;
+		background: none;
+		border: 0;
+		border-radius: 999px;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.tool:hover {
+		background: var(--surface);
+		color: var(--text);
+	}
+	.tool:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.tool:disabled:hover {
+		background: none;
+		color: var(--muted);
+	}
+	.tool:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
+	}
+	.rename {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		gap: 0.25rem;
+		align-items: center;
+	}
+	.rename input {
+		flex: 1;
+		min-width: 0;
+		padding: 0.2rem 0.35rem;
+		font-size: 0.8rem;
+	}
+
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
@@ -265,13 +505,22 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.3rem;
+		user-select: none;
+		-webkit-user-select: none;
+	}
+	.card:hover {
+		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
+	}
+	.card:active {
+		cursor: grabbing;
 	}
 	.card.done .title {
 		text-decoration: line-through;
 		color: var(--muted);
 	}
-	.card select {
-		font-size: 0.85rem;
+	.title {
+		line-height: 1.35;
+		overflow-wrap: anywhere;
 	}
 	.meta {
 		display: flex;
@@ -288,21 +537,69 @@
 	.chip.late {
 		color: var(--danger);
 	}
+
+	/* Coluna de adição no fim do quadro: contorno tracejado discreto. */
+	.addcol {
+		flex: 0 0 16rem;
+		border: 1px dashed var(--border);
+		border-radius: 10px;
+		padding: 0.5rem;
+		min-height: 6rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.addbtn {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.4rem;
+		width: 100%;
+		box-sizing: border-box;
+		padding: 0.45rem 0;
+		background: none;
+		border: 0;
+		border-radius: 8px;
+		color: var(--muted);
+		font-size: 0.85rem;
+		cursor: pointer;
+	}
+	.addbtn:hover {
+		color: var(--text);
+		background: color-mix(in srgb, var(--surface) 70%, transparent);
+	}
+	.addform {
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+	.addform select,
+	.addform input {
+		width: 100%;
+		box-sizing: border-box;
+		min-width: 0;
+		padding: 0.3rem 0.45rem;
+		font-size: 0.85rem;
+	}
+	.addrow {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem;
+	}
+
 	.muted {
 		color: var(--muted);
-	}
-	.small {
-		font-size: 0.8rem;
 	}
 	.error {
 		color: var(--danger);
 	}
-	/* Ação destrutiva: destaque como o "Excluir" da página de objetivo. */
-	.danger {
-		color: var(--danger);
-		border-color: color-mix(in srgb, var(--danger) 40%, var(--border));
-	}
-	.danger:hover {
-		background: color-mix(in srgb, var(--danger) 10%, transparent);
+
+	@media print {
+		.anchor,
+		.coltools,
+		.addcol {
+			display: none;
+		}
 	}
 </style>
