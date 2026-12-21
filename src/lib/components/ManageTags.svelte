@@ -24,26 +24,64 @@
 	// Matizes nomeadas: o seletor mostra o tom do tema atual (var(--hue-…)), e cada
 	// tema traduz a escolha no seu próprio equilíbrio; hex personalizado segue livre.
 	const COLORS: [string, string][] = HUES.map((h) => [h, HUE_LABEL[h]]);
-	const ADD: Record<Kind, string> = { areas: 'Nova área…', contacts: 'Novo contato…', tags: 'Nova tag' };
+	// Criação em linha no topo da aba (molde da página /tags): Enter cria, sem botão.
+	const ADD: Record<Kind, string> = {
+		areas: 'Nova área… (Enter para criar)',
+		contacts: 'Novo contato… (Enter para criar)',
+		tags: 'Nova tag… (Enter para criar)'
+	};
 
 	// svelte-ignore state_referenced_locally
 	let tab = $state<Kind>(initial);
 	let openId = $state<number | null>(null);
 	let error = $state('');
+	// Criação e renomeação inline no molde do rename do Kanban: sublinha,
+	// Enter salva, Esc cancela, foco automático.
+	let newName = $state('');
+	let addBusy = $state(false);
+	let renamingId = $state<number | null>(null);
+	let renameValue = $state('');
+	let renameInput = $state<HTMLInputElement>();
+	let renameBusy = $state(false);
 	const entries = $derived({ areas, contacts, tags }[tab]);
 
 	async function run(name: string, data: Record<string, string | number>) {
 		error = (await postAction(name, data, `/manage/${tab}`)) ?? '';
 		openId = null;
 	}
-	function add() {
-		const name = prompt(t('Nome:'))?.trim();
-		if (name) void run('create', { name });
+
+	async function add(e: SubmitEvent) {
+		e.preventDefault();
+		if (addBusy || !newName.trim()) return;
+		addBusy = true;
+		const err = await postAction('create', { name: newName.trim() }, `/manage/${tab}`);
+		addBusy = false;
+		error = err ?? '';
+		// O campo limpa só quando o cadastro foi criado (o texto não se perde no erro).
+		if (!err) newName = '';
 	}
-	function rename(e: Entry) {
-		const name = prompt(t('Nome:'), e.name)?.trim();
-		if (name && name !== e.name) void run('rename', { id: e.id, name });
+
+	function startRename(e: Entry) {
+		openId = null;
+		renamingId = e.id;
+		renameValue = e.name;
 	}
+
+	async function saveRename(e: SubmitEvent) {
+		e.preventDefault();
+		if (renameBusy || renamingId == null) return;
+		const name = renameValue.trim();
+		if (!name) return;
+		renameBusy = true;
+		const err = await postAction('rename', { id: renamingId, name }, `/manage/${tab}`);
+		renameBusy = false;
+		error = err ?? '';
+		if (!err) renamingId = null;
+	}
+
+	$effect(() => {
+		if (renamingId != null) renameInput?.select();
+	});
 	function remove(e: Entry) {
 		if (confirm(t('Excluir este cadastro? Os itens vinculados não são apagados.'))) void run('delete', { id: e.id });
 	}
@@ -60,11 +98,19 @@
 
 <div class="tabs" role="tablist" tabindex="-1" onkeydown={onMenuKeydown}>
 	{#each TABS as [k, label] (k)}
-		<button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => { tab = k; openId = null; }}>{t(label)}</button>
+		<button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => { tab = k; openId = null; renamingId = null; }}>{t(label)}</button>
 	{/each}
 </div>
 
-<button class="ghost add" onclick={add}><Icon name="plus" size={14} /> {t(ADD[tab])}</button>
+<form class="addline" onsubmit={add}>
+	<input
+		bind:value={newName}
+		placeholder={t(ADD[tab])}
+		aria-label={t(ADD[tab])}
+		onkeydown={(e) => e.key === 'Escape' && ((newName = ''), e.currentTarget.blur())}
+		required
+	/>
+</form>
 <p class="tip">{t('Dica: nos campos de tags, digite @ para pessoas, ! para áreas e # para contextos. Nomes novos são criados automaticamente.')}</p>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -74,13 +120,32 @@
 			<span class="icon" style:color={tintCss(e.color) ?? undefined} class:square={tab === 'areas'} style:background={tab === 'areas' ? (tintCss(e.color) ?? 'var(--border)') : undefined}>
 				{#if tab === 'contacts'}<Icon name="user" size={15} />{:else if tab === 'tags'}<Icon name="tag" size={15} />{/if}
 			</span>
+			{#if renamingId === e.id}
+			<form class="rename" onsubmit={saveRename}>
+				<input
+					bind:value={renameValue}
+					bind:this={renameInput}
+					aria-label={t('Novo nome')}
+					required
+					onkeydown={(e2) => {
+						if (e2.key === 'Escape') {
+							e2.preventDefault();
+							renamingId = null;
+						}
+					}}
+				/>
+				<button type="submit" class="minibtn" aria-label={t('Salvar')} disabled={renameBusy}><Icon name="check" size={14} /></button>
+				<button type="button" class="minibtn" aria-label={t('Cancelar')} onclick={() => (renamingId = null)}><Icon name="close" size={14} /></button>
+			</form>
+		{:else}
 			<span class="name">{e.name}</span>
+		{/if}
 			<div class="row-menu">
 				<button class="ghost caret" aria-label={t('Opções')} aria-expanded={openId === e.id} onclick={() => (openId = openId === e.id ? null : e.id)}><Icon name="chevron-down" size={14} /></button>
 				{#if openId === e.id}
 					<div class="menu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 						<span class="cap">{e.name}</span>
-						<button role="menuitem" onclick={() => rename(e)}>{t('Renomear…')}</button>
+						<button role="menuitem" onclick={() => startRename(e)}>{t('Renomear…')}</button>
 						<button role="menuitem" class="danger" onclick={() => remove(e)}>{t('Excluir…')}</button>
 						{#if tab !== 'areas'}
 							<span class="cap">{t('Tipo')}</span>
@@ -130,21 +195,24 @@
 		color: var(--text);
 		border-bottom-color: var(--text);
 	}
-	/* Botão de criação no ghost global do app, com as proporções padrão dos
-	   botões de status (altura 1.85rem, fonte 0.85rem). */
-	.add {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		height: 1.85rem;
-		padding: 0 0.65rem;
+	/* Criação em linha no topo da aba, no molde da página /tags: sublinha,
+	   Enter cria, Esc limpa — sem botão. */
+	.addline {
+		display: flex;
 		margin-bottom: 0.75rem;
-		font-size: 0.85rem;
-		color: var(--muted);
 	}
-	.add:hover {
-		color: var(--text);
-		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
+	.addline input {
+		flex: 1;
+		min-width: 10rem;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.addline input:focus {
+		outline: none;
+		border-bottom-color: var(--accent);
 	}
 	.tip {
 		margin: 0 0 0.75rem;
@@ -174,6 +242,47 @@
 	}
 	.name {
 		flex: 1;
+	}
+	/* Renomeação inline na linha (molde do rename do Kanban): sublinha,
+	   Enter salva, Esc cancela. */
+	.rename {
+		display: flex;
+		flex: 1;
+		min-width: 0;
+		align-items: center;
+		gap: 0.3rem;
+	}
+	.rename input {
+		flex: 1;
+		min-width: 0;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.15rem 0.1rem;
+	}
+	.rename input:focus {
+		outline: none;
+		border-bottom-color: var(--accent);
+	}
+	.minibtn {
+		all: unset;
+		display: inline-grid;
+		place-items: center;
+		width: 1.5rem;
+		height: 1.5rem;
+		border-radius: 0.3rem;
+		color: var(--muted);
+		cursor: pointer;
+	}
+	.minibtn:hover,
+	.minibtn:focus-visible {
+		background: var(--surface-2);
+		color: var(--text);
+	}
+	.minibtn:disabled {
+		opacity: 0.5;
+		cursor: default;
 	}
 	.row-menu {
 		position: relative;

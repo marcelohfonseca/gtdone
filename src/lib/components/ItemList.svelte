@@ -10,6 +10,7 @@
 	import ItemRow from './ItemRow.svelte';
 	import DateField from './DateField.svelte';
 	import ProjectRow from './ProjectRow.svelte';
+	import SearchPill from './SearchPill.svelte';
 	import Icon from './Icon.svelte';
 	import { ENERGY_LABEL, TIME_OPTIONS, copyText, itemsAsText, minutesLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -279,12 +280,17 @@
 		// Em lote a celebração é uma só por "Aplicar" — e só se algo de fato fechar.
 		const completing =
 			op === 'complete' && filtered.some((i) => selected.includes(i.id) && i.state !== 'completed');
+		const n = selected.length;
 		const err = await postAction('bulk', { ids: selected.join(','), op, arg });
 		error = err ?? '';
 		if (!err) {
 			if (completing) celebrate('item');
 			selected = [];
 			selecting = false;
+			// Sucesso deixa de ser silencioso: mesmo aviso em role="status" da cópia.
+			copied = t('{n} ação(ões) atualizada(s)', { n });
+			clearTimeout(copyTimer);
+			copyTimer = setTimeout(() => (copied = ''), 3000);
 		}
 	}
 
@@ -314,16 +320,9 @@
 	<div class="bulkbar" class:selecting role="toolbar" aria-label={t('Ações da lista')}>
 		{#if !selecting}
 			{#if searchWithin}
-				<label class="within">
-					<Icon name="search" size={15} />
-					<input
-						type="search"
-						bind:value={query}
-						placeholder={searchWithin}
-						aria-label={searchWithin}
-						onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
-					/>
-				</label>
+				<!-- Pílula de busca padrão das páginas (SearchPill: Esc limpa); o
+				     placeholder chega já traduzido pela página que chama. -->
+				<SearchPill bind:value={query} placeholder={searchWithin} />
 			{/if}
 			<span class="status muted" role="status">{copied}</span>
 			<div class="tools">
@@ -514,37 +513,9 @@
 	.status {
 		margin-right: 0.35rem;
 	}
-	/* Busca local em pílula, na linguagem dos controles do cabeçalho; empurra as ferramentas para a direita. */
-	.within {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
+	/* Busca local em pílula (SearchPill): empurra as ferramentas para a direita. */
+	.bulkbar :global(.within) {
 		margin-right: auto;
-		height: calc(2rem + 6px);
-		box-sizing: border-box;
-		padding: 0 0.15rem 0 0.7rem;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
-		color: var(--muted);
-	}
-	.within:focus-within {
-		border-color: var(--accent);
-	}
-	.within input {
-		width: 12rem;
-		max-width: 45vw;
-		border: none;
-		background: transparent;
-		padding: 0.2rem 0;
-		font-size: 0.85rem;
-		color: var(--text);
-	}
-	.within input:focus {
-		outline: none;
-	}
-	.within input::-webkit-search-cancel-button {
-		-webkit-appearance: none;
 	}
 	/* Ferramentas agrupadas em pílula (Selecionar, Copiar, Imprimir, Recolher/Expandir todos). */
 	.tools {

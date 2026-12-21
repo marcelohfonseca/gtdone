@@ -23,7 +23,7 @@
 	import CategoryPopover from './CategoryPopover.svelte';
 	import DuePopover from './DuePopover.svelte';
 	import GoalPopover from './GoalPopover.svelte';
-	import { createCategoryCreate, createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
+	import { createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { tintCss } from '#lib/hues.ts';
 
@@ -50,6 +50,7 @@
 	let error = $state('');
 	let newStep = $state('');
 	let busy = $state(false);
+	let stepInput = $state<HTMLInputElement>();
 	const readOnly = $derived(item.state === 'trash' || item.state === 'completed');
 	const areaColor = $derived(areas.find((a) => a.id === item.displayAreaId)?.color ?? null);
 
@@ -144,14 +145,8 @@
 	// projeto ou objetivo) ficam no menu da linha. Subitens seguem no checklist.
 	const isReference = $derived(item.kind === 'reference');
 
-	// Criação de categoria compartilhada com o editor de projeto (prompt + action + seleção).
-	const newCategory = createCategoryCreate({
-		translate: (k) => t(k),
-		post: (name) => postAction('createSomedayCategory', { name }),
-		categories: () => somedayCategories,
-		oncreated: (id) => (catId = id),
-		onerror: (msg) => (error = msg)
-	});
+	// Criação de categoria acontece em linha no CategoryPopover (postando
+	// createSomedayCategory); a escolha volta por onpick, como as demais.
 
 	// Alterações pendentes (a partir do estado, não do DOM) e comportamento comum dos editores
 	// (um popup aberto por vez, Esc/clique fora, Ctrl+Enter) vêm de editor-ui.svelte.ts.
@@ -258,6 +253,8 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		// Enter/Ctrl+Enter repetido durante o POST não dispara duas vezes.
+		if (busy) return;
 		busy = true;
 		try {
 			const err = await postAction('edit', {
@@ -286,7 +283,9 @@
 	}
 
 	async function step(name: string, data: Record<string, string | number>) {
-		error = (await postAction(name, data)) ?? '';
+		const err = await postAction(name, data);
+		error = err ?? '';
+		return err;
 	}
 
 	// Celebrar só quando a ação fecha de verdade: item aberto + action bem-sucedida.
@@ -297,9 +296,20 @@
 	}
 
 	async function addStep() {
-		if (!newStep.trim()) return;
-		await step('checkAdd', { id: item.id, title: newStep });
+		// Enter repetido durante o POST não duplica o passo; o texto sai do campo
+		// antes do await e só volta se o servidor devolver erro (o postAction
+		// nunca rejeita — devolve a mensagem).
+		if (busy || !newStep.trim()) return;
+		const text = newStep;
 		newStep = '';
+		busy = true;
+		try {
+			const err = await step('checkAdd', { id: item.id, title: text });
+			if (err) newStep = text;
+			else stepInput?.focus();
+		} finally {
+			busy = false;
+		}
 	}
 </script>
 
@@ -359,6 +369,7 @@
 							class="newstep"
 							placeholder={t('Novo passo (Enter para adicionar)')}
 							bind:value={newStep}
+							bind:this={stepInput}
 							onkeydown={(e) => {
 								if (e.key === 'Enter') {
 									e.preventDefault();
@@ -438,7 +449,6 @@
 					ontoggle={() => toggle('category')}
 					onescape={() => closePanel()}
 					onpick={(id) => { catId = id; closePanel(); }}
-					oncreate={newCategory}
 				/>
 			{/if}
 
@@ -585,11 +595,6 @@
 <EditorCard bind:form {areaColor} onsubmit={submit} onclose={ui.closeClicked} {main} {side} />
 
 <style>
-	.check {
-		flex: none;
-		margin: 0;
-		cursor: pointer;
-	}
 	.refmark {
 		display: inline-flex;
 		color: var(--muted);

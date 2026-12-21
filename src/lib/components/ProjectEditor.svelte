@@ -12,7 +12,7 @@
 	import DuePopover from './DuePopover.svelte';
 	import GoalPopover from './GoalPopover.svelte';
 	import TagPicker from './TagPicker.svelte';
-	import { createCategoryCreate, createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
+	import { createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 
 	const t = useT();
@@ -64,14 +64,8 @@
 	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
 	const isSomeday = $derived(st === 'someday');
 
-	// Criação de categoria compartilhada com o editor de item (prompt + action + seleção).
-	const newCategory = createCategoryCreate({
-		translate: (k) => t(k),
-		post: (name) => postAction('createSomedayCategory', { name }),
-		categories: () => somedayCategories,
-		oncreated: (id) => (catId = id),
-		onerror: (msg) => (error = msg)
-	});
+	// Criação de categoria acontece em linha no CategoryPopover (postando
+	// createSomedayCategory); a escolha volta por onpick, como as demais.
 	// svelte-ignore state_referenced_locally
 	const areaName = areas.find((a) => a.id === p.areaId)?.name;
 	// svelte-ignore state_referenced_locally
@@ -144,6 +138,8 @@
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
+		// Enter/Ctrl+Enter repetido durante o POST não dispara duas vezes.
+		if (busy) return;
 		busy = true;
 		const err = await postAction('updateProject', {
 			id: p.id,
@@ -237,7 +233,6 @@
 			ontoggle={() => ui.toggle('category')}
 			onescape={() => ui.closePanel()}
 			onpick={(id) => { catId = id; ui.closePanel(); }}
-			oncreate={newCategory}
 		/>
 	{/if}
 
@@ -288,11 +283,6 @@
 <EditorCard bind:form {areaColor} onsubmit={submit} onclose={ui.closeClicked} {main} {side} />
 
 <style>
-	.check {
-		flex: none;
-		margin: 0;
-		cursor: pointer;
-	}
 	.outcome {
 		display: flex;
 		align-items: center;
