@@ -221,15 +221,16 @@ export function seedSampleData(db: DatabaseSync, today = startOfTodayUtc()): num
 			today
 		);
 
-		// Referência segue a convenção do modo Processar: kind reference em someday.
+		// Referências: kind reference basta — ficam só na página Referências
+		// (o estado interno é 'inbox'; o capturar ignora o estado pedido).
 		captureItem(
 			db,
-			{ kind: 'reference', title: 'Política de trabalho remoto da empresa', notes: 'Portal interno › RH › Políticas. Revisão semestral.', areaId: trabalho, state: 'someday' },
+			{ kind: 'reference', title: 'Política de trabalho remoto da empresa', notes: 'Portal interno › RH › Políticas. Revisão semestral.', areaId: trabalho },
 			today
 		);
 		captureItem(
 			db,
-			{ kind: 'reference', title: 'Contatos do suporte do provedor cloud', notes: 'Plano enterprise: suporte@provedor.example.', state: 'someday' },
+			{ kind: 'reference', title: 'Contatos do suporte do provedor cloud', notes: 'Plano enterprise: suporte@provedor.example.' },
 			today
 		);
 

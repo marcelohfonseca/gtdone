@@ -439,6 +439,20 @@ const MIGRATIONS: Migration[] = [
 				UPDATE contacts SET color = ${hues} WHERE color IS NOT NULL;
 			`);
 		}
+	},
+	{
+		version: 19,
+		name: 'reference-state-inbox',
+		up: (db) => {
+			// Referências não são acionáveis e passam a ficar fora das listas de
+			// ação (kind='reference' filtrado): o estado deixa de significar lista
+			// e o padrão passa a ser 'inbox' — o destino ao converter de volta em
+			// ação. Normaliza o que veio do antigo "capturar como someday".
+			db.exec(
+				`UPDATE items SET state = 'inbox'
+				WHERE kind = 'reference' AND state IN ('next', 'later', 'waiting', 'scheduled', 'someday')`
+			);
+		}
 	}
 ];
 

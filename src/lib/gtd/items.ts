@@ -237,7 +237,10 @@ export function captureItem(
 	return tx(db, () => {
 		const title = cleanTitle(input.title);
 		const startsAt = input.startsAt ?? null;
-		const state = resolveState(String(input.state ?? 'inbox'), startsAt, today);
+		// Referência não é acionável: ignora o estado pedido e guarda 'inbox',
+		// o destino quando converter de volta em ação (fica só na página Referências).
+		const state =
+			input.kind === 'reference' ? 'inbox' : resolveState(String(input.state ?? 'inbox'), startsAt, today);
 		const projectId = input.projectId ?? null;
 		// Item em projeto com área e sem área própria: herda a área já na captura
 		// (a tag do item reflete o que a exibição mostraria por displayAreaId).
@@ -537,7 +540,14 @@ export function setStarred(db: DatabaseSync, id: number, starred: boolean): void
 export function setKind(db: DatabaseSync, id: number, kind: string): void {
 	if (kind !== 'task' && kind !== 'reference') throw new GtdError('tipo inválido');
 	getItem(db, id);
-	db.prepare('UPDATE items SET kind = ?, updated_at = ? WHERE id = ?').run(kind, Date.now(), id);
+	// A conversão redefine o estado: referência não tem estado de lista (fica só
+	// na página Referências) e a ação convertida volta para a Entrada, para ser
+	// esclarecida de novo.
+	db.prepare("UPDATE items SET kind = ?, state = 'inbox', updated_at = ? WHERE id = ?").run(
+		kind,
+		Date.now(),
+		id
+	);
 }
 
 // Redistribui as posições já usadas entre os ids, na nova ordem.
@@ -752,18 +762,20 @@ export function listItems(
 			where = `(i.starred = 1 OR (i.kind = 'task' AND i.due_at IS NOT NULL AND i.due_at < ?)
 				OR (i.state = 'next' AND i.due_at = ?)
 				OR (i.kind = 'task' AND i.state = 'waiting' AND i.starts_at IS NOT NULL AND i.starts_at <= ?))
-				AND i.state NOT IN ('completed', 'trash')${ACTIONABLE}${SEQUENTIAL}`;
+				AND i.state NOT IN ('completed', 'trash') AND i.kind = 'task'${ACTIONABLE}${SEQUENTIAL}`;
 			params.push(today, today, today);
 			break;
+		// Listas de ação só trazem tarefas: referências (kind='reference') vivem
+		// apenas na página Referências, qualquer que seja o estado guardado.
 		case 'inbox':
-			where = "i.state = 'inbox'";
+			where = "i.state = 'inbox' AND i.kind = 'task'";
 			break;
 		case 'scheduled':
-			where = `i.state = 'scheduled'${ACTIONABLE}`;
+			where = `i.state = 'scheduled' AND i.kind = 'task'${ACTIONABLE}`;
 			order = 'i.starts_at IS NULL, i.starts_at, i.position, i.id';
 			break;
 		default:
-			where = `i.state = ?${ACTIONABLE}${list === 'next' ? SEQUENTIAL : ''}`;
+			where = `i.state = ? AND i.kind = 'task'${ACTIONABLE}${list === 'next' ? SEQUENTIAL : ''}`;
 			params.push(list);
 	}
 	where += filterSql(filter, params, today);
@@ -816,7 +828,8 @@ export function listCalendarItems(
 	const due = mode === 'planned' ? '' : bound('i.due_at', includeOverdue ? null : from);
 	const start = mode === 'deadlines' ? '' : bound('i.starts_at', includeOverdue ? (from ?? today) : from);
 	const dates = mode === 'planned' ? start : mode === 'deadlines' ? due : `(${due} OR ${start})`;
-	let where = `i.state NOT IN ('completed', 'trash') AND ${dates}`;
+	// Referências não são ações: ficam de fora do calendário.
+	let where = `i.kind = 'task' AND i.state NOT IN ('completed', 'trash') AND ${dates}`;
 	where += filterSql(filter, params, today);
 	params.push(limit);
 	return db
@@ -835,7 +848,8 @@ export function listGanttItems(
 	limit = 500
 ): Item[] {
 	const params: SQLInputValue[] = [to, from];
-	let where = `i.state NOT IN ('completed', 'trash') AND i.starts_at IS NOT NULL AND i.due_at IS NOT NULL AND i.starts_at <= ? AND i.due_at >= ?`;
+	// Referências não são ações: ficam de fora do gantt.
+	let where = `i.kind = 'task' AND i.state NOT IN ('completed', 'trash') AND i.starts_at IS NOT NULL AND i.due_at IS NOT NULL AND i.starts_at <= ? AND i.due_at >= ?`;
 	where += filterSql(filter, params, today);
 	params.push(limit);
 	return db

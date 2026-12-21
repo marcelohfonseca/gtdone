@@ -141,7 +141,8 @@
 			{formatDay(item.completedAt, prefs().dateFormat)}
 		</span>
 	{/if}
-	{#if !archived}
+	<!-- Estrela é para o Foco, que só lista tarefas: referências não entram. -->
+	{#if !archived && item.kind === 'task'}
 		<button
 			class="star"
 			class:on={item.starred}
@@ -170,6 +171,12 @@
 							>{t('Excluir definitivamente')}</button
 						>
 					{/if}
+				{:else if item.kind === 'reference'}
+					<!-- Referência só converte: em ação (cai na Entrada), em projeto ou em objetivo. -->
+					<button role="menuitem" onclick={() => run('kind', { kind: 'task' })}>{t('Converter em ação')}</button>
+					<button role="menuitem" onclick={() => run('toProject')}>{t('Transformar em projeto')}</button>
+					<button role="menuitem" onclick={() => run('toGoal')}>{t('Transformar em objetivo')}</button>
+					<button role="menuitem" class="danger" onclick={() => run('trash')}>{t('Excluir')}</button>
 				{:else}
 					{#each STATE_LISTS.filter((s) => s !== 'scheduled' && s !== item.state) as s (s)}
 						<button role="menuitem" onclick={() => run('move', { state: s })}>

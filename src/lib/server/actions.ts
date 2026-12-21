@@ -38,6 +38,7 @@ import { removeCover, setCover, type CoverKind } from '#lib/gtd/covers.ts';
 import {
 	createGoal,
 	deleteGoal,
+	goalFromItem,
 	linkGoal,
 	setGoalsFor,
 	unlinkGoal,
@@ -299,6 +300,18 @@ export const appActions = {
 			throw e;
 		}
 		redirect(303, `/projects/${id}`);
+	},
+	// Conversão de referência (ou ação) em objetivo, como o toProject.
+	toGoal: async (ev: RequestEvent) => {
+		let id: number;
+		try {
+			const fd = await ev.request.formData();
+			id = goalFromItem(getDb(), reqId(fd));
+		} catch (e) {
+			if (e instanceof GtdError) return fail(e.status, { error: e.message });
+			throw e;
+		}
+		redirect(303, `/goals/${id}`);
 	},
 	alignProjectArea: act((db, fd, _ev, today) => {
 		const v = String(fd.get('areaId') ?? '');
