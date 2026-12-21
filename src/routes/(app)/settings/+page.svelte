@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
+	import { playCompleteSound } from '#lib/client/sounds.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { ACCENTS, type PrefKey } from '#lib/gtd/preferences.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
@@ -20,6 +21,8 @@
 		else if (el.name === 'accent') root.dataset.accent = el.value;
 		else if (el.name === 'theme') root.dataset.theme = el.value;
 		else if (el.name === 'lang') root.lang = el.value;
+		// Prévia: mudar o som da celebração já o toca, sem precisar concluir nada.
+		else if (el.name === 'completeSound' && el.value !== 'off') playCompleteSound(el.value);
 	}
 
 	const ACCENT_LABEL: Record<string, string> = {
@@ -82,6 +85,32 @@
 				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] }
+			]
+		},
+		{
+			id: 'celebration',
+			label: 'Celebração',
+			fields: [
+				{
+					key: 'completeSound',
+					label: 'Som ao concluir',
+					hint: 'Toca ao concluir ações, projetos e objetivos. Mudar a opção aqui já toca o som.',
+					options: [
+						['off', 'Desativado'],
+						['ding', 'Ding'],
+						['pop', 'Pop'],
+						['chime', 'Sininhos']
+					]
+				},
+				{
+					key: 'completeConfetti',
+					label: 'Confete em projetos e objetivos',
+					hint: 'Uma celebração curta ao concluir um projeto ou objetivo.',
+					options: [
+						['off', 'Desativado'],
+						['on', 'Ativar']
+					]
+				}
 			]
 		},
 		{ id: 'shortcuts', label: 'Atalhos', fields: [] },

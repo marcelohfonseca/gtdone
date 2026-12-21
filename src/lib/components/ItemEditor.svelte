@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
 	import {
 		toDateInput,
 		parseDateInput,
@@ -270,6 +271,13 @@
 		error = (await postAction(name, data)) ?? '';
 	}
 
+	// Celebrar só quando a ação fecha de verdade: item aberto + action bem-sucedida.
+	async function toggleDone() {
+		const was = item.state === 'completed';
+		await step(was ? 'restore' : 'complete', { id: item.id });
+		if (!error && !was) celebrate('item');
+	}
+
 	async function addStep() {
 		if (!newStep.trim()) return;
 		await step('checkAdd', { id: item.id, title: newStep });
@@ -287,7 +295,7 @@
 						class="check"
 						checked={item.state === 'completed'}
 						aria-label={t('Concluir')}
-						onchange={() => step(item.state === 'completed' ? 'restore' : 'complete', { id: item.id })}
+						onchange={toggleDone}
 					/>
 				{:else if item.kind === 'reference'}
 					<span class="refmark" title={t('Referência')}><Icon name="reference" size={16} /></span>

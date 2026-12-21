@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { SOUND_OPTIONS } from '../celebration.ts';
 import { GtdError } from './core.ts';
 import { tx } from './items.ts';
 import { getSetting, setSetting } from './organize.ts';
@@ -28,6 +29,8 @@ export const PREF_DEFS = {
 	dueDisplay: { default: 'relative', options: ['relative', 'absolute'] },
 	rapidEntry: { default: 'show', options: ['show', 'hide'] },
 	completedPosition: { default: 'bottom', options: ['bottom', 'inplace'] },
+	completeSound: { default: 'off', options: SOUND_OPTIONS },
+	completeConfetti: { default: 'off', options: ['off', 'on'] },
 	reference: { default: 'show', options: ['show', 'hide'] },
 	counts: { default: 'attention', options: ['attention', 'all'] },
 	focusPosition: { default: 'bottom', options: ['top', 'bottom'] },
