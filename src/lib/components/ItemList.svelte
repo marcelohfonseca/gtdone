@@ -193,23 +193,28 @@
 				return a.title!.localeCompare(b.title!);
 			});
 		}
-		const map = new Map<string, Group>();
-		for (const it of filtered) {
-			const byProject = groupBy === 'project';
-			const key = byProject ? `p${it.projectId ?? 0}` : `c${it.contactId ?? 0}`;
-			const title = byProject ? it.projectName : it.contactName;
-			if (!map.has(key)) {
-				map.set(key, {
-					key,
-					title: title ?? (byProject ? t('Sem projeto') : t('Sem responsável')),
-					href: byProject && it.projectId ? `/projects/${it.projectId}` : null,
-					items: []
-				});
+		// Projeto/contato é a última ramificação conhecida; valor desconhecido cai
+		// na lista plana — nunca num agrupamento errado por engano.
+		if (groupBy === 'project' || groupBy === 'contact') {
+			const map = new Map<string, Group>();
+			for (const it of filtered) {
+				const byProject = groupBy === 'project';
+				const key = byProject ? `p${it.projectId ?? 0}` : `c${it.contactId ?? 0}`;
+				const title = byProject ? it.projectName : it.contactName;
+				if (!map.has(key)) {
+					map.set(key, {
+						key,
+						title: title ?? (byProject ? t('Sem projeto') : t('Sem responsável')),
+						href: byProject && it.projectId ? `/projects/${it.projectId}` : null,
+						items: []
+					});
+				}
+				map.get(key)!.items.push(it);
 			}
-			map.get(key)!.items.push(it);
+			// "Sem projeto" e "Sem responsável" fecham a lista; o resto pela ordem de inserção.
+			return [...map.values()].sort((a, b) => Number(b.key === 'p0' || b.key === 'c0') - Number(a.key === 'p0' || a.key === 'c0'));
 		}
-		// "Sem projeto" e "Sem responsável" fecham a lista; o resto pela ordem de inserção.
-		return [...map.values()].sort((a, b) => Number(b.key === 'p0' || b.key === 'c0') - Number(a.key === 'p0' || a.key === 'c0'));
+		return [{ key: 'all', title: null, href: null, items: filtered }];
 	});
 
 	let copied = $state('');
