@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -70,6 +71,13 @@
 		error = (await postAction(name, { id: item.id, ...data })) ?? '';
 	}
 
+	// Celebrar só quando a ação fecha de verdade: linha aberta + action bem-sucedida.
+	async function toggleDone() {
+		const was = item.state === 'completed';
+		error = (await postAction(was ? 'restore' : 'complete', { id: item.id })) ?? '';
+		if (!error && !was) celebrate('item');
+	}
+
 	async function schedule() {
 		const date = prompt(t('Data de início ({hint}):', { hint: dayFormatHint(prefs().dateFormat) }));
 		if (!date) return;
@@ -101,7 +109,7 @@
 			type="checkbox"
 			checked={item.state === 'completed'}
 			aria-label={t('Concluir')}
-			onchange={() => run(item.state === 'completed' ? 'restore' : 'complete')}
+			onchange={toggleDone}
 		/>
 	{:else if item.kind === 'reference'}
 		<span class="badge" title={t('Referência')}><Icon name="reference" size={16} /></span>

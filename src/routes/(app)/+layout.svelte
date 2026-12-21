@@ -2,6 +2,10 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
+	import { confettiBurst } from '#lib/client/confetti.ts';
+	import { playCompleteSound } from '#lib/client/sounds.ts';
+	import { CELEBRATE_EVENT, celebrationFor, type CelebrateDetail } from '#lib/celebration.ts';
 	import { LIST_META, type ListName } from '#lib/gtd/core.ts';
 	import { MODES, type Mode } from '#lib/modes.ts';
 	import Composer from '#lib/components/Composer.svelte';
@@ -79,6 +83,24 @@
 		if (currentAreaColor) root.style.setProperty('--accent-pick', currentAreaColor);
 		else root.style.removeProperty('--accent-pick');
 		return () => root.style.removeProperty('--accent-pick');
+	});
+
+	// Som/confete de conclusão: quem conclui avisa pelo evento `gtdone:celebrate`
+	// e só este lugar conhece as preferências e decide o que acontece.
+	$effect(() => {
+		const handler = (ev: Event) => {
+			const detail = (ev as CustomEvent<CelebrateDetail>).detail;
+			if (!detail) return;
+			const { sound, confetti } = celebrationFor(
+				detail.kind,
+				data.prefs.completeSound,
+				data.prefs.completeConfetti
+			);
+			if (sound) playCompleteSound(sound);
+			if (confetti) confettiBurst({ x: detail.x, y: detail.y, colors: detail.colors });
+		};
+		window.addEventListener(CELEBRATE_EVENT, handler);
+		return () => window.removeEventListener(CELEBRATE_EVENT, handler);
 	});
 
 	$effect(() => {
@@ -211,6 +233,14 @@
 		}
 	}
 
+	// Concluir pelo atalho "c": celebra como o checkbox da linha — só quando a
+	// ação realmente fecha (linha ainda não concluída) e a action teve sucesso.
+	async function completeSelected(row: HTMLElement) {
+		const was = row.classList.contains('done');
+		const err = await postAction('complete', { id: selectedId });
+		if (!err && !was) celebrate('item');
+	}
+
 	// Atalhos sobre o item selecionado; devolve true quando a tecla foi tratada.
 	function itemKey(e: KeyboardEvent): boolean {
 		const key = e.key.toLowerCase();
@@ -235,7 +265,7 @@
 			const opened = row.nextElementSibling?.matches('form.editor') ?? false;
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
 			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
-		} else if (key === 'c') void postAction('complete', { id });
+		} else if (key === 'c') void completeSelected(row);
 		else if (key === 'd') void postAction('duplicate', { id });
 		else if (e.key === '*') {
 			const starred = row.querySelector('.star.on') != null;
@@ -340,8 +370,12 @@
 		if (kind === 'state') err = await postAction('move', { id, state: arg });
 		else if (kind === 'project') err = await postAction('edit', { id, projectId: arg });
 		else if (kind === 'focus') err = await postAction('star', { id, starred: 1 });
-		else if (kind === 'completed') err = await postAction('complete', { id });
-		else if (kind === 'trash') err = await postAction('trash', { id });
+		else if (kind === 'completed') {
+			// Mesma celebração do checkbox: só se a ação ainda não estava concluída.
+			const was = document.querySelector(`main .row[data-id="${id}"]`)?.classList.contains('done') ?? false;
+			err = await postAction('complete', { id });
+			if (!err && !was) celebrate('item');
+		} else if (kind === 'trash') err = await postAction('trash', { id });
 		if (err) alert(translateMessage(data.prefs.lang, err));
 	}
 

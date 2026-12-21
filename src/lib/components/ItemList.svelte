@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
@@ -219,9 +220,13 @@
 	}
 
 	async function applyBulk() {
+		// Em lote a celebração é uma só por "Aplicar" — e só se algo de fato fechar.
+		const completing =
+			op === 'complete' && filtered.some((i) => selected.includes(i.id) && i.state !== 'completed');
 		const err = await postAction('bulk', { ids: selected.join(','), op, arg });
 		error = err ?? '';
 		if (!err) {
+			if (completing) celebrate('item');
 			selected = [];
 			selecting = false;
 		}

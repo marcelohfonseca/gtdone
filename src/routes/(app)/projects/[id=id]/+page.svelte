@@ -5,6 +5,7 @@
 	import RapidEntry from '#lib/components/RapidEntry.svelte';
 	import Cover from '#lib/components/Cover.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import { celebrate } from '#lib/client/celebrate.ts';
 	import { goto } from '$app/navigation';
 	import { dueInfo } from '#lib/format.ts';
 	import type { PageProps } from './$types';
@@ -62,12 +63,23 @@
 		if (!error) await goto('/trash');
 	}
 
-	async function complete() {
+	// Concluir um projeto é um marco: além do som, pode ganhar confete na cor da
+	// área, nascendo do checkbox. A origem é capturada antes do POST porque o
+	// cabeçalho concluído substitui o controle no re-render.
+	async function complete(e?: Event) {
+		const r = (e?.currentTarget as HTMLElement | undefined)?.getBoundingClientRect();
 		// Ações abertas: o usuário decide se fecham junto (senão ficam fora das listas
 		// enquanto o projeto estiver concluído).
 		const items =
 			p.openCount > 0 && confirm(t('Concluir também as {n} ação(ões) abertas deste projeto?', { n: p.openCount }));
 		error = (await postAction('updateProject', { id: p.id, complete: '1', items: items ? '1' : '0' })) ?? '';
+		if (!error) {
+			celebrate('project', {
+				colors: [areaColor],
+				x: r ? r.left + r.width / 2 : undefined,
+				y: r ? r.top + r.height / 2 : undefined
+			});
+		}
 	}
 </script>
 

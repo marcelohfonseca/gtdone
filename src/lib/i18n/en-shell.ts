@@ -85,6 +85,17 @@ export const EN_SHELL: Record<string, string> = {
 	'Filtro global de área': 'Global area filter',
 	'Ocultar itens sem área': 'Hide items without area',
 	'Manter itens sem área visíveis': 'Keep items without area visible',
+	// Celebração
+	Celebração: 'Celebration',
+	'Som ao concluir': 'Sound on completion',
+	'Toca ao concluir ações, projetos e objetivos. Mudar a opção aqui já toca o som.':
+		'Plays when completing actions, projects and goals. Changing the option here previews the sound.',
+	Desativado: 'Disabled',
+	Ding: 'Ding',
+	Pop: 'Pop',
+	Sininhos: 'Chime',
+	'Confete em projetos e objetivos': 'Confetti for projects and goals',
+	'Uma celebração curta ao concluir um projeto ou objetivo.': 'A short celebration when completing a project or goal.',
 	Atalhos: 'Shortcuts',
 	'Dados e integrações': 'Data & integrations',
 	Seções: 'Sections',
