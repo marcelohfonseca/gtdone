@@ -6,6 +6,7 @@
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
+	import { DATE_BUCKETS, dateBucketKey } from '#lib/date-buckets.ts';
 	import ItemRow from './ItemRow.svelte';
 	import ProjectRow from './ProjectRow.svelte';
 	import Icon from './Icon.svelte';
@@ -28,6 +29,7 @@
 		showProject,
 		searchWithin,
 		rowTrailing,
+		weaveTrailing,
 		emptyText
 	}: {
 		items: Item[];
@@ -38,7 +40,7 @@
 		tags: Named[];
 		// Categorias de Algum dia (para o agrupamento por categoria).
 		somedayCategories?: { id: number; name: string }[];
-		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory';
+		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory' | 'completed' | 'trashed';
 		// Em qualquer agrupamento (exceto 'none'), limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
@@ -48,6 +50,8 @@
 		searchWithin?: string;
 		// Ação extra no fim de cada linha (ex.: desvincular na página de um objetivo).
 		rowTrailing?: Snippet<[Item]>;
+		// Ação extra no fim de cada cartão de projeto tecido nos grupos (ex.: Reabrir no Diário).
+		weaveTrailing?: Snippet<[Project]>;
 		// Projetos someday tecidos nos grupos de Área/Categoria (página Algum dia); `cover` (updated_at) vira ?v= da capa.
 		weaveProjects?: (Project & { cover?: number | string | null })[];
 		emptyText: string;
@@ -67,6 +71,25 @@
 
 	const groups = $derived.by<Group[]>(() => {
 		if (groupBy === 'none') return [{ key: 'all', title: null, href: null, items: filtered }];
+		// Diário e Lixeira: mesmo balde de datas (ações e projetos juntas), na
+		// ordem das faixas. O carimbo é completed_at nas conclusões e, na
+		// lixeira, updated_at do item / completed_at do projeto — o que a purga usa.
+		if (groupBy === 'completed' || groupBy === 'trashed') {
+			const map = new Map<string, Group>();
+			const bucketOf = (key: string) => {
+				if (!map.has(key)) {
+					const meta = DATE_BUCKETS.find((b) => b.key === key)!;
+					map.set(key, { key, title: t(meta.label), href: null, items: [], projects: [] });
+				}
+				return map.get(key)!;
+			};
+			for (const it of filtered) {
+				const stamp = groupBy === 'completed' ? it.completedAt : it.updatedAt;
+				bucketOf(dateBucketKey(stamp, today)).items.push(it);
+			}
+			for (const wp of weaveProjects) bucketOf(dateBucketKey(wp.completedAt ?? null, today)).projects!.push(wp);
+			return DATE_BUCKETS.map((b) => map.get(b.key)).filter((g): g is Group => g != null);
+		}
 		if (groupBy === 'state') {
 			const order = ['next', 'waiting', 'later', 'scheduled', 'someday', 'inbox', 'completed'];
 			return order
@@ -362,7 +385,7 @@
 		{/if}
 	</div>
 {/if}
-{#if filtered.length === 0}
+{#if filtered.length === 0 && weaveProjects.length === 0}
 	<p class="empty">{query.trim() ? t('Nenhuma ação corresponde à busca.') : t(emptyText)}</p>
 {/if}
 {#each groups as group (group.key)}
@@ -380,7 +403,11 @@
 					{areas}
 					{tags}
 					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
-				/>
+				>
+					{#snippet trailing()}
+						{#if weaveTrailing}{@render weaveTrailing(p)}{/if}
+					{/snippet}
+				</ProjectRow>
 			{/each}
 		{/if}
 		{#each visible(group) as item (item.id)}

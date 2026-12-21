@@ -3,7 +3,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
-	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
+	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, formatDay, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { tintCss } from '#lib/hues.ts';
 	import type { Item } from '#lib/gtd/items.ts';
@@ -135,6 +135,12 @@
 	{#each item.tags as tag (tag)}<span class="chip tag" class:tinted={tagColor(tag)} style:--tint={tagColor(tag)} title={t('Contexto')}>#{tag}</span>{/each}
 	{#if item.minutes}<span class="muted small" class:two={item.minutes <= 2}>{minutesLabel(item.minutes, prefs().lang)}</span>{/if}
 	{#if due}<span class="due" class:late={due.late}>{due.text}</span>{/if}
+	<!-- Diário: quando a ação foi concluída (os cartões de projeto já mostram). -->
+	{#if item.state === 'completed' && item.completedAt != null}
+		<span class="doneat" title={t('Concluído em {date}', { date: formatDay(item.completedAt, prefs().dateFormat) })}>
+			{formatDay(item.completedAt, prefs().dateFormat)}
+		</span>
+	{/if}
 	{#if !archived}
 		<button
 			class="star"
@@ -294,6 +300,11 @@
 	}
 	.due.late {
 		color: var(--danger);
+	}
+	.doneat {
+		font-size: 0.78rem;
+		color: var(--muted);
+		white-space: nowrap;
 	}
 	.star {
 		background: none;
