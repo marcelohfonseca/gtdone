@@ -516,7 +516,7 @@
 							</button>
 						{/if}
 					{/if}
-					<h4 class="sidebar-section">
+					<h4 class="sidebar-section goals-sep">
 						<a class="h4link" href="/goals">{t('Objetivos')}</a>
 						<button
 							type="button"
@@ -1045,6 +1045,10 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+	}
+	/* Respiro só entre as listas de Projetos e Objetivos; as demais seções seguem o h4 padrão. */
+	h4.sidebar-section.goals-sep {
+		margin-top: 1.5rem;
 	}
 	.section-toggle {
 		all: unset;

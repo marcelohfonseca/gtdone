@@ -208,7 +208,7 @@
 	weaveProjects={data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory') ? data.groupedProjects : []}
 	showArea={data.filter.area == null}
 	{groupBy}
-	limitPerGroup={data.list === 'next' || data.list === 'later' ? 3 : 0}
+	limitPerGroup={groupBy === 'none' ? 0 : 3}
 	emptyText={data.meta.empty}
 />
 
