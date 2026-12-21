@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { runMigrations } from '#lib/db/migrations.ts';
-import { captureItem, getItem, listItems, addChecklistEntry } from './items.ts';
+import { captureItem, getItem, listItems, addChecklistEntry, searchItems } from './items.ts';
 import { createNamed } from './organize.ts';
 import { createProject } from './projects.ts';
-import { exportData, importData, parseExport } from './portability.ts';
+import { clearData, exportData, importData, parseExport } from './portability.ts';
 import {
 	captureFromEmail,
 	generateInboundToken,
@@ -98,6 +98,34 @@ describe('exportação e importação', () => {
 		const summary = importData(b, file, { dryRun: true });
 		expect(summary.items).toBe(1);
 		expect(listItems(b, 'next', undefined, TODAY)).toHaveLength(0);
+	});
+});
+
+describe('apagar todos os dados', () => {
+	it('esvazia dados e preferências; mantém conta e segredos de integração', () => {
+		const db = memDb();
+		seed(db);
+		captureItem(db, { title: 'Recorrente', state: 'next', dueAt: TODAY, recurrence: 'weekly:1' }, TODAY);
+		db.prepare("INSERT INTO settings (key, value) VALUES ('integration.secret', 'x')").run();
+		db.prepare("INSERT INTO settings (key, value) VALUES ('pref.theme', 'dark')").run();
+		db.prepare("INSERT INTO users (email, password_hash, created_at, updated_at) VALUES ('a@b.c', 'h', 1, 1)").run();
+
+		clearData(db);
+
+		expect(listItems(db, 'next', undefined, TODAY)).toHaveLength(0);
+		expect(db.prepare('SELECT COUNT(*) AS c FROM projects').get()).toMatchObject({ c: 0 });
+		expect(db.prepare('SELECT COUNT(*) AS c FROM tags').get()).toMatchObject({ c: 0 });
+		expect(db.prepare('SELECT COUNT(*) AS c FROM goals').get()).toMatchObject({ c: 0 });
+		expect(db.prepare('SELECT COUNT(*) AS c FROM users').get()).toMatchObject({ c: 1 });
+		expect(db.prepare("SELECT value FROM settings WHERE key = 'integration.secret'").get()?.value).toBe('x');
+		expect(db.prepare("SELECT COUNT(*) AS c FROM settings WHERE key LIKE 'pref.%'").get()).toMatchObject({ c: 0 });
+		expect(db.prepare('PRAGMA foreign_key_check').all()).toHaveLength(0);
+
+		// O FTS acompanhou a exclusão: a busca não encontra mais nada.
+		expect(searchItems(db, 'Pintar')).toHaveLength(0);
+
+		// A exportação do banco vazio continua válida para reimportar em outro banco.
+		expect(() => importData(memDb(), exportData(db))).not.toThrow();
 	});
 });
 

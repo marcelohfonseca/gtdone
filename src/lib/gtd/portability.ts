@@ -152,6 +152,29 @@ function validate(db: DatabaseSync, payload: unknown): Record<string, Row[]> {
 
 export type ImportSummary = Record<string, number>;
 
+// "Apagar todos os dados" (Preferências › Dados): esvazia em uma transação tudo
+// o que uma exportação cobre — itens, projetos, áreas, tags, contatos, objetivos,
+// quadros, capas e preferências. Conta/sessões, controle de migração e segredos
+// de integração (`integration.*`) ficam de fora, como no import.
+export function clearData(db: DatabaseSync): void {
+	const order = dataTables(db);
+	db.exec('BEGIN;');
+	try {
+		for (const t of [...order].reverse()) {
+			if (t === 'settings') {
+				db.exec(`DELETE FROM settings WHERE key NOT LIKE '${PRIVATE_SETTINGS_PREFIX}%'`);
+			} else db.exec(`DELETE FROM ${quote(t)}`);
+		}
+		if (db.prepare('PRAGMA foreign_key_check').all().length > 0) {
+			throw new GtdError('não foi possível apagar os dados: referências inconsistentes');
+		}
+		db.exec('COMMIT;');
+	} catch (e) {
+		if (db.isTransaction) db.exec('ROLLBACK;');
+		throw e;
+	}
+}
+
 // Substitui os dados de GTD em uma única transação; qualquer falha desfaz tudo.
 export function importData(db: DatabaseSync, payload: unknown, opts: { dryRun?: boolean } = {}): ImportSummary {
 	const tables = validate(db, payload);
