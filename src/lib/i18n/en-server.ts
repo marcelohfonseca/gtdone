@@ -87,6 +87,8 @@ export const EN_SERVER: Record<string, string> = {
 	'falha ao enviar:': 'failed to send:',
 	'erro inesperado': 'unexpected error',
 	erro: 'error',
+	'Sem conexão com o servidor.': 'No connection to the server.',
+	'Resposta inesperada do servidor.': 'Unexpected response from the server.',
 	'já existem dados; os itens de exemplo só podem ser criados em um banco vazio':
 		'there is existing data; sample items can only be created in an empty database',
 	'confirme a exclusão de todos os dados': 'confirm the deletion of all data',

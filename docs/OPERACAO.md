@@ -64,5 +64,6 @@ Exportações JSON em Preferências › Dados e integrações também servem com
 | `GTDONE_BACKUP_KEEP` | `7` | backups mantidos |
 | `GTDONE_LOG_LEVEL` | `info` | `info`, `warn` ou `error` |
 | `GTDONE_COOKIE_SECURE` | — | `1` força cookie `Secure` |
+| `TZ` | fuso do processo/host | dia civil de "Hoje"/"Atrasadas"; no Docker o padrão é UTC — deixe igual ao seu fuso |
 | `ORIGIN`, `HOST`, `PORT`, `BODY_SIZE_LIMIT` | — | adapter-node |
 | `GTDONE_SMTP_URL`, `GTDONE_MAIL_FROM` | — | e-mail do Foco e redefinição de senha |

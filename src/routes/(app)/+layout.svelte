@@ -247,7 +247,19 @@
 	async function completeSelected(row: HTMLElement) {
 		const was = row.classList.contains('done');
 		const err = await postAction('complete', { id: selectedId });
+		flashError(err);
 		if (!err && !was) celebrate('item');
+	}
+
+	// Erros das actions disparadas por atalho (c, d, *, Delete) ou arraste:
+	// aviso curto no rodapé, sem sujar a linha — a lista nem sempre tem onde mostrar.
+	let shortcutError = $state('');
+	let shortcutErrorTimer: ReturnType<typeof setTimeout> | undefined;
+	function flashError(err: string | null) {
+		if (!err) return;
+		shortcutError = err;
+		clearTimeout(shortcutErrorTimer);
+		shortcutErrorTimer = setTimeout(() => (shortcutError = ''), 4000);
 	}
 
 	// Atalhos sobre o item selecionado; devolve true quando a tecla foi tratada.
@@ -275,11 +287,11 @@
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
 			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
 		} else if (key === 'c') void completeSelected(row);
-		else if (key === 'd') void postAction('duplicate', { id });
+		else if (key === 'd') void postAction('duplicate', { id }).then(flashError);
 		else if (e.key === '*') {
 			const starred = row.querySelector('.star.on') != null;
-			void postAction('star', { id, starred: starred ? 0 : 1 });
-		} else if (e.key === 'Delete') void postAction('trash', { id });
+			void postAction('star', { id, starred: starred ? 0 : 1 }).then(flashError);
+		} else if (e.key === 'Delete') void postAction('trash', { id }).then(flashError);
 		else return false;
 		e.preventDefault();
 		return true;
@@ -776,10 +788,29 @@
 	</div>
 {/if}
 
+{#if shortcutError}
+	<div class="shortcut-error" role="status">{translateMessage(data.prefs.lang, shortcutError)}</div>
+{/if}
+
 <style>
 	:global(.row.kbd-selected) {
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
+	}
+	.shortcut-error {
+		position: fixed;
+		left: 50%;
+		transform: translateX(-50%);
+		bottom: 1.25rem;
+		background: var(--surface);
+		color: var(--danger);
+		border: 1px solid var(--danger);
+		border-radius: 10px;
+		padding: 0.5rem 0.9rem;
+		font-size: 0.9rem;
+		max-width: min(90vw, 30rem);
+		z-index: 70;
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
 	}
 	.overlay {
 		position: fixed;

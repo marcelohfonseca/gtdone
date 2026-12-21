@@ -259,27 +259,30 @@
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
 		busy = true;
-		const err = await postAction('edit', {
-			id: item.id,
-			title,
-			notes,
-			minutes,
-			energy,
-			dueAt,
-			projectId,
-			state: st,
-			startsAt,
-			contactId,
-			tags: tagText,
-			recurrence: recValue,
-			starred: item.starred ? '1' : '0',
-			// Sempre enviados para itens Algum dia: vazio limpa a categoria/execução.
-			somedayCategoryId: catId,
-			executionMode: execMode
-		});
-		busy = false;
-		if (err) error = err;
-		else onclose();
+		try {
+			const err = await postAction('edit', {
+				id: item.id,
+				title,
+				notes,
+				minutes,
+				energy,
+				dueAt,
+				projectId,
+				state: st,
+				startsAt,
+				contactId,
+				tags: tagText,
+				recurrence: recValue,
+				starred: item.starred ? '1' : '0',
+				// Sempre enviados para itens Algum dia: vazio limpa a categoria/execução.
+				somedayCategoryId: catId,
+				executionMode: execMode
+			});
+			if (err) error = err;
+			else onclose();
+		} finally {
+			busy = false;
+		}
 	}
 
 	async function step(name: string, data: Record<string, string | number>) {
