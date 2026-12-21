@@ -138,6 +138,9 @@
 	let execMode = $state(item.executionMode ?? '');
 	const somedayCategories = $derived((page.data.somedayCategories ?? []) as { id: number; name: string }[]);
 	const isSomeday = $derived(st === 'someday');
+	// Referência é só informação: editor enxuto com Tags; as conversões (em ação,
+	// projeto ou objetivo) ficam no menu da linha. Subitens seguem no checklist.
+	const isReference = $derived(item.kind === 'reference');
 
 	// Criação de categoria compartilhada com o editor de projeto (prompt + action + seleção).
 	const newCategory = createCategoryCreate({
@@ -301,7 +304,8 @@
 				{:else if item.kind === 'reference'}
 					<span class="refmark" title={t('Referência')}><Icon name="reference" size={16} /></span>
 				{/if}
-				{#if !readOnly}
+				<!-- Estrela é para o Foco, que só lista tarefas: referências não entram. -->
+				{#if !readOnly && item.kind === 'task'}
 					<button
 						type="button"
 						class="fav"
@@ -361,6 +365,7 @@
 {/snippet}
 
 {#snippet side()}
+		{#if !isReference}
 			<PropPopover id="state" icon="state" label={t('Estado')} text={stateLabel} strong disabled={readOnly} open={panel === 'state'} ontoggle={() => toggle('state')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Estado')}>
 					{#each MENU_STATES as l (l)}
@@ -404,12 +409,13 @@
 					{/if}
 				</div>
 			</PropPopover>
+		{/if}
 
-			<PropPopover id="tags" icon="tags" label={t('Tags')} value={tagSummary} disabled={readOnly} open={panel === 'tags'} ontoggle={() => toggle('tags')} onescape={() => closePanel()}>
+		<PropPopover id="tags" icon="tags" label={t('Tags')} value={tagSummary} disabled={readOnly} open={panel === 'tags'} ontoggle={() => toggle('tags')} onescape={() => closePanel()}>
 				<TagPicker bind:value={tagText} {areas} {contacts} {tags} />
 			</PropPopover>
 
-			{#if isSomeday || !!catId}
+			{#if (isSomeday || !!catId) && !isReference}
 				<CategoryPopover
 					catId={catId}
 					categories={somedayCategories}
@@ -423,7 +429,7 @@
 				/>
 			{/if}
 
-			{#if !isSomeday || !!execMode}
+			{#if !isReference && (!isSomeday || !!execMode)}
 			<PropPopover id="exec" icon="sequence" label={t('Execução')} value={execMode === 'sequential' ? t('Sequencial') : execMode === 'parallel' ? t('Paralela') : ''} extra show={more || isSomeday || !!execMode || panel === 'exec'} disabled={readOnly} open={panel === 'exec'} ontoggle={() => toggle('exec')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Execução')}>
 					<small class="sec">{t('Guardado para quando o item virar projeto.')}</small>
@@ -440,7 +446,7 @@
 			</PropPopover>
 			{/if}
 
-			{#if !isSomeday || !!minutes}
+			{#if !isReference && (!isSomeday || !!minutes)}
 			<PropPopover id="time" icon="time" label={t('Tempo')} value={timeSummary} disabled={readOnly} open={panel === 'time'} ontoggle={() => toggle('time')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Tempo')}>
 					<button type="button" role="option" class="opt" aria-selected={minutes === ''} onclick={() => { minutes = ''; closePanel(); }}>
@@ -455,7 +461,7 @@
 			</PropPopover>
 			{/if}
 
-			{#if !isSomeday || !!energy}
+			{#if !isReference && (!isSomeday || !!energy)}
 			<PropPopover id="energy" icon="energy" label={t('Energia')} value={energySummary} disabled={readOnly} open={panel === 'energy'} ontoggle={() => toggle('energy')} onescape={() => closePanel()}>
 				<div class="pbody" role="listbox" aria-label={t('Energia')}>
 					<button type="button" role="option" class="opt" aria-selected={energy === ''} onclick={() => { energy = ''; closePanel(); }}>
@@ -470,7 +476,7 @@
 			</PropPopover>
 			{/if}
 
-			{#if !isSomeday || !!dueAt}
+			{#if !isReference && (!isSomeday || !!dueAt)}
 				<DuePopover
 					bind:value={dueAt}
 					format={prefs().dateFormat}
@@ -482,9 +488,12 @@
 				/>
 			{/if}
 
-			<PropPopover id="more" icon={undefined} label={t('Mais propriedades')} text="···" narrowOnly open={more} ontoggle={() => (ui.more = !more)} />
+			<!-- Sem outras propriedades além de Tags, a referência não precisa de "···". -->
+			{#if !isReference}
+				<PropPopover id="more" icon={undefined} label={t('Mais propriedades')} text="···" narrowOnly open={more} ontoggle={() => (ui.more = !more)} />
+			{/if}
 
-			{#if !isSomeday || !!startsAt}
+			{#if !isReference && (!isSomeday || !!startsAt)}
 			<PropPopover id="start" icon="start" label={st === 'waiting' ? t('Acompanhar') : t('Início')} value={dayLabel(startsAt, prefs().dateFormat)} extra show={more || !!startsAt || panel === 'start'} disabled={readOnly} open={panel === 'start'} ontoggle={() => toggle('start')} onescape={() => closePanel()}>
 				<div class="pbody pad">
 					<div class="quick">
@@ -498,7 +507,7 @@
 			</PropPopover>
 			{/if}
 
-			{#if !isSomeday || !!recValue}
+			{#if !isReference && (!isSomeday || !!recValue)}
 			<PropPopover id="repeat" icon="repeat" label={t('Repetir')} value={recValue ? recurrenceLabel(recValue, prefs().lang, prefs().dateFormat) : ''} extra show={more || !!recValue || panel === 'repeat'} disabled={readOnly} open={panel === 'repeat'} ontoggle={() => toggle('repeat')} onescape={() => closePanel()}>
 				<div class="pbody pad">
 					<div class="line">
@@ -527,7 +536,7 @@
 			</PropPopover>
 			{/if}
 
-			{#if !isSomeday || !!projectId}
+			{#if !isReference && (!isSomeday || !!projectId)}
 			<PropPopover id="project" icon="project" label={t('Projeto')} value={projectSummary} extra show={more || !!projectSummary || panel === 'project'} disabled={readOnly} open={panel === 'project'} ontoggle={() => toggle('project')} onescape={() => closePanel()}>
 				{#if projects.length > 7}
 					<div class="phead"><input data-autofocus bind:value={projectQuery} placeholder={t('Buscar…')} aria-label={t('Projeto')} autocomplete="off" /></div>
@@ -547,7 +556,7 @@
 			</PropPopover>
 			{/if}
 
-			{#if !isSomeday || goalCurrent != null}
+			{#if !isReference && (!isSomeday || goalCurrent != null)}
 			<GoalPopover
 				current={goalCurrent}
 				goals={goals}

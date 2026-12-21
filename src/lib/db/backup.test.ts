@@ -20,7 +20,7 @@ describe('backupDatabase', () => {
 			expect(statSync(result.path).size).toBeGreaterThan(0);
 			const restored = openDatabase(result.path);
 			try {
-				expect(currentVersion(restored)).toBe(18);
+				expect(currentVersion(restored)).toBe(19);
 			} finally {
 				closeDatabase(restored);
 			}

@@ -350,10 +350,12 @@ export const EN_UI: Record<string, string> = {
 	'Digite algo na busca.': 'Type something in the search.',
 	'Nada encontrado.': 'Nothing found.',
 	// reference
-	'Informações para consultar, sem ação associada. Use “Converter em ação” no menu do item.':
-		'Information to look up, with no associated action. Use “Convert to action” in the item menu.',
+	'Informações para consultar, sem ação associada. Organize com tags, adicione subitens como passos e converta em ação, projeto ou objetivo quando fizer sentido.':
+		'Information to look up, with no associated action. Organize with tags, add sub-items as steps, and convert to action, project, or goal when it makes sense.',
 	'Nova referência…': 'New reference…',
+	'Nova referência… (Enter para adicionar)': 'New reference… (Enter to add)',
 	'Nova referência': 'New reference',
+	'Transformar em objetivo': 'Turn into goal',
 	Adicionar: 'Add',
 	'Buscar nas referências': 'Search references',
 	Buscar: 'Search',
