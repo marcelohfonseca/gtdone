@@ -70,7 +70,7 @@
 			{:else if mode.kind === 'goal'}
 				<input bind:value={extra} placeholder={t('Descrição (opcional)')} />
 			{:else if mode.state === 'scheduled'}
-				<DateField bind:value={extra} required label={t('Data de início')} />
+				<DateField bind:value={extra} required picker label={t('Data de início')} />
 			{/if}
 			{#if error}<p class="error">{t.msg(error)}</p>{/if}
 			<div class="actions">

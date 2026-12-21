@@ -98,18 +98,14 @@
 
 <form class="add" onsubmit={create}>
 	<input
-		class="name"
 		bind:value={name}
 		placeholder={t('Novo quadro… (Enter para criar)')}
 		aria-label={t('Novo quadro')}
 		onkeydown={(e) => e.key === 'Escape' && ((name = ''), e.currentTarget.blur())}
 		required
 	/>
-	<div class="opts">
-		<MenuSelect name="groupBy" label="Agrupar por" value={groupBy} options={GROUPINGS} onpick={(v) => (groupBy = v)} />
-		<MenuSelect name="projectId" label="Apenas o projeto" value={projectId} options={PROJECT_OPTIONS} onpick={(v) => (projectId = v)} />
-		<button type="submit">{t('Criar')}</button>
-	</div>
+	<MenuSelect name="groupBy" label="Agrupar por" value={groupBy} options={GROUPINGS} onpick={(v) => (groupBy = v)} />
+	<MenuSelect name="projectId" label="Apenas o projeto" value={projectId} options={PROJECT_OPTIONS} onpick={(v) => (projectId = v)} />
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -202,32 +198,39 @@
 		color: var(--muted);
 	}
 
-	/* Criação no padrão das páginas comuns: entrada sublinhada + opções em popups
-	   MenuSelect (mesmo contrato dos menus do cabeçalho). */
+	/* Criação numa linha só, no molde do RapidEntry de Agendadas: tudo
+	   sublinhado, Enter cria, seletores no mesmo idioma visual. */
 	.add {
-		margin: 0.75rem 0 1rem;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		margin-bottom: 1.25rem;
 	}
-	.add .name {
-		width: 100%;
-		box-sizing: border-box;
+	.add input {
+		flex: 1;
+		min-width: 10rem;
 		border: none;
 		border-bottom: 1px solid var(--border);
 		border-radius: 0;
 		background: transparent;
 		padding: 0.45rem 0.1rem;
 	}
-	.add .name:focus {
+	.add input:focus {
 		border-bottom-color: var(--accent);
 	}
-	.opts {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
-		margin-top: 0.6rem;
+	.add :global(.ms) {
+		width: auto;
 	}
-	.opts :global(.ms) {
-		width: 13.5rem;
+	.add :global(.selbtn) {
+		width: auto;
+		border: none;
+		border-bottom: 1px solid var(--border);
+		border-radius: 0;
+		background: transparent;
+		padding: 0.45rem 0.1rem;
+	}
+	.add :global(.selbtn:hover) {
+		border-bottom-color: color-mix(in srgb, var(--muted) 55%, var(--border));
 	}
 	.error {
 		color: var(--danger);
@@ -366,26 +369,33 @@
 	.link:hover {
 		color: var(--text);
 	}
-	/* Busca no mesmo padrão da página de projetos: ícone, sublinhada, Esc limpa. */
+	/* Busca local em pílula, o mesmo padrão das listas (ItemList). */
 	.within {
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
 		margin-left: auto;
+		height: calc(2rem + 6px);
+		box-sizing: border-box;
+		padding: 0 0.15rem 0 0.7rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
 		color: var(--muted);
 	}
+	.within:focus-within {
+		border-color: var(--accent);
+	}
 	.within input {
-		width: 13rem;
+		width: 12rem;
 		max-width: 45vw;
 		border: none;
-		border-bottom: 1px solid var(--border);
-		border-radius: 0;
 		background: transparent;
-		padding: 0.2rem 0.15rem;
+		padding: 0.2rem 0;
 		font-size: 0.85rem;
+		color: var(--text);
 	}
 	.within input:focus {
-		border-bottom-color: var(--accent);
 		outline: none;
 	}
 	.within input::-webkit-search-cancel-button {

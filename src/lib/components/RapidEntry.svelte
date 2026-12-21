@@ -54,7 +54,7 @@
 	/>
 	{#if listState === 'scheduled'}
 		<!-- "Hoje" é o dia local (ms de meia-noite UTC), não o instante atual. -->
-		<DateField bind:value={startsAt} min={toDateInput(startOfTodayUtc())} required label={t('Data de início')} />
+		<DateField bind:value={startsAt} min={toDateInput(startOfTodayUtc())} required picker label={t('Data de início')} />
 	{/if}
 </form>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}

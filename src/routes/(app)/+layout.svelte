@@ -741,7 +741,7 @@
 		<h2 id="schedule-title">{t('Agendar para')}</h2>
 		<label class="schedule-date">
 			<span>{t('Data de início')}</span>
-			<DateField bind:value={scheduleDate} required label={t('Data de início')} bind:this={scheduleDateInput} />
+			<DateField bind:value={scheduleDate} required picker label={t('Data de início')} bind:this={scheduleDateInput} />
 		</label>
 		{#if scheduleError}<p class="schedule-error" role="alert">{scheduleError}</p>{/if}
 		<div class="schedule-actions">
