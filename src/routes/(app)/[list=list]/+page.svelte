@@ -88,6 +88,8 @@
 		if (data.list === 'focus') return 'focus';
 		if (data.list === 'waiting') return 'contact';
 		if (data.list === 'scheduled') return 'schedule';
+		// Entrada: idade da captura nas mesmas faixas do Diário (novo no topo).
+		if (data.list === 'inbox') return 'created';
 		// Diário: conclusões (ações e projetos) juntas por faixa de datas.
 		if (data.list === 'logbook') return 'completed';
 		// Lixeira: mesmas faixas, pelo carimbo da exclusão.
@@ -164,7 +166,7 @@
 	<RapidEntry listState={data.defaultState} starred={data.list === 'focus'} />
 {/if}
 
-<FilterBar tags={data.tags} contacts={data.contacts} projects={data.projects} />
+<FilterBar tags={data.tags} contacts={data.contacts} projects={data.projects} variant={data.list === 'inbox' ? 'created' : 'default'} />
 
 {#snippet projectGroup()}
 	{#if data.groupedProjects.length}
@@ -266,7 +268,8 @@
 	}
 	/* Atalho para o modo de esclarecimento guiado da Entrada. */
 	.process-row {
-		margin: 0.5rem 0 0;
+		/* Respiro entre o atalho e a entrada rápida de captura logo abaixo. */
+		margin: 0.5rem 0 1.1rem;
 	}
 	.process {
 		display: inline-flex;

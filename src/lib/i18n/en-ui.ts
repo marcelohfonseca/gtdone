@@ -148,6 +148,8 @@ export const EN_UI: Record<string, string> = {
 	'Novo contato… (Enter para criar)': 'New contact… (Enter to create)',
 	'{n} quadro(s) copiado(s)': '{n} board(s) copied',
 	'Excluir {n} quadro(s)? As ações não são apagadas.': 'Delete {n} board(s)? Actions are not deleted.',
+	'Criado de': 'Created from',
+	'Criado até': 'Created to',
 	'Largura da coluna': 'Column width',
 	Estreita: 'Narrow',
 	'Padrão': 'Default',

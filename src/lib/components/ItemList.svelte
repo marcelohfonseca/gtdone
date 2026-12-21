@@ -41,7 +41,7 @@
 		tags: Named[];
 		// Categorias de Algum dia (para o agrupamento por categoria).
 		somedayCategories?: { id: number; name: string }[];
-		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory' | 'completed' | 'trashed';
+		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory' | 'completed' | 'trashed' | 'created';
 		// Em qualquer agrupamento (exceto 'none'), limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
@@ -72,10 +72,10 @@
 
 	const groups = $derived.by<Group[]>(() => {
 		if (groupBy === 'none') return [{ key: 'all', title: null, href: null, items: filtered }];
-		// Diário e Lixeira: mesmo balde de datas (ações e projetos juntas), na
-		// ordem das faixas. O carimbo é completed_at nas conclusões e, na
-		// lixeira, updated_at do item / completed_at do projeto — o que a purga usa.
-		if (groupBy === 'completed' || groupBy === 'trashed') {
+		// Diário, Lixeira e Entrada: mesmo balde de datas, na ordem das faixas.
+		// O carimbo é completed_at nas conclusões, updated_at na lixeira (o que a
+		// purga usa) e created_at na Entrada (idade da captura).
+		if (groupBy === 'completed' || groupBy === 'trashed' || groupBy === 'created') {
 			const map = new Map<string, Group>();
 			const bucketOf = (key: string) => {
 				if (!map.has(key)) {
@@ -85,7 +85,8 @@
 				return map.get(key)!;
 			};
 			for (const it of filtered) {
-				const stamp = groupBy === 'completed' ? it.completedAt : it.updatedAt;
+				const stamp =
+					groupBy === 'completed' ? it.completedAt : groupBy === 'trashed' ? it.updatedAt : it.createdAt;
 				bucketOf(dateBucketKey(stamp, today)).items.push(it);
 			}
 			for (const wp of weaveProjects) bucketOf(dateBucketKey(wp.completedAt ?? null, today)).projects!.push(wp);

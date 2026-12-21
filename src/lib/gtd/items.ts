@@ -28,6 +28,9 @@ export type ViewFilter = {
 	// Intervalo da data de início (UTC meia-noite, inclusivo); itens sem início ficam de fora.
 	startFrom?: number | null;
 	startTo?: number | null;
+	// Intervalo da data de criação (o "até" já vem fechando o dia); usado pela Entrada.
+	createdFrom?: number | null;
+	createdTo?: number | null;
 	// Preferências: itens sem área continuam visíveis sob um filtro de área; início da semana.
 	includeUnassigned?: boolean;
 	weekStart?: 0 | 1;
@@ -733,6 +736,14 @@ function filterSql(filter: ViewFilter, params: SQLInputValue[], today: number): 
 		sql += ' AND i.starts_at IS NOT NULL AND i.starts_at <= ?';
 		params.push(filter.startTo);
 	}
+	if (filter.createdFrom != null) {
+		sql += ' AND i.created_at >= ?';
+		params.push(filter.createdFrom);
+	}
+	if (filter.createdTo != null) {
+		sql += ' AND i.created_at <= ?';
+		params.push(filter.createdTo);
+	}
 	if (filter.area === 'none') sql += ' AND COALESCE(i.area_id, p.area_id) IS NULL';
 	else if (filter.area != null) {
 		sql += filter.includeUnassigned
@@ -784,6 +795,8 @@ export function listItems(
 		// apenas na página Referências, qualquer que seja o estado guardado.
 		case 'inbox':
 			where = "i.state = 'inbox' AND i.kind = 'task'";
+			// A Entrada é um fluxo de captura: o mais recente entra no topo.
+			order = 'i.created_at DESC, i.id DESC';
 			break;
 		case 'scheduled':
 			where = `i.state = 'scheduled' AND i.kind = 'task'${ACTIONABLE}`;
