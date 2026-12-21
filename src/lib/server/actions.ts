@@ -53,8 +53,8 @@ import {
 	moveColumnTo,
 	removeColumn,
 	renameColumn,
+	setColumnLimit,
 	setColumnSort,
-	shiftColumn,
 	updateBoard
 } from '#lib/gtd/kanban.ts';
 import { loadPreferences, type Preferences } from '#lib/gtd/preferences.ts';
@@ -434,6 +434,7 @@ export const appActions = {
 		if (has(fd, 'name')) input.name = fd.get('name');
 		if (has(fd, 'groupBy')) input.groupBy = fd.get('groupBy');
 		if (has(fd, 'projectId')) input.projectId = optId(fd, 'projectId');
+		if (has(fd, 'columnWidth')) input.columnWidth = fd.get('columnWidth');
 		updateBoard(db, reqId(fd), input);
 	}),
 	deleteBoard: act((db, fd) => deleteBoard(db, reqId(fd))),
@@ -443,7 +444,6 @@ export const appActions = {
 		if (op === 'add') addColumn(db, boardId, fd.get('name'), fd.get('stateKey'));
 		else if (op === 'rename') renameColumn(db, boardId, reqId(fd, 'columnId'), fd.get('name'));
 		else if (op === 'remove') removeColumn(db, boardId, reqId(fd, 'columnId'));
-		else if (op === 'left' || op === 'right') shiftColumn(db, boardId, reqId(fd, 'columnId'), op === 'left' ? -1 : 1);
 		else if (op === 'move') {
 			// Arraste da coluna para outra posição: o índice é a coluna de destino.
 			const index = Number(fd.get('index'));
@@ -453,6 +453,9 @@ export const appActions = {
 	}),
 	boardSort: act((db, fd) =>
 		setColumnSort(db, reqId(fd, 'boardId'), String(fd.get('column') ?? ''), fd.get('sort'))
+	),
+	boardWip: act((db, fd) =>
+		setColumnLimit(db, reqId(fd, 'boardId'), String(fd.get('column') ?? ''), fd.get('max'))
 	),
 	boardMove: act((db, fd, _ev, today) =>
 		moveCard(db, reqId(fd, 'boardId'), reqId(fd, 'itemId'), String(fd.get('column') ?? ''), today)

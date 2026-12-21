@@ -41,6 +41,8 @@ export const EN_SERVER: Record<string, string> = {
 	'operação inválida': 'invalid operation',
 	'ordenação inválida': 'invalid sort',
 	'posição inválida': 'invalid position',
+	'largura inválida': 'invalid width',
+	'limite inválido': 'invalid limit',
 	'passo não encontrado': 'step not found',
 	'projeto não encontrado': 'project not found',
 	'envie um arquivo de imagem': 'send an image file',

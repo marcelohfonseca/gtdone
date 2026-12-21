@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, getItem } from './items.ts';
 import { createProject } from './projects.ts';
 import { NO_FILTER } from './items.ts';
-import { addColumn, boardView, createBoard, deleteBoard, moveCard, moveColumnTo, removeColumn, renameColumn, setColumnSort, shiftColumn, updateBoard } from './kanban.ts';
+import { addColumn, boardView, createBoard, deleteBoard, getBoard, moveCard, moveColumnTo, removeColumn, renameColumn, setColumnLimit, setColumnSort, updateBoard } from './kanban.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
 const names = { none: 'Nenhum' };
@@ -165,26 +165,15 @@ describe('kanban', () => {
 		expect(() => moveCard(db, b, a, 'scheduled', TODAY)).toThrow('para agendar');
 	});
 
-	it('renomeia, move e remove colunas; exclui quadro', () => {
+	it('renomeia e remove colunas; exclui quadro', () => {
 		const db = memDb();
 		const b = createBoard(db, { name: 'Estados' });
-		let view = boardView(db, b, NO_FILTER, TODAY, names);
+		const view = boardView(db, b, NO_FILTER, TODAY, names);
 		const inbox = view.columns.find((c) => c.key === 'inbox')!;
 		const later = view.columns.find((c) => c.key === 'later')!;
 
 		renameColumn(db, b, inbox.id!, 'Caixa');
 		expect(boardView(db, b, NO_FILTER, TODAY, names).columns[0].name).toBe('Caixa');
-
-		shiftColumn(db, b, inbox.id!, 1);
-		view = boardView(db, b, NO_FILTER, TODAY, names);
-		expect(view.columns[0]).toMatchObject({ key: 'next', name: 'Próximas' });
-		expect(view.columns[1]).toMatchObject({ key: 'inbox', name: 'Caixa' });
-		// as pontas não pass do fim: a primeira coluna não sobe além do início
-		shiftColumn(db, b, view.columns[0].id!, -1);
-		expect(boardView(db, b, NO_FILTER, TODAY, names).columns[0]).toMatchObject({ key: 'next', name: 'Próximas' });
-		// e a coluna deslocada volta para a posição original
-		shiftColumn(db, b, view.columns[1].id!, -1);
-		expect(boardView(db, b, NO_FILTER, TODAY, names).columns[0]).toMatchObject({ key: 'inbox', name: 'Caixa' });
 
 		const count = boardView(db, b, NO_FILTER, TODAY, names).columns.length;
 		removeColumn(db, b, later.id!);
@@ -192,5 +181,52 @@ describe('kanban', () => {
 
 		deleteBoard(db, b);
 		expect(() => boardView(db, b, NO_FILTER, TODAY, names)).toThrow('quadro não encontrado');
+	});
+
+	it('define limite de WIP por coluna; a ordenação da mesma coluna segue intacta', () => {
+		const db = memDb();
+		captureItem(db, { title: 'A', state: 'next' }, TODAY);
+		captureItem(db, { title: 'B', state: 'next' }, TODAY);
+		const b = createBoard(db, { name: 'Estados' });
+		const next = () => boardView(db, b, NO_FILTER, TODAY, names).columns.find((c) => c.key === 'next')!;
+		expect(next().maxItems).toBeNull();
+		setColumnLimit(db, b, 'next', 2);
+		expect(next().maxItems).toBe(2);
+		// Vazio ou 0 remove o limite; valor e coluna desconhecidos não passam.
+		setColumnLimit(db, b, 'next', '');
+		expect(next().maxItems).toBeNull();
+		setColumnLimit(db, b, 'next', 0);
+		expect(next().maxItems).toBeNull();
+		expect(() => setColumnLimit(db, b, 'next', 'x')).toThrow('limite inválido');
+		expect(() => setColumnLimit(db, b, 'next', 1000)).toThrow('limite inválido');
+		expect(() => setColumnLimit(db, b, 'nope', 3)).toThrow('coluna inválida');
+		// O limite não pisca na ordenação escolhida para a mesma coluna.
+		setColumnSort(db, b, 'next', 'title');
+		setColumnLimit(db, b, 'next', 5);
+		expect(next()).toMatchObject({ sort: 'title', maxItems: 5 });
+	});
+
+	it('largura das colunas do quadro é validada e persiste', () => {
+		const db = memDb();
+		const b = createBoard(db, { name: 'Estados' });
+		expect(getBoard(db, b).columnWidth).toBeNull();
+		updateBoard(db, b, { columnWidth: '20' });
+		expect(getBoard(db, b).columnWidth).toBe(20);
+		updateBoard(db, b, { columnWidth: '' });
+		expect(getBoard(db, b).columnWidth).toBeNull();
+		expect(() => updateBoard(db, b, { columnWidth: '17' })).toThrow('largura inválida');
+	});
+
+	it('a migração 21 leva a ordenação da tabela antiga para board_column_prefs', () => {
+		const db = new DatabaseSync(':memory:');
+		db.exec('PRAGMA foreign_keys = ON;');
+		runMigrations(db, 20);
+		const b = createBoard(db, { name: 'Estados' });
+		db.prepare('INSERT INTO board_column_sorts (board_id, column_key, sort) VALUES (?, ?, ?)').run(b, 'next', 'title');
+		runMigrations(db);
+		// A tabela antiga sumiu; a preferência segue válida e sem limite de WIP.
+		expect(() => db.prepare('SELECT 1 FROM board_column_sorts').get()).toThrow();
+		const next = boardView(db, b, NO_FILTER, TODAY, names).columns.find((c) => c.key === 'next')!;
+		expect(next).toMatchObject({ sort: 'title', maxItems: null });
 	});
 });

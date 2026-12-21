@@ -66,6 +66,12 @@
 		['due', 'Vencimento (mais próximo primeiro)'],
 		['start', 'Início (mais próximo primeiro)']
 	];
+	const WIDTH_OPTIONS: [number, string][] = [
+		[12, 'Estreita'],
+		[16, 'Padrão'],
+		[20, 'Larga'],
+		[24, 'Muito larga']
+	];
 	const freeStates = $derived(BOARD_STATES.filter((s) => !columns.some((c) => c.key === s)));
 	const canAddColumn = $derived(board.groupBy === 'custom' || freeStates.length > 0);
 
@@ -192,6 +198,11 @@
 		sortMenu = null;
 		await run('boardSort', { boardId: board.id, column: m.key, sort: value });
 	}
+
+	// Limite de WIP aplica ao vivo (como as preferências), campo por campo.
+	async function setWip(key: string, value: string) {
+		await run('boardWip', { boardId: board.id, column: key, max: value });
+	}
 </script>
 
 <svelte:window onkeydown={onwindowkeydown} onpointerdown={onwindowpointerdown} />
@@ -228,23 +239,54 @@
 							{#each data.projects as p (p.id)}<option value={String(p.id)} selected={board.projectId === p.id}>{p.name}</option>{/each}
 						</select>
 					</label>
+					<label>
+						{t('Largura da coluna')}
+						<select name="columnWidth">
+							{#each WIDTH_OPTIONS as [v, l] (v)}<option value={v} selected={(board.columnWidth ?? 16) === v}>{t(l)} ({v}rem)</option>{/each}
+						</select>
+					</label>
 					<p class="hint">{t('Trocar o agrupamento recria as colunas.')}</p>
 					<div class="actions">
 						<button type="submit">{t('Salvar')}</button>
 						<button type="button" class="ghost danger" onclick={removeBoard}>{t('Excluir quadro')}</button>
 					</div>
 				</form>
+				{#if columns.length}
+					<section class="wip">
+						<h4>{t('Limite de WIP')}</h4>
+						<p class="hint">{t('Aplicado a uma ou mais colunas; a coluna destaca quando o volume atinge o limite.')}</p>
+						<ul>
+							{#each columns as col (col.key)}
+								<li>
+									<span class="wipname" title={col.name}>{col.name}</span>
+									<input
+										type="number"
+										min="0"
+										max="999"
+										inputmode="numeric"
+										value={col.maxItems ?? ''}
+										placeholder={t('Sem limite')}
+										aria-label={t('Limite de {name}', { name: col.name })}
+										onchange={(e) => setWip(col.key, e.currentTarget.value)}
+									/>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 			</div>
 		{/if}
 	</div>
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<div class="board" role="list">
+<div class="board" role="list" style:--col-w="{board.columnWidth ?? 16}rem">
 	{#each columns as col, i (col.key)}
+		{@const wipOver = col.maxItems != null && col.items.length >= col.maxItems}
 		<section
 			class="col"
 			class:dragable={col.editable}
+			class:wipover={wipOver}
 			class:over={overKey === col.key && !overCol}
 			class:overcol={overKey === col.key && overCol}
 			role="listitem"
@@ -310,12 +352,12 @@
 					{#if col.editable}
 						<div class="coltools">
 							<button type="button" class="tool" aria-label={t('Renomear coluna')} onclick={() => startRename(col.id!, col.name)}><Icon name="edit" size={14} /></button>
-							<button type="button" class="tool" disabled={i === 0} aria-label={t('Mover para a esquerda')} onclick={() => column('left', col.id!)}><Icon name="arrow-left" size={14} /></button>
-							<button type="button" class="tool" disabled={i === columns.length - 1} aria-label={t('Mover para a direita')} onclick={() => column('right', col.id!)}><Icon name="arrow-right" size={14} /></button>
 							<button type="button" class="tool" aria-label={t('Remover coluna')} onclick={() => column('remove', col.id!)}><Icon name="close" size={14} /></button>
 						</div>
 					{/if}
-					<span class="badge">{col.items.length}</span>
+					<span class="badge" class:over={wipOver}>
+						{col.maxItems != null ? `${col.items.length}/${col.maxItems}` : col.items.length}
+					</span>
 				{/if}
 			</header>
 			{#each col.items as item (item.id)}
@@ -327,6 +369,8 @@
 				<article
 					class="card"
 					class:done={item.state === 'completed'}
+					class:starred={item.starred}
+					class:late={due != null && due.late && item.state !== 'completed'}
 					draggable="true"
 					title={t('Arraste para mover')}
 					ondragstart={(e) => e.dataTransfer?.setData(CARD_DRAG, String(item.id))}
@@ -493,6 +537,47 @@
 	.danger:hover {
 		background: color-mix(in srgb, var(--danger) 10%, transparent);
 	}
+	/* Limite de WIP: campo por coluna, aplicado ao vivo. */
+	.wip {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		padding-top: 0.5rem;
+		border-top: 1px solid var(--border);
+	}
+	.wip h4 {
+		margin: 0;
+		font-size: 0.8rem;
+		color: var(--muted);
+	}
+	.wip ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.wip li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.wipname {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		font-size: 0.85rem;
+	}
+	.wip input {
+		width: 5.5rem;
+		text-align: right;
+		padding: 0.25rem 0.4rem;
+		font-size: 0.85rem;
+	}
 
 	.board {
 		display: flex;
@@ -502,7 +587,7 @@
 		padding-bottom: 1rem;
 	}
 	.col {
-		flex: 0 0 16rem;
+		flex: 0 0 var(--col-w, 16rem);
 		background: var(--surface-2);
 		border-radius: 10px;
 		padding: 0.5rem;
@@ -510,6 +595,10 @@
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
+	}
+	/* Alerta de WIP: coluna no limite ganha tinta suave de perigo. */
+	.col.wipover {
+		background: color-mix(in srgb, var(--danger) 7%, var(--surface-2));
 	}
 	/* Cartão chegando: contorno tracejado; coluna chegando: contorno cheio. */
 	.col.over {
@@ -550,7 +639,8 @@
 		letter-spacing: 0.055em;
 		color: var(--muted);
 	}
-	/* Selo de volume alinhado à direita, fechando o cabeçalho. */
+	/* Selo de volume alinhado à direita, fechando o cabeçalho; com limite de
+	   WIP vira "n/limite" e acende ao atingir o máximo. */
 	.badge {
 		flex: none;
 		min-width: 1.15rem;
@@ -561,6 +651,11 @@
 		font-size: 0.72rem;
 		line-height: 1.15rem;
 		text-align: center;
+	}
+	.badge.over {
+		background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+		color: var(--danger);
+		font-weight: 600;
 	}
 	/* Ferramentas da coluna aparecem no hover/foco (touch as mantém visíveis). */
 	.coltools {
@@ -594,17 +689,27 @@
 		background: var(--surface);
 		color: var(--text);
 	}
-	.tool:disabled {
-		opacity: 0.4;
-		cursor: default;
-	}
-	.tool:disabled:hover {
-		background: none;
-		color: var(--muted);
-	}
 	.tool:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
+	}
+	/* Ordenação no mesmo esquema das ferramentas: só no hover/foco — mas fica
+	   visível (e acesa) enquanto a coluna tiver critério próprio. */
+	.sortbtn {
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	.colhead:hover .sortbtn,
+	.colhead:focus-within .sortbtn {
+		opacity: 1;
+	}
+	.sortbtn.active {
+		opacity: 1;
+	}
+	@media (hover: none) {
+		.sortbtn {
+			opacity: 1;
+		}
 	}
 	/* Critério de ordenação em uso: o ícone acende no destaque. */
 	.sortbtn.active {
@@ -646,11 +751,21 @@
 	.card:active {
 		cursor: grabbing;
 	}
+	/* Foco (estrelado): borda na cor da estrela; vencido: borda de perigo. */
+	.card.starred,
+	.card.starred:hover {
+		border-color: var(--star);
+	}
+	.card.late,
+	.card.late:hover {
+		border-color: var(--danger);
+	}
 	.card.done .title {
 		text-decoration: line-through;
 		color: var(--muted);
 	}
 	.title {
+		font-size: 0.85rem;
 		line-height: 1.35;
 		overflow-wrap: anywhere;
 	}
@@ -660,7 +775,7 @@
 		flex-wrap: wrap;
 	}
 	.chip {
-		font-size: 0.8rem;
+		font-size: 0.75rem;
 		background: var(--surface-2);
 		border-radius: 999px;
 		padding: 0.1rem 0.5rem;
@@ -672,7 +787,7 @@
 
 	/* Coluna de adição no fim do quadro: contorno tracejado discreto. */
 	.addcol {
-		flex: 0 0 16rem;
+		flex: 0 0 var(--col-w, 16rem);
 		border: 1px dashed var(--border);
 		border-radius: 10px;
 		padding: 0.5rem;
