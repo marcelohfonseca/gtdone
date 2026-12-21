@@ -270,6 +270,8 @@ export function moveCard(
 	const board = getBoard(db, boardId);
 	const item = getItem(db, itemId);
 	if (item.state === 'trash') throw new GtdError('item na lixeira');
+	// Referência não tem estado de lista: mover quebraria o 'inbox' interno dela.
+	if (item.kind === 'reference') throw new GtdError('referências não entram nos quadros');
 	if (board.groupBy === 'state') {
 		if (columnKey === item.state) return;
 		// Colunas legadas de "Agendadas" (criadas antes de o estado sair de BOARD_STATES).

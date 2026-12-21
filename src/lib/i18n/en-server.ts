@@ -2,6 +2,7 @@
 export const EN_SERVER: Record<string, string> = {
 	'área inválida': 'invalid area',
 	'quadro não encontrado': 'board not found',
+	'referências não entram nos quadros': 'references do not belong on boards',
 	'coluna não encontrada': 'column not found',
 	'coluna inválida': 'invalid column',
 	'agrupamento inválido': 'invalid grouping',

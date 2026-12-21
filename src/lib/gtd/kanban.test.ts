@@ -67,6 +67,19 @@ describe('kanban', () => {
 		expect(() => addColumn(db, b, 'x', 'next')).toThrow();
 	});
 
+	it('referências não aparecem nos quadros nem podem ser movidas', () => {
+		const db = memDb();
+		const ref = captureItem(db, { title: 'Ref', kind: 'reference' }, TODAY);
+		captureItem(db, { title: 'Ação', state: 'next' }, TODAY);
+		const b = createBoard(db, { name: 'Estados' });
+		// O quadro lista só ações; a referência não cai na coluna Entrada.
+		const cols = boardView(db, b, NO_FILTER, TODAY, names).columns;
+		expect(cols.find((c) => c.key === 'inbox')?.items).toHaveLength(0);
+		expect(cols.find((c) => c.key === 'next')?.items.map((i) => i.title)).toEqual(['Ação']);
+		// E o POST direto com o id da referência também não passa.
+		expect(() => moveCard(db, b, ref, 'next', TODAY)).toThrow('referências não entram nos quadros');
+	});
+
 	it('rejeita coluna "Agendadas" e orienta o arraste de colunas legadas', () => {
 		const db = memDb();
 		const b = createBoard(db, { name: 'Estados' });

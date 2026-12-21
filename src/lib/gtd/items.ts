@@ -943,7 +943,8 @@ export function projectItems(db: DatabaseSync, projectId: number, completedLast 
 
 export { STATE_LISTS };
 
-// Itens exibidos nos quadros Kanban: tudo que não está na lixeira; concluídos limitados aos 100 mais recentes.
+// Itens exibidos nos quadros Kanban: ações fora da lixeira; concluídos limitados aos 100 mais recentes.
+// Referências não são ações: ficam de fora dos quadros.
 export function listBoardItems(
 	db: DatabaseSync,
 	filter: ViewFilter,
@@ -954,7 +955,7 @@ export function listBoardItems(
 	const where = filterSql({ ...filter, projectId: projectId ?? filter.projectId }, params, today);
 	return db
 		.prepare(
-			`${SELECT} WHERE i.state != 'trash'
+			`${SELECT} WHERE i.kind = 'task' AND i.state != 'trash'
 			AND (i.state != 'completed' OR i.id IN (
 				SELECT id FROM items WHERE state = 'completed' ORDER BY completed_at DESC LIMIT 100))${where}
 			ORDER BY i.position, i.id`

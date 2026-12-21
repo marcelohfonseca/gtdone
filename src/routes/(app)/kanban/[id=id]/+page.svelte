@@ -5,6 +5,7 @@
 	import { dueInfo } from '#lib/format.ts';
 	import { BOARD_STATES } from '#lib/gtd/kanban.ts';
 	import { somedayClearNotice } from '#lib/gtd/core.ts';
+	import type { Item } from '#lib/gtd/items.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -46,19 +47,22 @@
 		return run('boardMove', { boardId: board.id, itemId, column });
 	}
 
+	// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição
+	// (vale para o arraste e para o select "Mover para…" do cartão).
+	function moveTo(item: Item, key: string) {
+		if (board.groupBy === 'state' && key === 'someday' && item.state !== 'someday') {
+			const notice = somedayClearNotice(item.dueAt, item.startsAt, item.recurrence);
+			if (notice && !confirm(t(notice))) return;
+		}
+		void move(item.id, key);
+	}
+
 	function drop(e: DragEvent, key: string) {
 		overKey = null;
 		const id = Number(e.dataTransfer?.getData('application/x-gtdone-card'));
 		if (!id) return;
-		// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição.
-		if (board.groupBy === 'state' && key === 'someday') {
-			const it = columns.flatMap((c) => c.items).find((i) => i.id === id);
-			if (it && it.state !== 'someday') {
-				const notice = somedayClearNotice(it.dueAt, it.startsAt, it.recurrence);
-				if (notice && !confirm(t(notice))) return;
-			}
-		}
-		void move(id, key);
+		const it = columns.flatMap((c) => c.items).find((i) => i.id === id);
+		if (it) moveTo(it, key);
 	}
 
 	async function saveBoard(e: SubmitEvent) {
@@ -171,7 +175,7 @@
 						{#if due}<span class="chip" class:late={due.late} title={t('Prazo')}>{due.text}</span>{/if}
 						{#each item.tags as tg (tg)}<span class="chip">#{tg}</span>{/each}
 					</span>
-					<select aria-label={t('Mover para')} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) void move(item.id, v); }}>
+					<select aria-label={t('Mover para')} onchange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) moveTo(item, v); }}>
 						<option value="">{t('Mover para…')}</option>
 						{#each columns.filter((c) => c.key !== col.key) as c (c.key)}<option value={c.key}>{c.name}</option>{/each}
 					</select>
@@ -245,7 +249,7 @@
 		gap: 0.4rem;
 	}
 	.col.over {
-		outline: 2px dashed var(--accent, #1f7a5a);
+		outline: 2px dashed var(--accent);
 	}
 	.col h3 {
 		margin: 0.2rem 0.2rem 0.4rem;
@@ -254,7 +258,8 @@
 	.card {
 		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: 8px;
+		/* Linhas e cartões compartilham 10px: a faixa curva igual nos dois. */
+		border-radius: 10px;
 		padding: 0.5rem 0.6rem;
 		cursor: grab;
 		display: flex;
