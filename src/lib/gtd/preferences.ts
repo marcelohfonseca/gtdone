@@ -21,7 +21,7 @@ type Def = { default: string; options: readonly string[] };
 export const PREF_DEFS = {
 	lang: { default: 'pt-BR', options: ['pt-BR', 'en-US'] },
 	theme: {
-		default: 'system',
+		default: 'dark',
 		options: [
 			'system',
 			'light',
