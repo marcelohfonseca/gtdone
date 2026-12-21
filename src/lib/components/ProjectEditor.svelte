@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { postAction } from '#lib/client/actions.ts';
-	import { toDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
+	import { parseDateInput, somedayClearNotice, toDateInput, startOfTodayUtc } from '#lib/gtd/core.ts';
 	import { QUICK_DAYS, dayLabel, quickDay } from '#lib/format.ts';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import EditorCard from './EditorCard.svelte';
@@ -119,6 +119,14 @@
 	const goalCurrent = $derived(((page.data.goalLinks?.projects?.[p.id] ?? []) as number[])[0]);
 
 	function pickState(next: string) {
+		// Algum dia é sem compromisso atual: confirma o zeramento das datas (o
+		// servidor faz o mesmo ao entrar no estado vindo de outro).
+		if (next === 'someday' && st !== 'someday') {
+			const notice = somedayClearNotice(parseDateInput(dueAt), parseDateInput(startsAt), null);
+			if (notice && !confirm(t(notice))) return;
+			dueAt = '';
+			startsAt = '';
+		}
 		st = next;
 		if ((next === 'active' || next === 'later') && startsAt > todayStr) startsAt = '';
 		ui.closePanel();

@@ -72,9 +72,12 @@
 	const PROJECT_DRAG_TYPE = 'application/x-gtdone-project';
 	let draggingId = $state<number | null>(null);
 
-	function dragProject(e: DragEvent, id: number) {
-		draggingId = id;
-		e.dataTransfer?.setData(PROJECT_DRAG_TYPE, String(id));
+	function dragProject(e: DragEvent, p: { id: number; dueAt: number | null; startsAt: number | null }) {
+		draggingId = p.id;
+		e.dataTransfer?.setData(PROJECT_DRAG_TYPE, String(p.id));
+		// Datas do projeto arrastado: o drop na lista Algum dia da barra lateral
+		// usa para o aviso de zeramento.
+		e.dataTransfer?.setData('application/x-gtdone-project-dates', JSON.stringify({ d: p.dueAt, s: p.startsAt }));
 		if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 	}
 
@@ -176,7 +179,7 @@
 					coverUrl={p.cover ? `/api/cover/${p.id}?v=${p.cover}` : null}
 					draggable
 					dragging={draggingId === p.id}
-					ondragstart={(e) => dragProject(e, p.id)}
+					ondragstart={(e) => dragProject(e, p)}
 					ondragend={() => (draggingId = null)}
 				/>
 			{/each}

@@ -224,4 +224,22 @@ describe('mover para Algum dia zera o compromisso', () => {
 			'Mover para Algum dia zera a data de início e o prazo e remove a repetição. Continuar?'
 		);
 	});
+
+	it('projeto: updateProject para Algum dia zera as datas; quem já está mantém', () => {
+		const db = memDb();
+		try {
+			const pid = createProject(
+				db,
+				{ name: 'Site pessoal', state: 'active', startsAt: TODAY + DAY, dueAt: TODAY + 2 * DAY },
+				TODAY
+			);
+			updateProject(db, pid, { state: 'someday' }, TODAY);
+			expect(getProject(db, pid, TODAY)).toMatchObject({ state: 'someday', startsAt: null, dueAt: null });
+			// Sem transição (já é Algum dia), as datas seguem editáveis.
+			updateProject(db, pid, { dueAt: TODAY + 3 * DAY }, TODAY);
+			expect(getProject(db, pid, TODAY).dueAt).toBe(TODAY + 3 * DAY);
+		} finally {
+			db.close();
+		}
+	});
 });
