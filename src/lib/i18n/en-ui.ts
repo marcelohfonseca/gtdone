@@ -481,7 +481,6 @@ export const EN_UI: Record<string, string> = {
 	'Itens por grupo em projetos e objetivos': 'Items per group in projects and goals',
 	'Máximo de ações por grupo na página de um projeto ou objetivo.': 'Maximum actions per group on a project or goal page.',
 	'3 (padrão)': '3 (default)',
-	'10 (padrão)': '10 (default)',
 	'Sem limite': 'No limit',
 	Dados: 'Data',
 	Integrações: 'Integrations',
