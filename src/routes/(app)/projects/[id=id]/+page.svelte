@@ -9,6 +9,7 @@
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import { goto } from '$app/navigation';
 	import { dueInfo, formatDay } from '#lib/format.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import type { PageProps } from './$types';
 
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -20,7 +21,7 @@
 	let editing = $state(false);
 	const p = $derived(data.project);
 	const area = $derived(data.areas.find((a) => a.id === p.areaId) ?? null);
-	const areaColor = $derived(area?.color ?? null);
+	const areaColor = $derived(tintCss(area?.color));
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
 	// Rótulo do estado atual no controle segmentado (mesmos nomes do editor).
 	const stateLabel = $derived(
@@ -107,8 +108,8 @@
 					<span
 						class="chip"
 						title={t('Área')}
-						style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
-						style:color={area.color ?? undefined}
+						style:background={area.color ? `color-mix(in srgb, ${tintCss(area.color)} 22%, transparent)` : undefined}
+						style:color={area.color ? tintCss(area.color) : undefined}
 					>!{area.name}</span>
 				{/if}
 				{#if due}<span class="due" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}

@@ -4,6 +4,7 @@
 	import type { IconName } from '#lib/icons.ts';
 	import type { NamedKind } from '#lib/gtd/organize.ts';
 	import { useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -87,7 +88,7 @@
 	<div class="grid">
 		{#each s.entries as e (e.id)}
 			{@const idle = e.openCount === 0 && e.projectCount === 0}
-			<article class="card" class:idle style:--tint={e.color ?? undefined}>
+			<article class="card" class:idle style:--tint={tintCss(e.color) ?? undefined}>
 				<span class="tile" aria-hidden="true">
 					<Icon name={s.icon} size={17} />
 				</span>

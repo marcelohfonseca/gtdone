@@ -4,6 +4,7 @@
 	import type { Goal } from '#lib/gtd/goals.ts';
 	import { dueInfo } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 
 	type Named = { id: number; name: string; color?: string | null };
 	let {
@@ -29,14 +30,14 @@
 	const pct = $derived(g.linkCount ? Math.round((g.doneCount / g.linkCount) * 100) : 0);
 </script>
 
-<article class="card" class:closed style:--area={area?.color ?? undefined}>
+<article class="card" class:closed style:--area={tintCss(area?.color) ?? undefined}>
 	<div class="tile" class:cover={coverUrl} style:background-image={coverUrl ? `url('${coverUrl}')` : undefined} aria-hidden="true">
 		{#if !coverUrl}<Icon name={g.status === 'achieved' ? 'logbook' : 'goal'} size={20} />{/if}
 	</div>
 	<div class="main">
 		<div class="line">
 			<a class="name" href={`/goals/${g.id}`}>{g.name}</a>
-			{#if area}<span class="chip tinted" style:--tint={area.color ?? 'var(--muted)'} title={t('Área')}>!{area.name}</span>{/if}
+			{#if area}<span class="chip tinted" style:--tint={tintCss(area.color) ?? 'var(--muted)'} title={t('Área')}>!{area.name}</span>{/if}
 		</div>
 		{#if g.description}<p class="desc">{g.description}</p>{/if}
 		<p class="links">
@@ -50,7 +51,7 @@
 	</div>
 	<div class="side">
 		{#if g.linkCount > 0}
-			<ProgressBar done={g.doneCount} total={g.linkCount} label={t('Progresso')} tint={area?.color} />
+			<ProgressBar done={g.doneCount} total={g.linkCount} label={t('Progresso')} tint={tintCss(area?.color)} />
 			<div class="facts"><span>{pct}%</span></div>
 		{:else}
 			<div class="facts"></div>

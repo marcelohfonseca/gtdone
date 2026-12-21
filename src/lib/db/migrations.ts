@@ -417,6 +417,28 @@ const MIGRATIONS: Migration[] = [
 			// Tabela morta desde a v1: o vínculo com pessoas vive em items.delegated_to_id.
 			db.exec('DROP TABLE IF EXISTS item_contacts;');
 		}
+	},
+	{
+		version: 18,
+		name: 'named-color-hues',
+		up: (db) => {
+			// Cores de áreas/contextos/pessoas passam a guardar a matiz (nome), traduzida
+			// pelo tema via var(--hue-<nome>). Os 6 hex do seletor antigo viram matiz;
+			// hex personalizado segue como estava (renderiza direto).
+			const hues = `CASE color
+				WHEN '#e5484d' THEN 'red'
+				WHEN '#f76b15' THEN 'orange'
+				WHEN '#f5b700' THEN 'yellow'
+				WHEN '#30a46c' THEN 'green'
+				WHEN '#3e63dd' THEN 'blue'
+				WHEN '#8e4ec6' THEN 'purple'
+				ELSE color END`;
+			db.exec(`
+				UPDATE areas SET color = ${hues} WHERE color IS NOT NULL;
+				UPDATE tags SET color = ${hues} WHERE color IS NOT NULL;
+				UPDATE contacts SET color = ${hues} WHERE color IS NOT NULL;
+			`);
+		}
 	}
 ];
 

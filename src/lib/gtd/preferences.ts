@@ -20,7 +20,22 @@ type Def = { default: string; options: readonly string[] };
 
 export const PREF_DEFS = {
 	lang: { default: 'pt-BR', options: ['pt-BR', 'en-US'] },
-	theme: { default: 'system', options: ['system', 'light', 'dark'] },
+	theme: {
+		default: 'system',
+		options: [
+			'system',
+			'light',
+			'dark',
+			'catppuccin-latte',
+			'catppuccin-frappe',
+			'catppuccin-macchiato',
+			'catppuccin-mocha',
+			'dracula',
+			'tokyo-night',
+			'tokyo-night-storm',
+			'tokyo-night-day'
+		]
+	},
 	accent: { default: 'green', options: ACCENTS },
 	density: { default: 'normal', options: ['normal', 'compact'] },
 	contentAlignment: { default: 'center', options: ['center', 'left'] },

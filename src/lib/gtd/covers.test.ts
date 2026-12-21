@@ -27,7 +27,7 @@ describe('covers', () => {
 	it('as migrações 12 e 13 criam covers e goal_covers', () => {
 		const db = memDb();
 		try {
-			expect(currentVersion(db)).toBe(17);
+			expect(currentVersion(db)).toBe(18);
 			const tables = (
 				db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as {
 					name: string;

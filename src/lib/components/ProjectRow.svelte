@@ -4,6 +4,7 @@
 	import ProgressBar from './ProgressBar.svelte';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { dueInfo, formatDay } from '#lib/format.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { Snippet } from 'svelte';
 
@@ -36,7 +37,7 @@
 	const t = useT();
 	const prefs = usePrefs();
 	const area = $derived(areas.find((a) => a.id === p.areaId));
-	const tagColor = (name: string) => tags.find((x) => x.name === name)?.color ?? null;
+	const tagColor = (name: string) => tintCss(tags.find((x) => x.name === name)?.color) ?? null;
 	const total = $derived(p.doneCount + p.openCount);
 	const due = $derived(
 		dueInfo(p.dueAt, today, {
@@ -57,7 +58,7 @@
 	class:stalled={p.stalled}
 	{draggable}
 	title={draggable ? t('Arraste para mover o projeto') : undefined}
-	style:--area={area?.color ?? undefined}
+	style:--area={tintCss(area?.color) ?? undefined}
 	{ondragstart}
 	{ondragend}
 >
@@ -68,7 +69,7 @@
 	<div class="main">
 		<div class="line">
 			<a class="name" href={`/projects/${p.id}`} draggable="false">{p.name}</a>
-			{#if area}<span class="chip tinted" style:--tint={area.color ?? 'var(--muted)'} title={t('Área')}>!{area.name}</span>{/if}
+			{#if area}<span class="chip tinted" style:--tint={tintCss(area.color) ?? 'var(--muted)'} title={t('Área')}>!{area.name}</span>{/if}
 			{#each p.tags as tag (tag)}
 				<span class="chip tinted" style:--tint={tagColor(tag) ?? 'var(--muted)'} title={t('Contexto')}>#{tag}</span>
 			{/each}
@@ -83,7 +84,7 @@
 	</div>
 	<div class="side">
 		{#if total > 0}
-			<ProgressBar done={p.doneCount} {total} label={t('Progresso')} tint={area?.color} />
+			<ProgressBar done={p.doneCount} {total} label={t('Progresso')} tint={tintCss(area?.color)} />
 		{:else}
 			<span class="muted">{t('Sem ações')}</span>
 		{/if}

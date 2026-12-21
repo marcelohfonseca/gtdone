@@ -5,6 +5,7 @@
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { dayFormatHint, dayTextToIso, dueInfo, extractLinks, linkHost, minutesLabel, recurrenceLabel, startDayLabel } from '#lib/format.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Snippet } from 'svelte';
 	import Grip from './Grip.svelte';
@@ -59,10 +60,10 @@
 			: startDayLabel(item.startsAt, today, prefs().dateFormat, prefs().lang)
 	);
 	const followupDue = $derived(item.state === 'waiting' && item.startsAt != null && item.startsAt <= today);
-	const tagColor = (name: string) => tags.find((x) => x.name === name)?.color ?? null;
-	const contactColor = $derived(contacts.find((c) => c.id === item.contactId)?.color ?? null);
+	const tagColor = (name: string) => tintCss(tags.find((x) => x.name === name)?.color) ?? null;
+	const contactColor = $derived(tintCss(contacts.find((c) => c.id === item.contactId)?.color));
 	const area = $derived(item.displayAreaId == null ? null : (areas.find((a) => a.id === item.displayAreaId) ?? null));
-	const areaColor = $derived(area?.color ?? null);
+	const areaColor = $derived(tintCss(area?.color));
 	const areaName = $derived(area?.name ?? null);
 	const checkDone = $derived(item.checklist.filter((c) => c.done).length);
 

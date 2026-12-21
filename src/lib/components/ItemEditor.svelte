@@ -23,6 +23,7 @@
 	import GoalPopover from './GoalPopover.svelte';
 	import { createCategoryCreate, createDirty, createEditorUi, nextStartState } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 
 	const t = useT();
 	const prefs = usePrefs();
@@ -375,7 +376,7 @@
 							<span class="sec">{t('Aguardando com')}</span>
 							{#each contacts as c (c.id)}
 								<button type="button" role="option" class="opt" aria-selected={contactId === String(c.id)} onclick={() => pickContact(String(c.id))}>
-									<span class="dot ring" style:--c={c.color}></span>{c.name}
+									<span class="dot ring" style:--c={tintCss(c.color)}></span>{c.name}
 								</button>
 							{/each}
 							<button type="button" role="option" class="opt" aria-selected="false" onclick={newContact}><Icon name="plus" size={14} /> {t('Novo contato…')}</button>
