@@ -4,6 +4,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { dueInfo } from '#lib/format.ts';
 	import { BOARD_STATES } from '#lib/gtd/kanban.ts';
+	import { somedayClearNotice } from '#lib/gtd/core.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -48,7 +49,16 @@
 	function drop(e: DragEvent, key: string) {
 		overKey = null;
 		const id = Number(e.dataTransfer?.getData('application/x-gtdone-card'));
-		if (id) void move(id, key);
+		if (!id) return;
+		// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição.
+		if (board.groupBy === 'state' && key === 'someday') {
+			const it = columns.flatMap((c) => c.items).find((i) => i.id === id);
+			if (it && it.state !== 'someday') {
+				const notice = somedayClearNotice(it.dueAt, it.startsAt, it.recurrence);
+				if (notice && !confirm(t(notice))) return;
+			}
+		}
+		void move(id, key);
 	}
 
 	async function saveBoard(e: SubmitEvent) {

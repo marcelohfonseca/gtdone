@@ -188,3 +188,21 @@ export function isList(value: string): value is ListName {
 export function isStateList(value: string): value is StateList {
 	return (STATE_LISTS as readonly string[]).includes(value);
 }
+
+// Aviso exibido antes de mover um item para Algum dia: o estado é "sem
+// compromisso atual", então a data de início, o prazo e a repetição que
+// deles depende são zerados (domínio: moveItem/updateItem). Retorna vazio
+// quando não há nada a perguntar — o chamador nem confirma.
+export function somedayClearNotice(
+	dueAt: number | null,
+	startsAt: number | null,
+	recurrence: string | null
+): string {
+	const parts: string[] = [];
+	if (startsAt != null) parts.push('a data de início');
+	if (dueAt != null) parts.push('o prazo');
+	if (!parts.length) return '';
+	let text = `Mover para Algum dia zera ${parts.join(' e ')}`;
+	if (recurrence) text += ' e remove a repetição';
+	return `${text}. Continuar?`;
+}

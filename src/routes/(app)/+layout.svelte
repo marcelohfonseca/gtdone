@@ -6,7 +6,7 @@
 	import { confettiBurst } from '#lib/client/confetti.ts';
 	import { playCompleteSound } from '#lib/client/sounds.ts';
 	import { CELEBRATE_EVENT, celebrationFor, type CelebrateDetail } from '#lib/celebration.ts';
-	import { LIST_META, type ListName } from '#lib/gtd/core.ts';
+	import { LIST_META, somedayClearNotice, type ListName } from '#lib/gtd/core.ts';
 	import { MODES, type Mode } from '#lib/modes.ts';
 	import Composer from '#lib/components/Composer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
@@ -285,6 +285,7 @@
 
 	// Arrastar um item da lista para a barra lateral: move de lista, atribui projeto, foca, conclui ou exclui.
 	const DRAG_TYPE = 'application/x-gtdone-item';
+	const DATES_DRAG_TYPE = 'application/x-gtdone-item-dates';
 	const PROJECT_DRAG_TYPE = 'application/x-gtdone-project';
 	const PROJECT_DROP_STATES = { next: 'active', later: 'later', someday: 'someday' } as const;
 	let dropOver: HTMLElement | null = null;
@@ -372,6 +373,20 @@
 		if (kind === 'state' && arg === 'scheduled') {
 			openScheduleDialog(id);
 			return;
+		}
+		if (kind === 'state' && arg === 'someday') {
+			// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição
+			// (o arraste carrega os campos do item para este aviso).
+			let d: number | null = null;
+			let s: number | null = null;
+			let r: string | null = null;
+			try {
+				({ d, s, r } = JSON.parse(e.dataTransfer?.getData(DATES_DRAG_TYPE) || '{}'));
+			} catch {
+				// sem payload confiável, segue sem aviso; o servidor zera de qualquer forma
+			}
+			const notice = somedayClearNotice(d, s, r);
+			if (notice && !confirm(t(notice))) return;
 		}
 		let err: string | null = null;
 		if (kind === 'state') err = await postAction('move', { id, state: arg });

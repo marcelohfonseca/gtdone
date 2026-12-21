@@ -4,7 +4,7 @@
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Snippet } from 'svelte';
 	import type { Project } from '#lib/gtd/projects.ts';
-	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
+	import { LIST_META, STATE_LISTS, somedayClearNotice } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
 	import { DATE_BUCKETS, dateBucketKey } from '#lib/date-buckets.ts';
 	import ItemRow from './ItemRow.svelte';
@@ -255,6 +255,17 @@
 	}
 
 	async function applyBulk() {
+		// Algum dia zera datas/repetição: avisa uma vez quando algum selecionado tem.
+		if (op === 'move' && arg === 'someday') {
+			const hit = filtered.find(
+				(i) =>
+					selected.includes(i.id) &&
+					i.state !== 'someday' &&
+					(i.dueAt != null || i.startsAt != null || i.recurrence != null)
+			);
+			const notice = hit ? somedayClearNotice(hit.dueAt, hit.startsAt, hit.recurrence) : '';
+			if (notice && !confirm(t(notice))) return;
+		}
 		// Em lote a celebração é uma só por "Aplicar" — e só se algo de fato fechar.
 		const completing =
 			op === 'complete' && filtered.some((i) => selected.includes(i.id) && i.state !== 'completed');
@@ -423,6 +434,12 @@
 					}
 					dragId = item.id;
 					e.dataTransfer?.setData('application/x-gtdone-item', String(item.id));
+					// Datas/repetição do item arrastado: o drop na barra lateral usa para
+					// o aviso de zeramento ao soltar na lista Algum dia.
+					e.dataTransfer?.setData(
+						'application/x-gtdone-item-dates',
+						JSON.stringify({ d: item.dueAt, s: item.startsAt, r: item.recurrence })
+					);
 					if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
 				}}
 				ondragend={() => (dragId = null)}

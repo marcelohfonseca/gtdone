@@ -290,6 +290,9 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 		}
 		const startsAt = input.startsAt === undefined ? cur.startsAt : input.startsAt;
 		const state = resolveState(String(input.state ?? cur.state), startsAt, today);
+		// Entrar em Algum dia vindo de outra lista zera as datas e a repetição
+		// (sem compromisso atual); quem já está lá mantém o que os dados tiverem.
+		const bare = state === 'someday' && cur.state !== 'someday';
 		const projectId = input.projectId === undefined ? cur.projectId : input.projectId;
 		// Sem área própria em projeto com área: a área do projeto vira própria
 		// (inclusive ao trocar de projeto ou limpar a área explicitamente).
@@ -308,8 +311,8 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			cleanTitle(input.title ?? cur.title),
 			String(input.notes ?? cur.notes),
 			state,
-			input.dueAt === undefined ? cur.dueAt : input.dueAt,
-			startsAt,
+			bare ? null : input.dueAt === undefined ? cur.dueAt : input.dueAt,
+			bare ? null : startsAt,
 			input.energy === undefined ? cur.energy : cleanEnergy(input.energy),
 			input.minutes === undefined ? cur.minutes : cleanMinutes(input.minutes),
 			(input.starred ?? cur.starred) ? 1 : 0,
@@ -322,7 +325,9 @@ export function updateItem(db: DatabaseSync, id: number, input: ItemInput, today
 			id
 		);
 		if (input.tags !== undefined) setTags(db, id, input.tags);
-		if (input.recurrence !== undefined) setRecurrence(db, id, input.recurrence);
+		// Entrar em Algum dia ignora a repetição enviada (sem datas, ela não vinga).
+		if (bare) db.prepare('DELETE FROM recurrences WHERE item_id = ?').run(id);
+		else if (input.recurrence !== undefined) setRecurrence(db, id, input.recurrence);
 	});
 }
 
@@ -348,18 +353,25 @@ export function moveItem(
 	today: number,
 	startsAt?: number | null
 ): void {
-	const cur = getItem(db, id);
-	if (cur.state === 'trash' || cur.state === 'completed') {
-		throw new GtdError('restaure o item antes de mover');
-	}
-	const start = startsAt === undefined ? cur.startsAt : startsAt;
-	const target = resolveState(state, start, today);
-	db.prepare('UPDATE items SET state = ?, starts_at = ?, updated_at = ? WHERE id = ?').run(
-		target,
-		start,
-		Date.now(),
-		id
-	);
+	tx(db, () => {
+		const cur = getItem(db, id);
+		if (cur.state === 'trash' || cur.state === 'completed') {
+			throw new GtdError('restaure o item antes de mover');
+		}
+		const start = startsAt === undefined ? cur.startsAt : startsAt;
+		const target = resolveState(state, start, today);
+		// Algum dia é sem compromisso atual: entrar vindo de outra lista zera as
+		// datas e a repetição que delas depende (a UI confirma antes).
+		const bare = target === 'someday' && cur.state !== 'someday';
+		db.prepare('UPDATE items SET state = ?, starts_at = ?, due_at = ?, updated_at = ? WHERE id = ?').run(
+			target,
+			bare ? null : start,
+			bare ? null : cur.dueAt,
+			Date.now(),
+			id
+		);
+		if (bare) db.prepare('DELETE FROM recurrences WHERE item_id = ?').run(id);
+	});
 }
 
 function archive(db: DatabaseSync, id: number, state: 'completed' | 'trash') {
