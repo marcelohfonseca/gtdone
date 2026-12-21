@@ -30,7 +30,7 @@
 <svelte:head><title>Kanban · GTDone</title></svelte:head>
 
 <h1 class="titled"><Icon name="kanban" size={24} />Kanban</h1>
-<p class="subtitle muted">{t('Quadros com as suas ações. Crie várias visões, cada uma com seu agrupamento, colunas e filtro de projeto.')}</p>
+<p class="subtitle">{t('Quadros com as suas ações. Crie várias visões, cada uma com seu agrupamento, colunas e filtro de projeto.')}</p>
 
 <form class="add" onsubmit={create}>
 	<input bind:value={name} placeholder={t('Novo quadro… (Enter para criar)')} aria-label={t('Novo quadro')} required />
@@ -63,7 +63,7 @@
 		flex: 1;
 		min-width: 12rem;
 	}
-	.muted {
+	.subtitle {
 		color: var(--muted);
 	}
 	ul {
