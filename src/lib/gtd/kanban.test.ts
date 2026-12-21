@@ -157,6 +157,51 @@ describe('kanban', () => {
 		expect(() => setColumnSort(db, b, '999', 'title')).toThrow('coluna inválida');
 	});
 
+	it('critérios de Foco sobem os itens selecionados para o topo da coluna', () => {
+		const db = memDb();
+		const day = (n: number) => Date.UTC(2026, 0, n);
+		// Próximas (ordem de captura): comum, vence hoje, vencida, estrela.
+		captureItem(db, { title: 'Comum', state: 'next' }, TODAY);
+		const dueToday = captureItem(db, { title: 'Hoje', state: 'next' }, TODAY);
+		const over = captureItem(db, { title: 'Vencida', state: 'next' }, TODAY);
+		captureItem(db, { title: 'Estrela', state: 'next', starred: true }, TODAY);
+		// Aguardando: acompanhamento futuro e devido.
+		const waitLater = captureItem(db, { title: 'Aguarda depois', state: 'waiting' }, TODAY);
+		const waitNow = captureItem(db, { title: 'Acompanhar', state: 'waiting' }, TODAY);
+		// Datas pela porta de trás (início futuro na captura resolveria para agendada).
+		const upd = db.prepare('UPDATE items SET due_at = ?, starts_at = ? WHERE id = ?');
+		upd.run(day(1), null, dueToday); // próxima com prazo hoje
+		upd.run(day(0), null, over); // vencida ontem
+		upd.run(null, day(5), waitLater); // acompanhar depois
+		upd.run(null, day(1), waitNow); // acompanhar hoje
+		const board = createBoard(db, { name: 'Estados' });
+		const titles = (key: string) =>
+			boardView(db, board, NO_FILTER, TODAY, names).columns.find((c) => c.key === key)!.items.map((i) => i.title);
+
+		// Manual: ordem de captura em cada coluna.
+		expect(titles('next')).toEqual(['Comum', 'Hoje', 'Vencida', 'Estrela']);
+		expect(titles('waiting')).toEqual(['Aguarda depois', 'Acompanhar']);
+
+		// Foco (página Foco): em Próximas sobem vence-hoje, vencida e estrela;
+		// em Aguardando, o acompanhamento devido.
+		setColumnSort(db, board, 'next', 'focus');
+		setColumnSort(db, board, 'waiting', 'focus');
+		expect(titles('next')).toEqual(['Hoje', 'Vencida', 'Estrela', 'Comum']);
+		expect(titles('waiting')).toEqual(['Acompanhar', 'Aguarda depois']);
+
+		// Foco (estrela apenas): só a estrela sobe; sem estrelas, Aguardando volta à ordem de posição.
+		setColumnSort(db, board, 'next', 'focus-star');
+		setColumnSort(db, board, 'waiting', 'focus-star');
+		expect(titles('next')).toEqual(['Estrela', 'Comum', 'Hoje', 'Vencida']);
+		expect(titles('waiting')).toEqual(['Aguarda depois', 'Acompanhar']);
+
+		// Foco (estrela e vencidos/vence hoje): o acompanhamento não sobe.
+		setColumnSort(db, board, 'next', 'focus-urgent');
+		setColumnSort(db, board, 'waiting', 'focus-urgent');
+		expect(titles('next')).toEqual(['Hoje', 'Vencida', 'Estrela', 'Comum']);
+		expect(titles('waiting')).toEqual(['Aguarda depois', 'Acompanhar']);
+	});
+
 	it('rejeita coluna "Agendadas" e orienta o arraste de colunas legadas', () => {
 		const db = memDb();
 		const b = createBoard(db, { name: 'Estados' });

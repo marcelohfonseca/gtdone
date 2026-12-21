@@ -65,7 +65,10 @@
 		['created-asc', 'Criação (antigas primeiro)'],
 		['created-desc', 'Criação (recentes primeiro)'],
 		['due', 'Vencimento (mais próximo primeiro)'],
-		['start', 'Início (mais próximo primeiro)']
+		['start', 'Início (mais próximo primeiro)'],
+		['focus', 'Foco'],
+		['focus-star', 'Foco (estrela apenas)'],
+		['focus-urgent', 'Foco (estrela e vencidos/vence hoje)']
 	];
 	const WIDTH_OPTIONS: [number, string][] = [
 		[12, 'Estreita'],

@@ -21,8 +21,19 @@ export type BoardGrouping = (typeof BOARD_GROUPINGS)[number];
 export const BOARD_STATES = ['inbox', 'next', 'waiting', 'later', 'someday', 'completed'] as const;
 
 // Critérios de ordenação dentro da coluna: "manual" é a ordem de captura
-// (posição); "due"/"start" põem a data mais próxima primeiro (sem data no fim).
-export const BOARD_SORTS = ['manual', 'title', 'created-asc', 'created-desc', 'due', 'start'] as const;
+// (posição); "due"/"start" põem a data mais próxima primeiro (sem data no fim);
+// os três "focus" sobem para o topo os itens da seleção da página Foco.
+export const BOARD_SORTS = [
+	'manual',
+	'title',
+	'created-asc',
+	'created-desc',
+	'due',
+	'start',
+	'focus',
+	'focus-star',
+	'focus-urgent'
+] as const;
 export type BoardSort = (typeof BOARD_SORTS)[number];
 
 // Larguras de coluna (em rem) escolhíveis no Configurar; NULL = DEFAULT_WIDTH.
@@ -213,9 +224,19 @@ export function removeColumn(db: DatabaseSync, boardId: number, columnId: number
 	db.prepare('DELETE FROM board_columns WHERE id = ?').run(columnId);
 }
 
+// Seleção da página Foco, espelhada do where de listItems('focus'): estrelas,
+// vencidas, próximas ações com prazo hoje e aguardando a acompanhar.
+const inFocus = (i: Item, today: number): boolean =>
+	i.starred ||
+	(i.dueAt != null && i.dueAt < today) ||
+	(i.state === 'next' && i.dueAt === today) ||
+	(i.state === 'waiting' && i.startsAt != null && i.startsAt <= today);
+
 // Ordena os itens da coluna pelo critério escolhido. Pura: devolve nova lista
-// (exceto no "manual", que já vem na ordem de posição da consulta).
-export function sortBoardItems(items: Item[], sort: BoardSort): Item[] {
+// (exceto no "manual", que já vem na ordem de posição da consulta). Os critérios
+// "focus" são partições estáveis: os itens selecionados sobem para o topo e cada
+// grupo preserva a ordem que tinha.
+export function sortBoardItems(items: Item[], sort: BoardSort, today: number): Item[] {
 	const byDate = (pick: (i: Item) => number | null) =>
 		[...items].sort((a, b) => {
 			const da = pick(a);
@@ -225,6 +246,12 @@ export function sortBoardItems(items: Item[], sort: BoardSort): Item[] {
 			if (db == null) return -1;
 			return da - db || a.id - b.id;
 		});
+	const focusFirst = (pred: (i: Item) => boolean): Item[] => {
+		const hot: Item[] = [];
+		const rest: Item[] = [];
+		for (const i of items) (pred(i) ? hot : rest).push(i);
+		return [...hot, ...rest];
+	};
 	switch (sort) {
 		case 'title':
 			return [...items].sort((a, b) => a.title.localeCompare(b.title) || a.id - b.id);
@@ -236,6 +263,12 @@ export function sortBoardItems(items: Item[], sort: BoardSort): Item[] {
 			return byDate((i) => i.dueAt);
 		case 'start':
 			return byDate((i) => i.startsAt);
+		case 'focus':
+			return focusFirst((i) => inFocus(i, today));
+		case 'focus-star':
+			return focusFirst((i) => i.starred);
+		case 'focus-urgent':
+			return focusFirst((i) => i.starred || (i.dueAt != null && i.dueAt <= today));
 		default:
 			return items;
 	}
@@ -379,7 +412,7 @@ export function boardView(
 	const board = getBoard(db, id);
 	const items = listBoardItems(db, filter, today, board.projectId);
 	const prefs = columnPrefs(db, id);
-	const sorted = (key: string, list: Item[]) => sortBoardItems(list, prefs.get(key)?.sort ?? 'manual');
+	const sorted = (key: string, list: Item[]) => sortBoardItems(list, prefs.get(key)?.sort ?? 'manual', today);
 	const columns: BoardColumn[] = [];
 	if (board.groupBy === 'state') {
 		for (const c of db.prepare('SELECT * FROM board_columns WHERE board_id = ? ORDER BY position, id').all(id)) {
