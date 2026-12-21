@@ -138,6 +138,8 @@
 		localStorage.setItem('gtdone.tagsCollapsed', tagsCollapsed ? '1' : '0');
 	}
 	const currentAreaColor = $derived(data.areas.find((a) => a.id === data.filter.area)?.color ?? null);
+	// Cor da área por id, para tintar o ícone de projetos/objetivos na barra lateral.
+	const areaColors = $derived(new Map(data.areas.filter((a) => a.color).map((a) => [a.id, a.color as string])));
 	const sidebarProjects = $derived(
 		data.sidebarProjects.filter((p) => data.prefs.sequentialSidebar === 'on' || !p.sequential)
 	);
@@ -440,9 +442,12 @@
 					{#if !projectsCollapsed}
 						{#each sidebarProjects as p (p.id)}
 							{@const projectCount = data.prefs.counts === 'all' ? p.openCount : p.overdueCount}
+							{@const tint = p.areaId != null ? (areaColors.get(p.areaId) ?? null) : null}
 							<a
 								href={`/projects/${p.id}`}
 								class:active={path === `/projects/${p.id}`}
+								class:tinted={tint}
+								style:--tint={tint}
 								data-drop={`project:${p.id}`}
 								aria-label={p.stalled ? `${p.name}, ${t('sem próxima ação')}` : p.name}
 								title={p.stalled ? t('sem próxima ação') : undefined}
@@ -457,7 +462,15 @@
 						{/each}
 						{#if showInactive}
 							{#each data.inactiveProjects as p (p.id)}
-								<a class="inactive" href={`/projects/${p.id}`} class:active={path === `/projects/${p.id}`} data-drop={`project:${p.id}`}>
+								{@const tint = p.areaId != null ? (areaColors.get(p.areaId) ?? null) : null}
+								<a
+									class="inactive"
+									href={`/projects/${p.id}`}
+									class:active={path === `/projects/${p.id}`}
+									class:tinted={tint}
+									style:--tint={tint}
+									data-drop={`project:${p.id}`}
+								>
 									<span class="icon"><Icon name="project" /></span>
 									<span class="label">{p.name}</span>
 								</a>
@@ -480,7 +493,13 @@
 					</h4>
 					{#if !goalsCollapsed}
 						{#each data.sidebarGoals as g (g.id)}
-							<a href={`/goals/${g.id}`} class:active={path === `/goals/${g.id}`}>
+							{@const tint = g.areaId != null ? (areaColors.get(g.areaId) ?? null) : null}
+							<a
+								href={`/goals/${g.id}`}
+								class:active={path === `/goals/${g.id}`}
+								class:tinted={tint}
+								style:--tint={tint}
+							>
 								<span class="icon"><Icon name="goal" /></span>
 								<span class="label">{g.name}</span>
 							</a>
@@ -1031,6 +1050,12 @@
 	nav a:hover .icon,
 	nav a.active .icon {
 		color: var(--text);
+	}
+	/* Projeto/objetivo com área colorida: o ícone segue a cor da área. */
+	nav a.tinted .icon,
+	nav a.tinted:hover .icon,
+	nav a.tinted.active .icon {
+		color: var(--tint);
 	}
 	nav a.rail-only,
 	hr.rail-only {
