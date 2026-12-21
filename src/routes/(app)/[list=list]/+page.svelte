@@ -208,7 +208,8 @@
 	weaveProjects={data.list === 'someday' && (groupBy === 'area' || groupBy === 'somedayCategory') ? data.groupedProjects : []}
 	showArea={data.filter.area == null}
 	{groupBy}
-	limitPerGroup={data.list === 'next' || data.list === 'later' ? 3 : 0}
+	limitPerGroup={groupBy === 'none' ? 0 : Number(prefs().listGroupLimit)}
+	searchWithin={t('Buscar em {name}…', { name: t(data.meta.label) })}
 	emptyText={data.meta.empty}
 />
 

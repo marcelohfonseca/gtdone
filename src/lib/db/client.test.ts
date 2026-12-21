@@ -25,7 +25,7 @@ describe('openDatabase', () => {
 			db.prepare('INSERT INTO items (title, created_at, updated_at) VALUES (?, ?, ?)').run('x', now, now);
 			db.prepare('INSERT INTO item_contacts (item_id, contact_id) VALUES (1, 1)').run();
 			runMigrations(db);
-			expect(currentVersion(db)).toBe(17);
+			expect(currentVersion(db)).toBe(18);
 			expect(
 				db.prepare("SELECT COUNT(*) c FROM sqlite_master WHERE type='table' AND name='item_contacts'").get()
 			).toMatchObject({ c: 0 });
@@ -38,7 +38,7 @@ describe('openDatabase', () => {
 	it('aplica as migrações e define a versão atual do schema', () => {
 		const db = freshDb();
 		try {
-			expect(currentVersion(db)).toBe(17);
+			expect(currentVersion(db)).toBe(18);
 		} finally {
 			closeDatabase(db);
 		}
@@ -50,11 +50,11 @@ describe('openDatabase', () => {
 		closeDatabase(db);
 		const reopened = openDatabase(path);
 		try {
-			expect(currentVersion(reopened)).toBe(17);
+			expect(currentVersion(reopened)).toBe(18);
 			const rows = reopened
 				.prepare('SELECT COUNT(*) AS c FROM schema_migrations')
 				.get() as { c: number };
-			expect(Number(rows.c)).toBe(17);
+			expect(Number(rows.c)).toBe(18);
 		} finally {
 			closeDatabase(reopened);
 		}

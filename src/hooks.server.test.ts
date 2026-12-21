@@ -58,7 +58,7 @@ describe('hooks: gate de autenticação', () => {
 		expect(r.redirected).toBeNull();
 		expect(r.locals.session).toMatchObject({ id: token });
 		expect(r.html).toContain('lang="pt-BR"');
-		expect(r.html).toContain('data-theme="system"');
+		expect(r.html).toContain('data-theme="dark"');
 		expect(r.html).toContain('data-content-alignment="center"');
 	});
 

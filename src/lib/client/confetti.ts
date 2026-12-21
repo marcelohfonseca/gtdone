@@ -1,12 +1,21 @@
 // Confete de celebração: canvas fixo e efêmero, sem dependências — nasce no
 // ponto concluído e se remove sozinho. prefers-reduced-motion desliga tudo.
+import { isHue } from '#lib/hues.ts';
 
 type BurstOpts = { x?: number; y?: number; colors?: (string | null)[] };
 
 const LIFE = 1400; // ms
 
+// Canvas não resolve var(): matiz nomeada vira o valor computado do tema.
+function hueValue(color: string): string {
+	const v = getComputedStyle(document.documentElement).getPropertyValue(`--hue-${color}`).trim();
+	return v || color;
+}
+
 function palette(colors: (string | null)[] | undefined): string[] {
-	const picked = (colors ?? []).filter((c): c is string => c != null);
+	const picked = (colors ?? [])
+		.filter((c): c is string => c != null)
+		.map((c) => (isHue(c) ? hueValue(c) : c));
 	const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
 	const base = picked[0] ?? accent ?? '#2ea043';
 	// A cor do dono (ou do tema) repetida, com dourado e um claro para brilho.

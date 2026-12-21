@@ -9,6 +9,7 @@
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import { goto } from '$app/navigation';
 	import { dueInfo, formatDay } from '#lib/format.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import type { PageProps } from './$types';
 
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
@@ -20,8 +21,12 @@
 	let editing = $state(false);
 	const p = $derived(data.project);
 	const area = $derived(data.areas.find((a) => a.id === p.areaId) ?? null);
-	const areaColor = $derived(area?.color ?? null);
+	const areaColor = $derived(tintCss(area?.color));
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
+	// Rótulo do estado atual no controle segmentado (mesmos nomes do editor).
+	const stateLabel = $derived(
+		p.state === 'active' ? 'Ativo' : p.state === 'later' ? 'Depois' : p.state === 'scheduled' ? 'Agendado' : 'Algum dia'
+	);
 	// Progresso no estado fechado: concluídas ÷ concluídas + abertas, como a página de objetivo.
 	const total = $derived(p.doneCount + p.openCount);
 	const pct = $derived(total > 0 ? Math.round((p.doneCount / total) * 100) : 0);
@@ -103,8 +108,8 @@
 					<span
 						class="chip"
 						title={t('Área')}
-						style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
-						style:color={area.color ?? undefined}
+						style:background={area.color ? `color-mix(in srgb, ${tintCss(area.color)} 22%, transparent)` : undefined}
+						style:color={area.color ? tintCss(area.color) : undefined}
 					>!{area.name}</span>
 				{/if}
 				{#if due}<span class="due" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}
@@ -124,6 +129,19 @@
 			ontrash={trash}
 		/>
 	{/if}
+	<!-- Linha de status da página de objetivo, sempre visível (editando ou não): estado atual,
+	     Concluído com o mesmo prompt/celebração do checkbox, progresso e Excluir em danger. -->
+	<div class="status">
+		<div class="seg" role="radiogroup" aria-label={t('Status')}>
+			<button type="button" role="radio" aria-checked={true} class:on={true}>{t(stateLabel)}</button>
+			<button type="button" role="radio" aria-checked={false} onclick={complete}>{t('Concluído')}</button>
+		</div>
+		{#if total > 0}
+			<ProgressBar done={p.doneCount} {total} label={t('Progresso')} tint={areaColor} />
+			<span class="muted small">{pct}%</span>
+		{/if}
+		<button class="ghost danger" onclick={trash}>{t('Excluir')}</button>
+	</div>
 	{#if error}<p class="error">{t.msg(error)}</p>{/if}
 	{#if p.stalled}<p class="warn">{t('Projeto ativo sem próxima ação — defina a próxima ação abaixo.')}</p>{/if}
 	{#if p.executionMode === 'sequential' && !editing}<p class="muted note">{t('Execução sequencial: só a primeira ação aberta fica disponível em Próximas.')}</p>{/if}
@@ -174,7 +192,7 @@
 	emptyText={t('Nenhuma ação neste projeto.')}
 	searchWithin={t('Buscar no projeto…')}
 	groupBy="state"
-	limitPerGroup={10}
+	limitPerGroup={Number(prefs().projectGroupLimit)}
 />
 
 <style>
@@ -290,6 +308,16 @@
 	.seg button:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
+	}
+	/* Botões da linha (Excluir, Restaurar…) na mesma altura e proporção da caixa segmentada. */
+	.status .seg,
+	.status button.ghost {
+		height: 1.85rem;
+		box-sizing: border-box;
+	}
+	.status button.ghost {
+		font-size: 0.85rem;
+		padding: 0.2rem 0.6rem;
 	}
 	.status :global(.progress) {
 		flex: none;

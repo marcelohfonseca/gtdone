@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import PropIcon from './PropIcon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 
 	let {
 		form = $bindable(),
@@ -22,7 +23,7 @@
 	const t = useT();
 </script>
 
-<form class="editor" bind:this={form} {onsubmit} style:--area={areaColor}>
+<form class="editor" bind:this={form} {onsubmit} style:--area={tintCss(areaColor)}>
 	<button type="button" class="iconbtn" aria-label={t('Fechar')} onclick={onclose}><PropIcon name="close" /></button>
 	<div class="cols">
 		<div class="main">{@render main()}</div>

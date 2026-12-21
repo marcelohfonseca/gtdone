@@ -55,8 +55,9 @@ export function seedSampleData(db: DatabaseSync, today = startOfTodayUtc()): num
 		};
 		const contact = (name: string) => createNamed(db, 'contacts', name);
 
-		const trabalho = area('Trabalho', '#2e74de');
-		const pessoal = area('Pessoal', '#1b7f5c');
+		// Matizes nomeadas: cada tema traduz no seu tom (var(--hue-<nome>)).
+		const trabalho = area('Trabalho', 'blue');
+		const pessoal = area('Pessoal', 'green');
 		const marina = contact('Marina Duarte');
 		const rafael = contact('Rafael Costa');
 		const cliente = contact('Ana Beatriz Ramos');

@@ -2,6 +2,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import Icon from '#lib/components/Icon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
+	import { HUES, HUE_LABEL, isHue, tintCss } from '#lib/hues.ts';
 
 	type Entry = { id: number; name: string; color?: string | null };
 	type Kind = 'areas' | 'contacts' | 'tags';
@@ -19,14 +20,9 @@
 		['contacts', 'Contatos'],
 		['tags', 'Contextos']
 	];
-	const COLORS: [string, string][] = [
-		['#e5484d', 'vermelho'],
-		['#f76b15', 'laranja'],
-		['#f5b700', 'amarelo'],
-		['#30a46c', 'verde'],
-		['#3e63dd', 'azul'],
-		['#8e4ec6', 'roxo']
-	];
+	// Matizes nomeadas: o seletor mostra o tom do tema atual (var(--hue-…)), e cada
+	// tema traduz a escolha no seu próprio equilíbrio; hex personalizado segue livre.
+	const COLORS: [string, string][] = HUES.map((h) => [h, HUE_LABEL[h]]);
 	const ADD: Record<Kind, string> = { areas: 'Nova área…', contacts: 'Novo contato…', tags: 'Nova tag' };
 
 	// svelte-ignore state_referenced_locally
@@ -56,7 +52,7 @@
 	function color(e: Entry, value: string) {
 		void run('color', { id: e.id, color: value });
 	}
-	const isCustom = (e: Entry) => !!e.color && !COLORS.some(([c]) => c === e.color);
+	const isCustom = (e: Entry) => !!e.color && !isHue(e.color);
 </script>
 
 <svelte:window onclick={(ev) => { if (openId !== null && !(ev.target as HTMLElement).closest('.row-menu')) openId = null; }} />
@@ -74,7 +70,7 @@
 <ul>
 	{#each entries as e (e.id)}
 		<li>
-			<span class="icon" style:color={e.color ?? undefined} class:square={tab === 'areas'} style:background={tab === 'areas' ? (e.color ?? 'var(--border)') : undefined}>
+			<span class="icon" style:color={tintCss(e.color) ?? undefined} class:square={tab === 'areas'} style:background={tab === 'areas' ? (tintCss(e.color) ?? 'var(--border)') : undefined}>
 				{#if tab === 'contacts'}<Icon name="user" size={15} />{:else if tab === 'tags'}<Icon name="tag" size={15} />{/if}
 			</span>
 			<span class="name">{e.name}</span>
@@ -94,7 +90,7 @@
 						<button role="menuitem" onclick={() => color(e, '')}><span class="check">{!e.color ? '✓' : ''}</span>{t('nenhuma')}</button>
 						{#each COLORS as [c, label] (c)}
 							<button role="menuitem" onclick={() => color(e, c)}>
-								<span class="check">{e.color === c ? '✓' : ''}</span><i style:background={c}></i>{t(label)}
+								<span class="check">{e.color === c ? '✓' : ''}</span><i style:background={tintCss(c)}></i>{t(label)}
 							</button>
 						{/each}
 						<label class="custom">

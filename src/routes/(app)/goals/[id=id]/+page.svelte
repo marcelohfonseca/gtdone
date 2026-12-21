@@ -5,9 +5,10 @@
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import GoalEditor from '#lib/components/GoalEditor.svelte';
 	import Cover from '#lib/components/Cover.svelte';
-	import ItemRow from '#lib/components/ItemRow.svelte';
+	import ItemList from '#lib/components/ItemList.svelte';
 	import ProjectRow from '#lib/components/ProjectRow.svelte';
 	import { dueInfo } from '#lib/format.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
 
@@ -82,7 +83,7 @@
 <Cover url={coverUrl} hasCover={data.cover != null} onupload={uploadCover} onremove={removeCover} />
 
 {#if !editing}
-	<div class="phead" style:--area={area?.color ?? null}>
+	<div class="phead" style:--area={tintCss(area?.color) ?? null}>
 		<h1 class="titlerow">
 			<input
 				type="checkbox"
@@ -94,8 +95,8 @@
 			{#if area}
 				<span
 					class="chip"
-					style:background={area.color ? `color-mix(in srgb, ${area.color} 22%, transparent)` : undefined}
-					style:color={area.color ?? undefined}
+					style:background={area.color ? `color-mix(in srgb, ${tintCss(area.color)} 22%, transparent)` : undefined}
+					style:color={area.color ? tintCss(area.color) : undefined}
 				>!{area.name}</span>
 			{/if}
 			{#if due}<span class="due" class:late={due.late}>{t('Prazo')}: {due.text}</span>{/if}
@@ -154,24 +155,26 @@
 	</select>
 </div>
 {#if data.linkedItems.length}
-	<div class="linked">
-		{#each data.linkedItems as i (i.id)}
-			<ItemRow
-				item={i}
-				today={data.today}
-				projects={data.projects}
-				areas={data.areas}
-				contacts={data.contacts}
-				tags={data.tags}
-			>
-				{#snippet trailing()}
-					<button class="unlink" aria-label={t('Desvincular')} title={t('Desvincular')} onclick={() => link('item', String(i.id), 'unlink')}>
-						<Icon name="close" size={14} />
-					</button>
-				{/snippet}
-			</ItemRow>
-		{/each}
-	</div>
+	<!-- Mesma exibição da página de um projeto: agrupada por estado (Próximas, Depois…),
+	     com o limite por grupo das preferências e o desvincular no fim de cada linha. -->
+	<ItemList
+		items={data.linkedItems}
+		today={data.today}
+		projects={data.projects}
+		areas={data.areas}
+		contacts={data.contacts}
+		tags={data.tags}
+		groupBy="state"
+		limitPerGroup={Number(prefs().projectGroupLimit)}
+		searchWithin={t('Buscar no objetivo…')}
+		emptyText={t('Nenhuma ação vinculada.')}
+	>
+		{#snippet rowTrailing(i)}
+			<button class="unlink" aria-label={t('Desvincular')} title={t('Desvincular')} onclick={() => link('item', String(i.id), 'unlink')}>
+				<Icon name="close" size={14} />
+			</button>
+		{/snippet}
+	</ItemList>
 {:else}
 	<p class="empty-line">{t('Nenhuma ação vinculada.')}</p>
 {/if}
@@ -272,6 +275,16 @@
 	.seg button:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 1px;
+	}
+	/* Botões da linha (Excluir) na mesma altura e proporção da caixa segmentada. */
+	.status .seg,
+	.status button.ghost {
+		height: 1.85rem;
+		box-sizing: border-box;
+	}
+	.status button.ghost {
+		font-size: 0.85rem;
+		padding: 0.2rem 0.6rem;
 	}
 	.status progress {
 		flex: none;

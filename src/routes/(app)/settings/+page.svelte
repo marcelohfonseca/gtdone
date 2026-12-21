@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
+	import MenuSelect from '#lib/components/MenuSelect.svelte';
 	import { playCompleteSound } from '#lib/client/sounds.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { ACCENTS, type PrefKey } from '#lib/gtd/preferences.ts';
@@ -13,16 +14,22 @@
 
 	type Field = { key: PrefKey; label: string; hint?: string; options: [string, string][] };
 
-	function applyNow(el: HTMLInputElement | HTMLSelectElement) {
+	function applyPref(name: string, value: string) {
 		const root = document.documentElement;
-		if (el.name === 'density') root.dataset.density = el.value;
+		if (name === 'density') root.dataset.density = value;
 		// Kebab-case para casar com o atributo renderizado pelo hooks.server.
-		else if (el.name === 'contentAlignment') root.setAttribute('data-content-alignment', el.value);
-		else if (el.name === 'accent') root.dataset.accent = el.value;
-		else if (el.name === 'theme') root.dataset.theme = el.value;
-		else if (el.name === 'lang') root.lang = el.value;
+		else if (name === 'contentAlignment') root.setAttribute('data-content-alignment', value);
+		else if (name === 'accent') root.dataset.accent = value;
+		else if (name === 'theme') root.dataset.theme = value;
+		else if (name === 'lang') root.lang = value;
 		// Prévia: mudar o som da celebração já o toca, sem precisar concluir nada.
-		else if (el.name === 'completeSound' && el.value !== 'off') playCompleteSound(el.value);
+		else if (name === 'completeSound' && value !== 'off') playCompleteSound(value);
+	}
+
+	// Escolha num MenuSelect: aplica ao vivo e persiste (o input oculto já vem atualizado).
+	function pick(key: PrefKey, value: string) {
+		applyPref(key, value);
+		formEl?.requestSubmit();
 	}
 
 	const ACCENT_LABEL: Record<string, string> = {
@@ -37,12 +44,44 @@
 		gray: 'Cinza'
 	};
 
+	// Amostras fiéis de cada tema (fundo + matiz verde): prévia sem sair do painel.
+	// "Sistema" mostra claro/escuro divididos.
+	const THEME_PREVIEW: Record<string, [string, string]> = {
+		system: ['linear-gradient(135deg, #f6f7f9 50%, #15171c 50%)', 'transparent'],
+		light: ['#f6f7f9', '#1b7f5c'],
+		dark: ['#15171c', '#4fb98a'],
+		'catppuccin-latte': ['#eff1f5', '#40a02f'],
+		'catppuccin-frappe': ['#303446', '#a6d189'],
+		'catppuccin-macchiato': ['#24273a', '#a6da95'],
+		'catppuccin-mocha': ['#1e1e2e', '#a6e3a1'],
+		dracula: ['#282a36', '#50fa7b'],
+		'tokyo-night': ['#1a1b26', '#9ece6a'],
+		'tokyo-night-storm': ['#24283b', '#7aa2f7'],
+		'tokyo-night-day': ['#e1e2e7', '#2e7de0']
+	};
+
 	const TABS: { id: string; label: string; fields: Field[] }[] = [
 		{
 			id: 'appearance',
 			label: 'Aparência',
 			fields: [
-				{ key: 'theme', label: 'Tema', options: [['system', 'Seguir o sistema'], ['light', 'Claro'], ['dark', 'Escuro']] },
+				{
+					key: 'theme',
+					label: 'Tema',
+					options: [
+						['system', 'Seguir o sistema'],
+						['light', 'Claro'],
+						['dark', 'Escuro'],
+						['catppuccin-latte', 'Catppuccin Latte'],
+						['catppuccin-frappe', 'Catppuccin Frappé'],
+						['catppuccin-macchiato', 'Catppuccin Macchiato'],
+						['catppuccin-mocha', 'Catppuccin Mocha'],
+						['dracula', 'Dracula'],
+						['tokyo-night', 'Tokyo Night'],
+						['tokyo-night-storm', 'Tokyo Night Storm'],
+						['tokyo-night-day', 'Tokyo Night Day']
+					]
+				},
 				{ key: 'density', label: 'Densidade', options: [['normal', 'Normal'], ['compact', 'Compacta']] },
 				{ key: 'contentAlignment', label: 'Alinhamento do conteúdo', options: [['center', 'Centralizado'], ['left', 'Alinhado à esquerda']] }
 			]
@@ -84,7 +123,31 @@
 				{ key: 'later', label: 'Depois', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'waiting', label: 'Aguardando', options: [['on', 'Ativar'], ['off', 'Desativar']] },
 				{ key: 'calendar', label: 'Calendário', options: [['on', 'Ativar'], ['off', 'Desativar']] },
-				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] }
+				{ key: 'kanban', label: 'Kanban', hint: 'Desativar só oculta o menu; os quadros criados são mantidos.', options: [['on', 'Ativar'], ['off', 'Desativar']] },
+				{
+					key: 'listGroupLimit',
+					label: 'Itens por grupo nas listas',
+					hint: 'Máximo de ações exibidas por grupo antes de "Mostrar mais".',
+					options: [
+						['3', '3 (padrão)'],
+						['5', '5'],
+						['10', '10'],
+						['15', '15'],
+						['0', 'Sem limite']
+					]
+				},
+				{
+					key: 'projectGroupLimit',
+					label: 'Itens por grupo em projetos e objetivos',
+					hint: 'Máximo de ações por grupo na página de um projeto ou objetivo.',
+					options: [
+						['3', '3 (padrão)'],
+						['5', '5'],
+						['10', '10'],
+						['15', '15'],
+						['0', 'Sem limite']
+					]
+				}
 			]
 		},
 		{
@@ -275,7 +338,7 @@
 		</div>
 	{/if}
 
-	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
+	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { const el = e.target as HTMLInputElement; applyPref(el.name, el.value); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
 		{#each TABS as tb (tb.id)}
 			<section hidden={tab !== tb.id}>
 				{#if tb.id === 'appearance'}
@@ -290,13 +353,27 @@
 					</fieldset>
 				{/if}
 				{#each tb.fields as f (f.key)}
-					<label class="field">
-						<span>{t(f.label)}</span>
-						<select name={f.key} value={prefs()[f.key]}>
-							{#each f.options as [v, text] (v)}<option value={v}>{t(text)}</option>{/each}
-						</select>
-						{#if f.hint}<small>{t(f.hint)}</small>{/if}
-					</label>
+					{#if f.key === 'theme'}
+						<!-- Tema em grupo de pílulas (radios): as setas percorrem as opções e CADA passo
+						     dispara change (nativo em radiogroups), aplica ao vivo e persiste — um select
+						     nativo não dispara nada enquanto o dropdown está aberto. -->
+						<fieldset class="themes" role="radiogroup" aria-label={t(f.label)}>
+							<legend>{t(f.label)}</legend>
+							{#each f.options as [v, text] (v)}
+								<label class="pill" title={t(text)}>
+									<input type="radio" name="theme" value={v} checked={prefs().theme === v} />
+									<span class="prev" style:background={THEME_PREVIEW[v][0]}><i style:background={THEME_PREVIEW[v][1]}></i></span>
+									<span class="txt">{t(text)}</span>
+								</label>
+							{/each}
+						</fieldset>
+					{:else}
+						<div class="field">
+							<span>{t(f.label)}</span>
+							<MenuSelect name={f.key} label={f.label} value={prefs()[f.key]} options={f.options} onpick={(v) => pick(f.key, v)} />
+							{#if f.hint}<small>{t(f.hint)}</small>{/if}
+						</div>
+					{/if}
 				{/each}
 				{#if tb.id === 'lists'}
 					<small>{t('Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.')}</small>
@@ -377,6 +454,58 @@
 	}
 	.accents legend {
 		margin-bottom: 0.4rem;
+	}
+	/* Tema: pílulas com amostra fiel (fundo + matiz verde); setas do radiogroup aplicam ao vivo. */
+	.themes {
+		border: none;
+		padding: 0;
+		margin: 0;
+		display: flex;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+	.themes legend {
+		margin-bottom: 0.4rem;
+	}
+	.pill {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		padding: 0.22rem 0.65rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
+		cursor: pointer;
+		font-size: 0.85rem;
+		color: var(--text);
+	}
+	.pill input {
+		position: absolute;
+		opacity: 0;
+	}
+	.pill:has(input:checked) {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+	.pill:has(input:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+	.prev {
+		flex: none;
+		width: 1.15rem;
+		height: 1.15rem;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent);
+	}
+	.prev i {
+		width: 0.45rem;
+		height: 0.45rem;
+		border-radius: 50%;
 	}
 	.swatch input {
 		position: absolute;

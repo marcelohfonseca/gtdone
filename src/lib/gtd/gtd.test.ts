@@ -59,6 +59,29 @@ describe('migração v3', () => {
 	});
 });
 
+describe('migração v18', () => {
+	it('converte as cores fixas do seletor antigo em matizes nomeadas; hex personalizado fica', () => {
+		const db = new DatabaseSync(':memory:');
+		db.exec('PRAGMA foreign_keys = ON;');
+		runMigrations(db, 17);
+		const now = Date.now();
+		const insArea = db.prepare('INSERT INTO areas (name, color, position, created_at, updated_at) VALUES (?, ?, 0, ?, ?)');
+		insArea.run('Azul', '#3e63dd', now, now);
+		insArea.run('Vermelho', '#e5484d', now, now);
+		insArea.run('Personal', '#123456', now, now);
+		db.prepare('INSERT INTO tags (name, color, created_at, updated_at) VALUES (?, ?, ?, ?)').run('t', '#8e4ec6', now, now);
+		db.prepare('INSERT INTO contacts (name, color, created_at, updated_at) VALUES (?, ?, ?, ?)').run('c', '#30a46c', now, now);
+		runMigrations(db);
+		expect(db.prepare('SELECT name, color FROM areas ORDER BY id').all()).toEqual([
+			{ name: 'Azul', color: 'blue' },
+			{ name: 'Vermelho', color: 'red' },
+			{ name: 'Personal', color: '#123456' }
+		]);
+		expect(db.prepare('SELECT color FROM tags').get()).toEqual({ color: 'purple' });
+		expect(db.prepare('SELECT color FROM contacts').get()).toEqual({ color: 'green' });
+	});
+});
+
 describe('itens', () => {
 	it('captura na caixa de entrada e move entre listas', () => {
 		const db = memDb();
@@ -539,7 +562,7 @@ describe('fase 5', () => {
 
 	it('preferências: padrões, validação e área sem atribuição', () => {
 		const db = memDb();
-		expect(loadPreferences(db).theme).toBe('system');
+		expect(loadPreferences(db).theme).toBe('dark');
 		expect(loadPreferences(db).contentAlignment).toBe('center');
 		expect(loadPreferences(db).completeSound).toBe('off');
 		expect(loadPreferences(db).completeConfetti).toBe('off');

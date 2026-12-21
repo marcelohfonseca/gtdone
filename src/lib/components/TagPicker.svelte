@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import { useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 
 	type Entry = { id: number; name: string; color?: string | null };
 	type Kind = 'areas' | 'contacts' | 'tags';
@@ -102,7 +103,7 @@
 		{#each s.items as e (`${s.kind}:${e.name}`)}
 			{@const on = isSelected(s.kind, e.name)}
 			<button type="button" role="option" aria-selected={on} class="opt" onclick={() => toggle(s.kind, e.name)}>
-				<span class="dot" class:sq={s.kind === 'areas'} class:ring={s.kind === 'contacts'} style:--c={e.color}></span>
+				<span class="dot" class:sq={s.kind === 'areas'} class:ring={s.kind === 'contacts'} style:--c={tintCss(e.color)}></span>
 				<span>{e.name}</span>
 				{#if on}<span class="chk" aria-hidden="true">✓</span>{/if}
 			</button>

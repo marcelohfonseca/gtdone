@@ -2,6 +2,7 @@
 	import { postAction } from '#lib/client/actions.ts';
 	import { celebrate } from '#lib/client/celebrate.ts';
 	import type { Item } from '#lib/gtd/items.ts';
+	import type { Snippet } from 'svelte';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { LIST_META, STATE_LISTS } from '#lib/gtd/core.ts';
 	import { scheduleBucket } from '#lib/calendar.ts';
@@ -26,6 +27,7 @@
 		showArea = true,
 		showProject,
 		searchWithin,
+		rowTrailing,
 		emptyText
 	}: {
 		items: Item[];
@@ -37,13 +39,15 @@
 		// Categorias de Algum dia (para o agrupamento por categoria).
 		somedayCategories?: { id: number; name: string }[];
 		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory';
-		// Em grupos de projeto, estado, contexto, tempo ou energia, limita cada grupo até o usuário expandir (0 = sem limite).
+		// Em qualquer agrupamento (exceto 'none'), limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
 		// Chip de projeto na linha: default segue o agrupamento (redundante quando agrupado por projeto).
 		showProject?: boolean;
 		// Placeholder da busca local (ex.: "Buscar no projeto…"); filtra título e notas no cliente.
 		searchWithin?: string;
+		// Ação extra no fim de cada linha (ex.: desvincular na página de um objetivo).
+		rowTrailing?: Snippet<[Item]>;
 		// Projetos someday tecidos nos grupos de Área/Categoria (página Algum dia); `cover` (updated_at) vira ?v= da capa.
 		weaveProjects?: (Project & { cover?: number | string | null })[];
 		emptyText: string;
@@ -193,9 +197,17 @@
 	let arg = $state('next');
 	let dragId: number | null = null;
 	let expanded = $state<string[]>([]);
-	const limitedGrouping = $derived(
-		limitPerGroup > 0 && ['project', 'state', 'context', 'time', 'energy'].includes(groupBy)
-	);
+	const limitedGrouping = $derived(limitPerGroup > 0 && groupBy !== 'none');
+	// Grupos com itens além do limite (os que têm "Mostrar mais") — base do recolher/expandir tudo.
+	const overflowKeys = $derived(groups.filter((g) => g.items.length > limitPerGroup).map((g) => g.key));
+
+	function expandAll() {
+		expanded = [...new Set([...expanded, ...overflowKeys])];
+	}
+
+	function collapseAll() {
+		expanded = [];
+	}
 
 	function visible(group: Group): Item[] {
 		return limitedGrouping && !expanded.includes(group.key) ? group.items.slice(0, limitPerGroup) : group.items;
@@ -270,15 +282,37 @@
 				</label>
 			{/if}
 			<span class="status muted" role="status">{copied}</span>
-			<button class="tool" title={t('Selecionar')} aria-label={t('Selecionar')} onclick={() => (selecting = true)}>
-				<Icon name="select" size={16} />
-			</button>
-			<button class="tool" title={t('Copiar')} aria-label={t('Copiar')} onclick={copy}>
-				<Icon name={copied && copyOk ? 'check' : 'copy'} size={16} />
-			</button>
-			<button class="tool" title={t('Imprimir')} aria-label={t('Imprimir')} onclick={() => window.print()}>
-				<Icon name="print" size={16} />
-			</button>
+			<div class="tools">
+				<button class="tool" title={t('Selecionar')} aria-label={t('Selecionar')} onclick={() => (selecting = true)}>
+					<Icon name="select" size={16} />
+				</button>
+				<button class="tool" title={t('Copiar')} aria-label={t('Copiar')} onclick={copy}>
+					<Icon name={copied && copyOk ? 'check' : 'copy'} size={16} />
+				</button>
+				<button class="tool" title={t('Imprimir')} aria-label={t('Imprimir')} onclick={() => window.print()}>
+					<Icon name="print" size={16} />
+				</button>
+				{#if limitedGrouping}
+					<button
+						class="tool"
+						title={t('Recolher todos')}
+						aria-label={t('Recolher todos')}
+						onclick={collapseAll}
+						disabled={expanded.length === 0}
+					>
+						<Icon name="collapse-all" size={16} />
+					</button>
+					<button
+						class="tool"
+						title={t('Expandir todos')}
+						aria-label={t('Expandir todos')}
+						onclick={expandAll}
+						disabled={!overflowKeys.some((k) => !expanded.includes(k))}
+					>
+						<Icon name="expand-all" size={16} />
+					</button>
+				{/if}
+			</div>
 		{:else}
 			<button class="tool" title={t('Cancelar seleção')} aria-label={t('Cancelar seleção')} onclick={() => ((selecting = false), (selected = []))}>
 				<Icon name="close" size={16} />
@@ -389,7 +423,11 @@
 					showArea={showArea}
 					{selecting}
 					onmove={(id, dir) => step(group, id, dir)}
-				/>
+				>
+					{#snippet trailing()}
+						{#if rowTrailing}{@render rowTrailing(item)}{/if}
+					{/snippet}
+				</ItemRow>
 				</div>
 			</div>
 		{/each}
@@ -422,30 +460,47 @@
 	.status {
 		margin-right: 0.35rem;
 	}
-	/* Busca local: alinhada à esquerda, empurra os botões para a direita; sublinhada como a entrada rápida. */
+	/* Busca local em pílula, na linguagem dos controles do cabeçalho; empurra as ferramentas para a direita. */
 	.within {
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
 		margin-right: auto;
+		height: calc(2rem + 6px);
+		box-sizing: border-box;
+		padding: 0 0.15rem 0 0.7rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
 		color: var(--muted);
 	}
+	.within:focus-within {
+		border-color: var(--accent);
+	}
 	.within input {
-		width: 13rem;
+		width: 12rem;
 		max-width: 45vw;
 		border: none;
-		border-bottom: 1px solid var(--border);
-		border-radius: 0;
 		background: transparent;
-		padding: 0.2rem 0.15rem;
+		padding: 0.2rem 0;
 		font-size: 0.85rem;
+		color: var(--text);
 	}
 	.within input:focus {
-		border-bottom-color: var(--accent);
 		outline: none;
 	}
 	.within input::-webkit-search-cancel-button {
 		-webkit-appearance: none;
+	}
+	/* Ferramentas agrupadas em pílula (Selecionar, Copiar, Imprimir, Recolher/Expandir todos). */
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 1px;
+		padding: 2px;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		background: var(--surface);
 	}
 	.tool {
 		display: inline-grid;
@@ -455,13 +510,21 @@
 		padding: 0;
 		background: none;
 		border: 0;
-		border-radius: 0.4rem;
+		border-radius: 999px;
 		color: var(--muted);
 		cursor: pointer;
 	}
 	.tool:hover {
 		background: var(--surface-2);
 		color: var(--text);
+	}
+	.tool:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	.tool:disabled:hover {
+		background: none;
+		color: var(--muted);
 	}
 	.tool:focus-visible {
 		outline: 2px solid var(--accent);

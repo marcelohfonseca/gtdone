@@ -11,6 +11,7 @@
 	import Composer from '#lib/components/Composer.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import { providePrefs } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 	import { GO_KEYS, SHORTCUTS } from '#lib/shortcuts.ts';
 	import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '#lib/sidebar.ts';
 	import ManageTags from '#lib/components/ManageTags.svelte';
@@ -159,9 +160,11 @@
 		tagsCollapsed = !tagsCollapsed;
 		localStorage.setItem('gtdone.tagsCollapsed', tagsCollapsed ? '1' : '0');
 	}
-	const currentAreaColor = $derived(data.areas.find((a) => a.id === data.filter.area)?.color ?? null);
+	const currentAreaColor = $derived(tintCss(data.areas.find((a) => a.id === data.filter.area)?.color));
 	// Cor da área por id, para tintar o ícone de projetos/objetivos na barra lateral.
-	const areaColors = $derived(new Map(data.areas.filter((a) => a.color).map((a) => [a.id, a.color as string])));
+	const areaColors = $derived(
+		new Map(data.areas.filter((a) => a.color).map((a) => [a.id, tintCss(a.color) as string]))
+	);
 	const sidebarProjects = $derived(
 		data.sidebarProjects.filter((p) => data.prefs.sequentialSidebar === 'on' || !p.sequential)
 	);
@@ -187,6 +190,16 @@
 		const el = e.target as HTMLElement;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		if (el.closest('input, textarea, select, dialog, [contenteditable]')) return;
+		if (e.key === 'Escape') {
+			help = false;
+			newMenu = false;
+			areaMenu = false;
+			settingsMenu = false;
+			return;
+		}
+		// Algum menu/popup aberto (cabeçalho ou página, como os das Preferências):
+		// as teclas não viram atalhos enquanto ele estiver na tela.
+		if (document.querySelector('[role="menu"]')) return;
 		if (e.key === '/') {
 			e.preventDefault();
 			searchInput?.focus();
@@ -201,12 +214,6 @@
 			e.preventDefault();
 			toggleSidebar();
 			return;
-		}
-		if (e.key === 'Escape') {
-			help = false;
-			newMenu = false;
-			areaMenu = false;
-			settingsMenu = false;
 		}
 		if (GO_KEYS[e.key] && !(GO_KEYS[e.key] === '/reference' && data.prefs.reference === 'hide')) {
 			e.preventDefault();
@@ -479,6 +486,7 @@
 							{@const tint = p.areaId != null ? (areaColors.get(p.areaId) ?? null) : null}
 							<a
 								href={`/projects/${p.id}`}
+								class="dense"
 								class:active={path === `/projects/${p.id}`}
 								class:tinted={tint}
 								style:--tint={tint}
@@ -498,7 +506,7 @@
 							{#each data.inactiveProjects as p (p.id)}
 								{@const tint = p.areaId != null ? (areaColors.get(p.areaId) ?? null) : null}
 								<a
-									class="inactive"
+									class="inactive dense"
 									href={`/projects/${p.id}`}
 									class:active={path === `/projects/${p.id}`}
 									class:tinted={tint}
@@ -530,6 +538,7 @@
 							{@const tint = g.areaId != null ? (areaColors.get(g.areaId) ?? null) : null}
 							<a
 								href={`/goals/${g.id}`}
+								class="dense"
 								class:active={path === `/goals/${g.id}`}
 								class:tinted={tint}
 								style:--tint={tint}
@@ -557,7 +566,7 @@
 								<a
 									class="tag"
 									class:tinted={t.color}
-									style:--tint={t.color}
+									style:--tint={tintCss(t.color) ?? undefined}
 									class:active={data.filter.tagId === t.id}
 									href={tagHref(t.id)}>#{t.name}</a
 								>
@@ -614,7 +623,7 @@
 						</button>
 						{#each data.areas as a (a.id)}
 							<button role="menuitem" class:on={data.filter.area === a.id} onclick={() => pickArea(String(a.id))}>
-								<span class="opt"><span class="dot" style:background={a.color ?? 'var(--muted)'} aria-hidden="true"></span>{a.name}</span>
+								<span class="opt"><span class="dot" style:background={tintCss(a.color) ?? 'var(--muted)'} aria-hidden="true"></span>{a.name}</span>
 								{#if data.filter.area === a.id}<span class="chk" aria-hidden="true">✓</span>{/if}
 							</button>
 						{/each}
@@ -980,6 +989,12 @@
 	}
 	nav a:hover {
 		background: var(--surface-2);
+	}
+	/* Itens das listas de Projetos/Objetivos da sidebar: um pouco mais compactos
+	   que os links das listas principais — só o espaçamento entre eles muda. */
+	nav a.dense {
+		min-height: 1.85rem;
+		padding-block: 0.2rem;
 	}
 	nav :global(a.drop-over) {
 		outline: 2px dashed var(--accent);

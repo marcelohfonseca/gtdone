@@ -8,6 +8,7 @@
 	import DuePopover from './DuePopover.svelte';
 	import { createDirty, createEditorUi } from './editor-ui.svelte.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
+	import { tintCss } from '#lib/hues.ts';
 
 	const t = useT();
 	const prefs = usePrefs();
@@ -85,7 +86,7 @@
 			</button>
 			{#each areas as a (a.id)}
 				<button type="button" role="option" class="opt" aria-selected={areaId === String(a.id)} onclick={() => { areaId = String(a.id); ui.closePanel(); }}>
-					<span class="dot sq" style:--c={a.color}></span>{a.name}{#if areaId === String(a.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
+					<span class="dot sq" style:--c={tintCss(a.color)}></span>{a.name}{#if areaId === String(a.id)}<span class="chk" aria-hidden="true">✓</span>{/if}
 				</button>
 			{/each}
 		</div>
