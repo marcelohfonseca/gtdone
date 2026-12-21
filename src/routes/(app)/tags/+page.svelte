@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
+	import SearchPill from '#lib/components/SearchPill.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import type { IconName } from '#lib/icons.ts';
 	import type { NamedKind } from '#lib/gtd/organize.ts';
@@ -65,16 +66,7 @@
 				<span class="stat"><strong>{s.total}</strong> {t(s.label).toLocaleLowerCase()}</span>
 			{/each}
 		</div>
-		<label class="within">
-			<Icon name="search" size={15} />
-			<input
-				type="search"
-				bind:value={query}
-				placeholder={t('Filtrar tags…')}
-				aria-label={t('Filtrar tags…')}
-				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
-			/>
-		</label>
+		<SearchPill bind:value={query} placeholder="Filtrar tags…" />
 	</div>
 {/if}
 
@@ -157,30 +149,6 @@
 	}
 	.stat strong {
 		color: var(--text);
-	}
-	/* Busca no mesmo padrão das outras páginas: ícone, sublinhada, Esc limpa. */
-	.within {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		color: var(--muted);
-	}
-	.within input {
-		width: 13rem;
-		max-width: 45vw;
-		border: none;
-		border-bottom: 1px solid var(--border);
-		border-radius: 0;
-		background: transparent;
-		padding: 0.2rem 0.15rem;
-		font-size: 0.85rem;
-	}
-	.within input:focus {
-		border-bottom-color: var(--accent);
-		outline: none;
-	}
-	.within input::-webkit-search-cancel-button {
-		-webkit-appearance: none;
 	}
 	h3.section {
 		display: flex;

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '#lib/components/Icon.svelte';
 	import MenuSelect from '#lib/components/MenuSelect.svelte';
+	import SearchPill from '#lib/components/SearchPill.svelte';
 	import { postAction } from '#lib/client/actions.ts';
 	import { useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -155,16 +156,7 @@
 		{#if chips.length > 1}
 			<button type="button" class="link" onclick={clearAll}>{t('Limpar')}</button>
 		{/if}
-		<label class="within">
-			<Icon name="search" size={15} />
-			<input
-				type="search"
-				bind:value={query}
-				placeholder={t('Buscar quadros…')}
-				aria-label={t('Buscar quadros…')}
-				onkeydown={(e) => e.key === 'Escape' && ((query = ''), e.currentTarget.blur())}
-			/>
-		</label>
+		<SearchPill bind:value={query} placeholder="Buscar quadros…" />
 	</div>
 {/if}
 
@@ -369,37 +361,9 @@
 	.link:hover {
 		color: var(--text);
 	}
-	/* Busca local em pílula, o mesmo padrão das listas (ItemList). */
-	.within {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
+	/* Busca em pílula (SearchPill) empurrada para a direita da fileira. */
+	.filters :global(.within) {
 		margin-left: auto;
-		height: calc(2rem + 6px);
-		box-sizing: border-box;
-		padding: 0 0.15rem 0 0.7rem;
-		border: 1px solid var(--border);
-		border-radius: 999px;
-		background: var(--surface);
-		color: var(--muted);
-	}
-	.within:focus-within {
-		border-color: var(--accent);
-	}
-	.within input {
-		width: 12rem;
-		max-width: 45vw;
-		border: none;
-		background: transparent;
-		padding: 0.2rem 0;
-		font-size: 0.85rem;
-		color: var(--text);
-	}
-	.within input:focus {
-		outline: none;
-	}
-	.within input::-webkit-search-cancel-button {
-		-webkit-appearance: none;
 	}
 
 	/* Cartões de quadro na linguagem de ProjectRow/GoalRow: tile, nome, fatos, seta. */
