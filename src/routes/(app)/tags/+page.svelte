@@ -80,7 +80,9 @@
 		<Icon name={s.icon} size={15} />
 		{t(s.label)}
 		<span class="n">{needle ? `${s.entries.length}/${s.total}` : s.total}</span>
-		<a class="manage" href={`/manage/${s.key}`}>{t('Gerenciar')}</a>
+		<a class="manage" href={`/manage/${s.key}`}>
+			<Icon name="sliders" size={14} />{t('Gerenciar')}
+		</a>
 	</h3>
 	<div class="grid">
 		{#each s.entries as e (e.id)}
@@ -188,16 +190,31 @@
 		background: var(--surface-2);
 		letter-spacing: 0;
 	}
+	/* Atalho de gestão como botão ghost: mesma altura/proporção dos botões
+	   de status das páginas de projeto/objetivo (fora do caixa alta do h3). */
 	.manage {
 		margin-left: auto;
-		font-size: 0.78rem;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		height: 1.85rem;
+		padding: 0 0.65rem;
+		border: 1px solid var(--border);
+		border-radius: 0.4rem;
+		font-size: 0.85rem;
 		font-weight: 400;
 		letter-spacing: 0;
 		text-transform: none;
 		color: var(--muted);
+		text-decoration: none;
 	}
 	.manage:hover {
 		color: var(--text);
+		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
+	}
+	.manage:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 1px;
 	}
 	.grid {
 		display: grid;

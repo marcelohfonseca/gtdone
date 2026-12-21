@@ -41,7 +41,7 @@
 		tags: Named[];
 		// Categorias de Algum dia (para o agrupamento por categoria).
 		somedayCategories?: { id: number; name: string }[];
-		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory' | 'completed' | 'trashed';
+		groupBy?: 'none' | 'project' | 'contact' | 'focus' | 'state' | 'schedule' | 'context' | 'time' | 'energy' | 'area' | 'somedayCategory' | 'completed' | 'trashed' | 'created';
 		// Em qualquer agrupamento (exceto 'none'), limita cada grupo até o usuário expandir (0 = sem limite).
 		limitPerGroup?: number;
 		showArea?: boolean;
@@ -72,10 +72,10 @@
 
 	const groups = $derived.by<Group[]>(() => {
 		if (groupBy === 'none') return [{ key: 'all', title: null, href: null, items: filtered }];
-		// Diário e Lixeira: mesmo balde de datas (ações e projetos juntas), na
-		// ordem das faixas. O carimbo é completed_at nas conclusões e, na
-		// lixeira, updated_at do item / completed_at do projeto — o que a purga usa.
-		if (groupBy === 'completed' || groupBy === 'trashed') {
+		// Diário, Lixeira e Entrada: mesmo balde de datas, na ordem das faixas.
+		// O carimbo é completed_at nas conclusões, updated_at na lixeira (o que a
+		// purga usa) e created_at na Entrada (idade da captura).
+		if (groupBy === 'completed' || groupBy === 'trashed' || groupBy === 'created') {
 			const map = new Map<string, Group>();
 			const bucketOf = (key: string) => {
 				if (!map.has(key)) {
@@ -85,7 +85,8 @@
 				return map.get(key)!;
 			};
 			for (const it of filtered) {
-				const stamp = groupBy === 'completed' ? it.completedAt : it.updatedAt;
+				const stamp =
+					groupBy === 'completed' ? it.completedAt : groupBy === 'trashed' ? it.updatedAt : it.createdAt;
 				bucketOf(dateBucketKey(stamp, today)).items.push(it);
 			}
 			for (const wp of weaveProjects) bucketOf(dateBucketKey(wp.completedAt ?? null, today)).projects!.push(wp);
@@ -192,23 +193,28 @@
 				return a.title!.localeCompare(b.title!);
 			});
 		}
-		const map = new Map<string, Group>();
-		for (const it of filtered) {
-			const byProject = groupBy === 'project';
-			const key = byProject ? `p${it.projectId ?? 0}` : `c${it.contactId ?? 0}`;
-			const title = byProject ? it.projectName : it.contactName;
-			if (!map.has(key)) {
-				map.set(key, {
-					key,
-					title: title ?? (byProject ? t('Sem projeto') : t('Sem responsável')),
-					href: byProject && it.projectId ? `/projects/${it.projectId}` : null,
-					items: []
-				});
+		// Projeto/contato é a última ramificação conhecida; valor desconhecido cai
+		// na lista plana — nunca num agrupamento errado por engano.
+		if (groupBy === 'project' || groupBy === 'contact') {
+			const map = new Map<string, Group>();
+			for (const it of filtered) {
+				const byProject = groupBy === 'project';
+				const key = byProject ? `p${it.projectId ?? 0}` : `c${it.contactId ?? 0}`;
+				const title = byProject ? it.projectName : it.contactName;
+				if (!map.has(key)) {
+					map.set(key, {
+						key,
+						title: title ?? (byProject ? t('Sem projeto') : t('Sem responsável')),
+						href: byProject && it.projectId ? `/projects/${it.projectId}` : null,
+						items: []
+					});
+				}
+				map.get(key)!.items.push(it);
 			}
-			map.get(key)!.items.push(it);
+			// "Sem projeto" e "Sem responsável" fecham a lista; o resto pela ordem de inserção.
+			return [...map.values()].sort((a, b) => Number(b.key === 'p0' || b.key === 'c0') - Number(a.key === 'p0' || a.key === 'c0'));
 		}
-		// "Sem projeto" e "Sem responsável" fecham a lista; o resto pela ordem de inserção.
-		return [...map.values()].sort((a, b) => Number(b.key === 'p0' || b.key === 'c0') - Number(a.key === 'p0' || a.key === 'c0'));
+		return [{ key: 'all', title: null, href: null, items: filtered }];
 	});
 
 	let copied = $state('');
