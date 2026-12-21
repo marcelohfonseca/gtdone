@@ -22,6 +22,10 @@
 	const area = $derived(data.areas.find((a) => a.id === p.areaId) ?? null);
 	const areaColor = $derived(area?.color ?? null);
 	const closed = $derived(p.state === 'completed' || p.state === 'trash');
+	// Rótulo do estado atual no controle segmentado (mesmos nomes do editor).
+	const stateLabel = $derived(
+		p.state === 'active' ? 'Ativo' : p.state === 'later' ? 'Depois' : p.state === 'scheduled' ? 'Agendado' : 'Algum dia'
+	);
 	// Progresso no estado fechado: concluídas ÷ concluídas + abertas, como a página de objetivo.
 	const total = $derived(p.doneCount + p.openCount);
 	const pct = $derived(total > 0 ? Math.round((p.doneCount / total) * 100) : 0);
@@ -124,6 +128,19 @@
 			ontrash={trash}
 		/>
 	{/if}
+	<!-- Linha de status da página de objetivo, sempre visível (editando ou não): estado atual,
+	     Concluído com o mesmo prompt/celebração do checkbox, progresso e Excluir em danger. -->
+	<div class="status">
+		<div class="seg" role="radiogroup" aria-label={t('Status')}>
+			<button type="button" role="radio" aria-checked={true} class:on={true}>{t(stateLabel)}</button>
+			<button type="button" role="radio" aria-checked={false} onclick={complete}>{t('Concluído')}</button>
+		</div>
+		{#if total > 0}
+			<ProgressBar done={p.doneCount} {total} label={t('Progresso')} tint={areaColor} />
+			<span class="muted small">{pct}%</span>
+		{/if}
+		<button class="ghost danger" onclick={trash}>{t('Excluir')}</button>
+	</div>
 	{#if error}<p class="error">{t.msg(error)}</p>{/if}
 	{#if p.stalled}<p class="warn">{t('Projeto ativo sem próxima ação — defina a próxima ação abaixo.')}</p>{/if}
 	{#if p.executionMode === 'sequential' && !editing}<p class="muted note">{t('Execução sequencial: só a primeira ação aberta fica disponível em Próximas.')}</p>{/if}
