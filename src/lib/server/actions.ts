@@ -51,6 +51,7 @@ import {
 	deleteBoard,
 	moveCard,
 	moveColumnTo,
+	reorderBoardColumn,
 	removeColumn,
 	renameColumn,
 	setColumnLimit,
@@ -457,9 +458,17 @@ export const appActions = {
 	boardWip: act((db, fd) =>
 		setColumnLimit(db, reqId(fd, 'boardId'), String(fd.get('column') ?? ''), fd.get('max'))
 	),
-	boardMove: act((db, fd, _ev, today) =>
-		moveCard(db, reqId(fd, 'boardId'), reqId(fd, 'itemId'), String(fd.get('column') ?? ''), today)
-	),
+	boardMove: act((db, fd, _ev, today) => {
+		const boardId = reqId(fd, 'boardId');
+		const column = String(fd.get('column') ?? '');
+		moveCard(db, boardId, reqId(fd, 'itemId'), column, today);
+		// Ordem manual da coluna de destino (ids na nova sequência), quando enviado.
+		const order = String(fd.get('order') ?? '')
+			.split(',')
+			.filter(Boolean)
+			.map(Number);
+		if (order.length >= 2) reorderBoardColumn(db, boardId, column, order);
+	}),
 	deleteForever: act((db, fd) => deleteItemPermanently(db, reqId(fd))),
 	emptyTrash: act((db) => {
 		emptyTrash(db);

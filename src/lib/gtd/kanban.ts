@@ -5,6 +5,8 @@ import {
 	getItem,
 	listBoardItems,
 	moveItem,
+	projectAreaId,
+	reorderItems,
 	tx,
 	updateItem,
 	type Item,
@@ -322,6 +324,37 @@ export function moveColumnTo(db: DatabaseSync, boardId: number, columnId: number
 		ids.splice(to, 0, columnId);
 		const upd = db.prepare('UPDATE board_columns SET position = ? WHERE id = ?');
 		ids.forEach((id, pos) => upd.run(pos, id));
+	});
+}
+
+// Reordenação manual da coluna (critério "manual"): os ids vêm na nova ordem
+// e todos precisam pertencer à coluna — a posição global é redistribuída
+// entre eles (o mesmo mecanismo do arraste nas listas).
+export function reorderBoardColumn(db: DatabaseSync, boardId: number, columnKey: string, ids: number[]): void {
+	tx(db, () => {
+		const board = getBoard(db, boardId);
+		assertColumnKey(db, board, columnKey);
+		if (ids.length < 2 || new Set(ids).size !== ids.length) throw new GtdError('itens inválidos');
+		const belongs = (it: Item) => {
+			switch (board.groupBy) {
+				case 'state':
+					return it.state === columnKey;
+				case 'project':
+					return columnKey === NONE ? it.projectId == null : it.projectId === Number(columnKey);
+				case 'custom':
+					return (
+						db
+							.prepare('SELECT 1 FROM board_cards WHERE board_id = ? AND item_id = ? AND column_id = ?')
+							.get(boardId, it.id, Number(columnKey)) != null
+					);
+				default: {
+					const area = it.areaId ?? (it.projectId != null ? projectAreaId(db, it.projectId) : null);
+					return columnKey === NONE ? area == null : area === Number(columnKey);
+				}
+			}
+		};
+		if (!ids.every((id) => belongs(getItem(db, id)))) throw new GtdError('itens inválidos');
+		reorderItems(db, ids);
 	});
 }
 

@@ -199,7 +199,7 @@ export function resolveState(state: string, startsAt: number | null, today: numb
 }
 
 // Área do projeto (para preencher a área própria do item que entra nele sem área).
-function projectAreaId(db: DatabaseSync, projectId: number): number | null {
+export function projectAreaId(db: DatabaseSync, projectId: number): number | null {
 	const r = db.prepare('SELECT area_id FROM projects WHERE id = ?').get(projectId) as { area_id: number | null } | undefined;
 	return r?.area_id ?? null;
 }

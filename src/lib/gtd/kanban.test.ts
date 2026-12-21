@@ -4,7 +4,7 @@ import { runMigrations } from '#lib/db/migrations.ts';
 import { captureItem, getItem } from './items.ts';
 import { createProject } from './projects.ts';
 import { NO_FILTER } from './items.ts';
-import { addColumn, boardView, createBoard, deleteBoard, getBoard, moveCard, moveColumnTo, removeColumn, renameColumn, setColumnLimit, setColumnSort, updateBoard } from './kanban.ts';
+import { addColumn, boardView, createBoard, deleteBoard, getBoard, moveCard, moveColumnTo, removeColumn, renameColumn, reorderBoardColumn, setColumnLimit, setColumnSort, updateBoard } from './kanban.ts';
 
 const TODAY = Date.UTC(2026, 0, 1);
 const names = { none: 'Nenhum' };
@@ -204,6 +204,25 @@ describe('kanban', () => {
 		setColumnSort(db, b, 'next', 'title');
 		setColumnLimit(db, b, 'next', 5);
 		expect(next()).toMatchObject({ sort: 'title', maxItems: 5 });
+	});
+
+	it('reordena manualmente os cartões da coluna (arraste sobre outro cartão)', () => {
+		const db = memDb();
+		const a = captureItem(db, { title: 'A', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'B', state: 'next' }, TODAY);
+		const c = captureItem(db, { title: 'C', state: 'later' }, TODAY);
+		const board = createBoard(db, { name: 'Estados' });
+		const titles = () =>
+			boardView(db, board, NO_FILTER, TODAY, names).columns.find((x) => x.key === 'next')!.items.map((i) => i.title);
+		expect(titles()).toEqual(['A', 'B']);
+		// Sequência nova enviada pelo quadro: B antes de A.
+		reorderBoardColumn(db, board, 'next', [b, a]);
+		expect(titles()).toEqual(['B', 'A']);
+		// Item de outra coluna na sequência é rejeitado, assim como duplicado.
+		expect(() => reorderBoardColumn(db, board, 'next', [a, c])).toThrow('itens inválidos');
+		expect(() => reorderBoardColumn(db, board, 'next', [a, a])).toThrow('itens inválidos');
+		// Coluna inexistente também não passa.
+		expect(() => reorderBoardColumn(db, board, 'nope', [a, b])).toThrow('coluna inválida');
 	});
 
 	it('largura das colunas do quadro é validada e persiste', () => {

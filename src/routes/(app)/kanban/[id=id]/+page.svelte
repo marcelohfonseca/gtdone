@@ -15,6 +15,7 @@
 	let error = $state('');
 	let overKey = $state<string | null>(null);
 	let overCol = $state(false);
+	let overCardId = $state<number | null>(null);
 
 	// Configuração em popup flutuante ancorado ao botão, no padrão do FilterBar:
 	// não empurra o quadro, Esc/clique fora fecham, foco volta ao gatilho.
@@ -82,16 +83,50 @@
 
 	// Cartões mudam de coluna apenas por arraste — a forma natural de um quadro.
 	// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição.
-	function moveTo(item: Item, key: string) {
-		if (board.groupBy === 'state' && key === 'someday' && item.state !== 'someday') {
-			const notice = somedayClearNotice(item.dueAt, item.startsAt, item.recurrence);
-			if (notice && !confirm(t(notice))) return;
-		}
-		void run('boardMove', { boardId: board.id, itemId: item.id, column: key });
+	function somedayOk(it: Item, col: BoardColumn): boolean {
+		if (board.groupBy !== 'state' || col.key !== 'someday' || it.state === 'someday') return true;
+		const notice = somedayClearNotice(it.dueAt, it.startsAt, it.recurrence);
+		return !notice || confirm(t(notice));
 	}
 
-	function drop(e: DragEvent, key: string, index: number) {
+	// Soltura de cartão: `target` nulo = vazio da coluna. Em coluna manual o
+	// cartão assume a posição do alvo (ou o fim, sem alvo); fora dela, só troca
+	// de coluna — a posição segue a da captura até o critério mudar.
+	function cardDrop(e: DragEvent, col: BoardColumn, target: Item | null) {
 		overKey = null;
+		overCardId = null;
+		const dt = e.dataTransfer;
+		if (!dt || !dt.types.includes(CARD_DRAG)) return;
+		const id = Number(dt.getData(CARD_DRAG));
+		if (!id || id === target?.id) return;
+		const it = columns.flatMap((c) => c.items).find((i) => i.id === id);
+		if (!it || !somedayOk(it, col)) return;
+		const inCol = col.items.some((i) => i.id === id);
+		const manual = col.sort === 'manual';
+		if (inCol && !manual) return; // mesma coluna sem reordenação: nada a fazer
+		const ids = col.items.map((i) => i.id).filter((x) => x !== id);
+		if (manual) {
+			const at = target ? ids.indexOf(target.id) : -1;
+			ids.splice(at < 0 ? ids.length : at, 0, id);
+		}
+		void run('boardMove', {
+			boardId: board.id,
+			itemId: id,
+			column: col.key,
+			order: manual ? ids.join(',') : ''
+		});
+	}
+
+	function dropOnCard(e: DragEvent, col: BoardColumn, target: Item) {
+		// Arraste de coluna cai na coluna, não no cartão.
+		if (!e.dataTransfer || e.dataTransfer.types.includes(COL_DRAG)) return;
+		e.stopPropagation();
+		cardDrop(e, col, target);
+	}
+
+	function drop(e: DragEvent, col: BoardColumn, index: number) {
+		overKey = null;
+		overCardId = null;
 		const dt = e.dataTransfer;
 		if (!dt) return;
 		// Arraste de coluna (agrupamentos editáveis): assume a posição da coluna de destino.
@@ -101,10 +136,7 @@
 			void run('boardColumn', { op: 'move', boardId: board.id, columnId: id, index });
 			return;
 		}
-		const id = Number(dt.getData(CARD_DRAG));
-		if (!id) return;
-		const it = columns.flatMap((c) => c.items).find((i) => i.id === id);
-		if (it) moveTo(it, key);
+		cardDrop(e, col, null);
 	}
 
 	function closeSettings(restoreFocus = false) {
@@ -313,7 +345,7 @@
 				overKey = col.key;
 			}}
 			ondragleave={() => (overKey = null)}
-			ondrop={(e) => drop(e, col.key, i)}
+			ondrop={(e) => drop(e, col, i)}
 		>
 			<header class="colhead">
 				{#if renaming === col.id}
@@ -335,6 +367,12 @@
 					</form>
 				{:else}
 					<h3>{col.name}</h3>
+					{#if col.editable}
+						<div class="coltools">
+							<button type="button" class="tool" aria-label={t('Remover coluna')} onclick={() => column('remove', col.id!)}><Icon name="close" size={14} /></button>
+							<button type="button" class="tool" aria-label={t('Renomear coluna')} onclick={() => startRename(col.id!, col.name)}><Icon name="edit" size={14} /></button>
+						</div>
+					{/if}
 					<button
 						type="button"
 						class="tool sortbtn"
@@ -349,12 +387,6 @@
 					>
 						<Icon name="sort" size={14} />
 					</button>
-					{#if col.editable}
-						<div class="coltools">
-							<button type="button" class="tool" aria-label={t('Renomear coluna')} onclick={() => startRename(col.id!, col.name)}><Icon name="edit" size={14} /></button>
-							<button type="button" class="tool" aria-label={t('Remover coluna')} onclick={() => column('remove', col.id!)}><Icon name="close" size={14} /></button>
-						</div>
-					{/if}
 					<span class="badge" class:over={wipOver}>
 						{col.maxItems != null ? `${col.items.length}/${col.maxItems}` : col.items.length}
 					</span>
@@ -371,9 +403,19 @@
 					class:done={item.state === 'completed'}
 					class:starred={item.starred}
 					class:late={due != null && due.late && item.state !== 'completed'}
+					class:dropcard={overCardId === item.id}
 					draggable="true"
 					title={t('Arraste para mover')}
 					ondragstart={(e) => e.dataTransfer?.setData(CARD_DRAG, String(item.id))}
+					ondragover={(e) => {
+						// Só arraste de cartão: o de coluna continua caindo na coluna.
+						if (!e.dataTransfer?.types.includes(CARD_DRAG)) return;
+						e.preventDefault();
+						e.stopPropagation();
+						overCardId = item.id;
+					}}
+					ondragleave={() => (overCardId = null)}
+					ondrop={(e) => dropOnCard(e, col, item)}
 				>
 					<span class="title">{item.title}</span>
 					{#if (item.projectName && !board.projectId && board.groupBy !== 'project') || due || item.tags.length}
@@ -750,6 +792,11 @@
 	}
 	.card:active {
 		cursor: grabbing;
+	}
+	/* Cartão-alvo de reordenação: contorno cheio no destaque. */
+	.card.dropcard {
+		outline: 2px solid var(--accent);
+		outline-offset: -2px;
 	}
 	/* Foco (estrelado): borda na cor da estrela; vencido: borda de perigo. */
 	.card.starred,
