@@ -165,6 +165,7 @@
 		tags={data.tags}
 		groupBy="state"
 		limitPerGroup={Number(prefs().projectGroupLimit)}
+		searchWithin={t('Buscar no objetivo…')}
 		emptyText={t('Nenhuma ação vinculada.')}
 	>
 		{#snippet rowTrailing(i)}
