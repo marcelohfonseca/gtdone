@@ -190,6 +190,16 @@
 		const el = e.target as HTMLElement;
 		if (e.metaKey || e.ctrlKey || e.altKey) return;
 		if (el.closest('input, textarea, select, dialog, [contenteditable]')) return;
+		if (e.key === 'Escape') {
+			help = false;
+			newMenu = false;
+			areaMenu = false;
+			settingsMenu = false;
+			return;
+		}
+		// Algum menu/popup aberto (cabeçalho ou página, como os das Preferências):
+		// as teclas não viram atalhos enquanto ele estiver na tela.
+		if (document.querySelector('[role="menu"]')) return;
 		if (e.key === '/') {
 			e.preventDefault();
 			searchInput?.focus();
@@ -204,12 +214,6 @@
 			e.preventDefault();
 			toggleSidebar();
 			return;
-		}
-		if (e.key === 'Escape') {
-			help = false;
-			newMenu = false;
-			areaMenu = false;
-			settingsMenu = false;
 		}
 		if (GO_KEYS[e.key] && !(GO_KEYS[e.key] === '/reference' && data.prefs.reference === 'hide')) {
 			e.preventDefault();

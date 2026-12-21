@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Icon from '#lib/components/Icon.svelte';
+	import MenuSelect from '#lib/components/MenuSelect.svelte';
 	import { playCompleteSound } from '#lib/client/sounds.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import { ACCENTS, type PrefKey } from '#lib/gtd/preferences.ts';
@@ -13,16 +14,22 @@
 
 	type Field = { key: PrefKey; label: string; hint?: string; options: [string, string][] };
 
-	function applyNow(el: HTMLInputElement | HTMLSelectElement) {
+	function applyPref(name: string, value: string) {
 		const root = document.documentElement;
-		if (el.name === 'density') root.dataset.density = el.value;
+		if (name === 'density') root.dataset.density = value;
 		// Kebab-case para casar com o atributo renderizado pelo hooks.server.
-		else if (el.name === 'contentAlignment') root.setAttribute('data-content-alignment', el.value);
-		else if (el.name === 'accent') root.dataset.accent = el.value;
-		else if (el.name === 'theme') root.dataset.theme = el.value;
-		else if (el.name === 'lang') root.lang = el.value;
+		else if (name === 'contentAlignment') root.setAttribute('data-content-alignment', value);
+		else if (name === 'accent') root.dataset.accent = value;
+		else if (name === 'theme') root.dataset.theme = value;
+		else if (name === 'lang') root.lang = value;
 		// Prévia: mudar o som da celebração já o toca, sem precisar concluir nada.
-		else if (el.name === 'completeSound' && el.value !== 'off') playCompleteSound(el.value);
+		else if (name === 'completeSound' && value !== 'off') playCompleteSound(value);
+	}
+
+	// Escolha num MenuSelect: aplica ao vivo e persiste (o input oculto já vem atualizado).
+	function pick(key: PrefKey, value: string) {
+		applyPref(key, value);
+		formEl?.requestSubmit();
 	}
 
 	const ACCENT_LABEL: Record<string, string> = {
@@ -331,7 +338,7 @@
 		</div>
 	{/if}
 
-	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { applyNow(e.target as HTMLInputElement); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
+	<form method="POST" action="?/save" use:enhance={() => ({ update }) => update({ reset: false })} bind:this={formEl} onchange={(e) => { const el = e.target as HTMLInputElement; applyPref(el.name, el.value); formEl?.requestSubmit(); }} hidden={tab === 'data' || tab === 'integrations'}>
 		{#each TABS as tb (tb.id)}
 			<section hidden={tab !== tb.id}>
 				{#if tb.id === 'appearance'}
@@ -361,13 +368,11 @@
 							{/each}
 						</fieldset>
 					{:else}
-						<label class="field">
+						<div class="field">
 							<span>{t(f.label)}</span>
-							<select name={f.key} value={prefs()[f.key]}>
-								{#each f.options as [v, text] (v)}<option value={v}>{t(text)}</option>{/each}
-							</select>
+							<MenuSelect name={f.key} label={f.label} value={prefs()[f.key]} options={f.options} onpick={(v) => pick(f.key, v)} />
 							{#if f.hint}<small>{t(f.hint)}</small>{/if}
-						</label>
+						</div>
 					{/if}
 				{/each}
 				{#if tb.id === 'lists'}
