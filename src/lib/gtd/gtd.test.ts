@@ -159,14 +159,36 @@ describe('itens', () => {
 		expect(byId.get(avulsa)).toMatchObject({ areaId: null, displayAreaId: null });
 	});
 
-	it('reordena e busca escapando curingas', () => {
+	it('reordena e busca escapando curingas; Entrada ordena pela criação', () => {
 		const db = memDb();
-		const a = captureItem(db, { title: 'a 100%' }, TODAY);
-		const b = captureItem(db, { title: 'b' }, TODAY);
+		const a = captureItem(db, { title: 'a 100%', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'b', state: 'next' }, TODAY);
 		reorderItems(db, [b, a]);
-		expect(listItems(db, 'inbox').map((i) => i.id)).toEqual([b, a]);
+		expect(listItems(db, 'next').map((i) => i.id)).toEqual([b, a]);
 		expect(searchItems(db, '100%').map((i) => i.id)).toEqual([a]);
 		expect(searchItems(db, '%')).toHaveLength(1);
+		// Entrada é fluxo de captura: mais recente no topo (criação desc).
+		const c1 = captureItem(db, { title: 'c1' }, TODAY);
+		const c2 = captureItem(db, { title: 'c2' }, TODAY);
+		expect(listItems(db, 'inbox').map((i) => i.id)).toEqual([c2, c1]);
+	});
+
+	it('filtra a Entrada por intervalo de criação', () => {
+		const db = memDb();
+		const day = (n: number) => Date.UTC(2026, 0, n);
+		const antiga = captureItem(db, { title: 'antiga' }, TODAY);
+		const recente = captureItem(db, { title: 'recente' }, TODAY);
+		// Criações determinísticas pela porta de trás (capture usa Date.now()).
+		const upd = db.prepare('UPDATE items SET created_at = ? WHERE id = ?');
+		upd.run(day(1), antiga);
+		upd.run(day(5), recente);
+		const titles = (filter?: { createdFrom?: number | null; createdTo?: number | null }) =>
+			listItems(db, 'inbox', filter ? { area: null, tagId: null, ...filter } : undefined).map((i) => i.title);
+		expect(titles()).toEqual(['recente', 'antiga']);
+		expect(titles({ createdFrom: day(3) })).toEqual(['recente']);
+		expect(titles({ createdTo: day(3) })).toEqual(['antiga']);
+		// O "até" fecha o dia (loadViewFilter soma 23:59:59), então o dia 5 entra inteiro.
+		expect(titles({ createdFrom: day(3), createdTo: day(5) })).toEqual(['recente']);
 	});
 });
 

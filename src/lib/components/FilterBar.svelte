@@ -7,8 +7,18 @@
 	import { useT } from '#lib/prefs-context.ts';
 
 	type Named = { id: number; name: string };
-	let { tags, contacts, projects }: { tags: Named[]; contacts: Named[]; projects: Named[] } =
-		$props();
+	let {
+		tags,
+		contacts,
+		projects,
+		variant = 'default'
+	}: {
+		tags: Named[];
+		contacts: Named[];
+		projects: Named[];
+		/** 'created': só o intervalo de criação (Entrada). */
+		variant?: 'default' | 'created';
+	} = $props();
 
 	const t = useT();
 	const DUE_LABEL = { overdue: 'Atrasadas', week: 'Esta semana' } as const;
@@ -66,6 +76,8 @@
 			dueChip && ['due', dueChip],
 			params.get('from') && ['from', `${t('Início de')} ${params.get('from')}`],
 			params.get('to') && ['to', `${t('Início até')} ${params.get('to')}`],
+			params.get('created_from') && ['created_from', `${t('Criado de')} ${params.get('created_from')}`],
+			params.get('created_to') && ['created_to', `${t('Criado até')} ${params.get('created_to')}`],
 			params.get('sort') && ['sort', t('Ordem: prazo')]
 		].filter(Boolean) as [string, string][]
 	);
@@ -136,42 +148,54 @@
 		</button>
 		{#if open}
 			<div class="panel" id={panelId} role="group" aria-label={t('Filtros')} bind:this={panel}>
-				{@render segmented('energy', t('Energia'), ENERGY_OPTIONS)}
-				{@render segmented('due', t('Prazo'), DUE_OPTIONS)}
-				{@render segmented('sort', t('Ordenar'), SORT_OPTIONS)}
-				<div class="grid">
-					<label>{t('Tempo disponível')}
-						<select value={params.get('time') ?? ''} onchange={(e) => set('time', e.currentTarget.value)}>
-							<option value="">{t('Qualquer')}</option>
-							{#each TIME_FILTER_OPTIONS as o (o.value)}<option value={o.value}>{t('Até {n}', { n: t(o.label) })}</option>{/each}
-						</select>
-					</label>
-					<label>{t('Tag')}
-						<select value={params.get('tag') ?? ''} onchange={(e) => set('tag', e.currentTarget.value)}>
-							<option value="">{t('Todas')}</option>
-							<option value="none">{t('Sem tags')}</option>
-							{#each tags as tg (tg.id)}<option value={String(tg.id)}>#{tg.name}</option>{/each}
-						</select>
-					</label>
-					<label>{t('Contato')}
-						<select value={params.get('contact') ?? ''} onchange={(e) => set('contact', e.currentTarget.value)}>
-							<option value="">{t('Todos')}</option>
-							{#each contacts as c (c.id)}<option value={String(c.id)}>{c.name}</option>{/each}
-						</select>
-					</label>
-					<label>{t('Projeto')}
-						<select value={params.get('project') ?? ''} onchange={(e) => set('project', e.currentTarget.value)}>
-							<option value="">{t('Todos')}</option>
-							{#each projects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
-						</select>
-					</label>
-					<label>{t('Início de')}
-						<DateField value={params.get('from') ?? ''} label={t('Início de')} oncommit={(v) => set('from', v)} />
-					</label>
-					<label>{t('Início até')}
-						<DateField value={params.get('to') ?? ''} label={t('Início até')} oncommit={(v) => set('to', v)} />
-					</label>
-				</div>
+				{#if variant === 'created'}
+					<!-- Entrada: a captura é um fluxo — só o intervalo de criação faz sentido. -->
+					<div class="grid">
+						<label>{t('Criado de')}
+							<DateField value={params.get('created_from') ?? ''} label={t('Criado de')} oncommit={(v) => set('created_from', v)} />
+						</label>
+						<label>{t('Criado até')}
+							<DateField value={params.get('created_to') ?? ''} label={t('Criado até')} oncommit={(v) => set('created_to', v)} />
+						</label>
+					</div>
+				{:else}
+					{@render segmented('energy', t('Energia'), ENERGY_OPTIONS)}
+					{@render segmented('due', t('Prazo'), DUE_OPTIONS)}
+					{@render segmented('sort', t('Ordenar'), SORT_OPTIONS)}
+					<div class="grid">
+						<label>{t('Tempo disponível')}
+							<select value={params.get('time') ?? ''} onchange={(e) => set('time', e.currentTarget.value)}>
+								<option value="">{t('Qualquer')}</option>
+								{#each TIME_FILTER_OPTIONS as o (o.value)}<option value={o.value}>{t('Até {n}', { n: t(o.label) })}</option>{/each}
+							</select>
+						</label>
+						<label>{t('Tag')}
+							<select value={params.get('tag') ?? ''} onchange={(e) => set('tag', e.currentTarget.value)}>
+								<option value="">{t('Todas')}</option>
+								<option value="none">{t('Sem tags')}</option>
+								{#each tags as tg (tg.id)}<option value={String(tg.id)}>#{tg.name}</option>{/each}
+							</select>
+						</label>
+						<label>{t('Contato')}
+							<select value={params.get('contact') ?? ''} onchange={(e) => set('contact', e.currentTarget.value)}>
+								<option value="">{t('Todos')}</option>
+								{#each contacts as c (c.id)}<option value={String(c.id)}>{c.name}</option>{/each}
+							</select>
+						</label>
+						<label>{t('Projeto')}
+							<select value={params.get('project') ?? ''} onchange={(e) => set('project', e.currentTarget.value)}>
+								<option value="">{t('Todos')}</option>
+								{#each projects as p (p.id)}<option value={String(p.id)}>{p.name}</option>{/each}
+							</select>
+						</label>
+						<label>{t('Início de')}
+							<DateField value={params.get('from') ?? ''} label={t('Início de')} oncommit={(v) => set('from', v)} />
+						</label>
+						<label>{t('Início até')}
+							<DateField value={params.get('to') ?? ''} label={t('Início até')} oncommit={(v) => set('to', v)} />
+						</label>
+					</div>
+				{/if}
 				{#if chips.length}
 					<div class="foot">
 						<button type="button" class="link" onclick={clearAll}>{t('Limpar')}</button>

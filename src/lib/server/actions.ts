@@ -94,6 +94,8 @@ export function loadViewFilter(
 	const q = url.searchParams;
 	const energy = q.get('energy');
 	const due = q.get('due');
+	const createdFrom = dateParam(q.get('created_from'));
+	const createdTo = dateParam(q.get('created_to'));
 	return {
 		area,
 		tagId: q.get('tag') === 'none' ? 'none' : positiveInt(q.get('tag')),
@@ -105,6 +107,9 @@ export function loadViewFilter(
 		sort: q.get('sort') === 'due' ? 'due' : null,
 		startFrom: dateParam(q.get('from')),
 		startTo: dateParam(q.get('to')),
+		// "Criado até" fecha o dia (23:59:59), para o intervalo incluir o dia escolhido.
+		createdFrom,
+		createdTo: createdTo == null ? null : createdTo + 86_400_000 - 1,
 		includeUnassigned: prefs?.unassignedUnderFilter === 'visible',
 		weekStart: prefs?.weekStart === 'sunday' ? 0 : 1
 	};

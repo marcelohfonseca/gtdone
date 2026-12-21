@@ -63,7 +63,7 @@
 	{/each}
 </div>
 
-<button class="add" onclick={add}><Icon name="plus" size={14} /> {t(ADD[tab])}</button>
+<button class="ghost add" onclick={add}><Icon name="plus" size={14} /> {t(ADD[tab])}</button>
 <p class="tip">{t('Dica: nos campos de tags, digite @ para pessoas, ! para áreas e # para contextos. Nomes novos são criados automaticamente.')}</p>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
@@ -105,7 +105,11 @@
 		<li class="muted">{t('Nenhum cadastro ainda.')}</li>
 	{/each}
 </ul>
-{#if onclose}<div class="foot"><button onclick={onclose}>{t('Concluído')}</button></div>{/if}
+{#if onclose}
+	<!-- Tudo aqui aplica na hora (postAction + invalidação); o botão só fecha,
+	     como o "Fechar" do modal de atalhos — nada de "Concluído" que sugere confirmação. -->
+	<div class="foot"><button class="ghost" onclick={onclose}>{t('Fechar')}</button></div>
+{/if}
 
 <style>
 	.tabs {
@@ -125,11 +129,21 @@
 		color: var(--text);
 		border-bottom-color: var(--text);
 	}
+	/* Botão de criação no ghost global do app, com as proporções padrão dos
+	   botões de status (altura 1.85rem, fonte 0.85rem). */
 	.add {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
-		margin-bottom: 0.5rem;
+		gap: 0.4rem;
+		height: 1.85rem;
+		padding: 0 0.65rem;
+		margin-bottom: 0.75rem;
+		font-size: 0.85rem;
+		color: var(--muted);
+	}
+	.add:hover {
+		color: var(--text);
+		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));
 	}
 	.tip {
 		margin: 0 0 0.75rem;
