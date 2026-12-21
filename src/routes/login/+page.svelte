@@ -1,85 +1,38 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import AuthShell from '#lib/components/AuthShell.svelte';
 	let {
 		data,
 		form
 	}: { data: { redefinida: boolean }; form: { error?: string; email?: string } } = $props();
 </script>
 
-<main>
-	<h1>GTDone</h1>
-	<form method="POST" use:enhance>
+<AuthShell title="Entrar" subtitle="Sua conta GTDone neste dispositivo">
+	<form class="auth-form" method="POST" use:enhance>
 		<label>
 			Email
-			<input name="email" type="email" required value={form?.email ?? ''} />
+			<input
+				name="email"
+				type="email"
+				required
+				autocomplete="username"
+				value={form?.email ?? ''}
+			/>
 		</label>
 		<label>
 			Senha
-			<input name="password" type="password" required />
+			<input name="password" type="password" required autocomplete="current-password" />
 		</label>
-		<button type="submit">Entrar</button>
+		<button class="auth-btn" type="submit">Entrar</button>
 		{#if form?.error}
-			<p class="error">{form.error}</p>
+			<p class="auth-error">{form.error}</p>
 		{/if}
 		{#if data.redefinida}
-			<p class="info">senha redefinida; entre com sua nova senha</p>
+			<p class="auth-info">Senha redefinida — entre com sua nova senha.</p>
 		{/if}
 	</form>
-	<p class="hint"><a href="/forgot-password">esqueci a senha</a></p>
-</main>
-
-<style>
-	main {
-		font-family:
-			ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-			sans-serif;
-		max-width: 24rem;
-		margin: 15vh auto 0 auto;
-		padding: 0 1.5rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	form {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		margin-top: 1rem;
-	}
-	label {
-		display: flex;
-		flex-direction: column;
-		gap: 0.25rem;
-		font-size: 0.875rem;
-	}
-	input {
-		padding: 0.5rem 0.75rem;
-		border: 1px solid #ccc;
-		border-radius: 0.375rem;
-		font-size: 1rem;
-	}
-	button {
-		padding: 0.55rem;
-		border: none;
-		border-radius: 0.375rem;
-		background: #1b7f5c;
-		color: white;
-		font-size: 1rem;
-		cursor: pointer;
-	}
-	.error {
-		color: #b3261e;
-		margin: 0;
-	}
-	.info {
-		color: #1b7f5c;
-		margin: 0;
-	}
-	.hint {
-		margin: 0;
-		font-size: 0.875rem;
-	}
-	a {
-		color: #1b7f5c;
-	}
-</style>
+	{#snippet footer()}
+		<p class="auth-hint"><a href="/forgot-password">Esqueci a senha</a></p>
+		<p class="auth-hint">Primeiro acesso? <a href="/setup">Criar conta</a></p>
+	{/snippet}
+</AuthShell>
