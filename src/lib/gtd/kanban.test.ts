@@ -206,6 +206,19 @@ describe('kanban', () => {
 		expect(next()).toMatchObject({ sort: 'title', maxItems: 5 });
 	});
 
+	it('reordena coluna personalizada com cartões ainda não distribuídos', () => {
+		const db = memDb();
+		const a = captureItem(db, { title: 'A', state: 'next' }, TODAY);
+		const b = captureItem(db, { title: 'B', state: 'next' }, TODAY);
+		const board = createBoard(db, { name: 'C', groupBy: 'custom' });
+		// Sem atribuição, ambos caem na primeira coluna — e reordenar deve valer
+		// (a validação segue a mesma regra de coluna efetiva do boardView).
+		const first = boardView(db, board, NO_FILTER, TODAY, names).columns[0];
+		expect(first.items.map((i) => i.title)).toEqual(['A', 'B']);
+		reorderBoardColumn(db, board, String(first.id), [b, a]);
+		expect(boardView(db, board, NO_FILTER, TODAY, names).columns[0].items.map((i) => i.title)).toEqual(['B', 'A']);
+	});
+
 	it('reordena manualmente os cartões da coluna (arraste sobre outro cartão)', () => {
 		const db = memDb();
 		const a = captureItem(db, { title: 'A', state: 'next' }, TODAY);

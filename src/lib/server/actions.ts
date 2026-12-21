@@ -49,6 +49,8 @@ import {
 	addColumn,
 	createBoard,
 	deleteBoard,
+	effectiveColumn,
+	getBoard,
 	moveCard,
 	moveColumnTo,
 	reorderBoardColumn,
@@ -461,13 +463,22 @@ export const appActions = {
 	boardMove: act((db, fd, _ev, today) => {
 		const boardId = reqId(fd, 'boardId');
 		const column = String(fd.get('column') ?? '');
-		moveCard(db, boardId, reqId(fd, 'itemId'), column, today);
+		const itemId = reqId(fd, 'itemId');
+		moveCard(db, boardId, itemId, column, today);
 		// Ordem manual da coluna de destino (ids na nova sequência), quando enviado.
 		const order = String(fd.get('order') ?? '')
 			.split(',')
 			.filter(Boolean)
 			.map(Number);
-		if (order.length >= 2) reorderBoardColumn(db, boardId, column, order);
+		if (order.length >= 2) {
+			// resolveState pode desviar o item (ex.: início futuro vira Agendadas):
+			// ele sai da sequência e o restante da ordem segue valendo.
+			const at = order.indexOf(itemId);
+			if (at >= 0 && effectiveColumn(db, getBoard(db, boardId), getItem(db, itemId)) !== column) {
+				order.splice(at, 1);
+			}
+			if (order.length >= 2) reorderBoardColumn(db, boardId, column, order);
+		}
 	}),
 	deleteForever: act((db, fd) => deleteItemPermanently(db, reqId(fd))),
 	emptyTrash: act((db) => {

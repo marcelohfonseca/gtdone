@@ -625,7 +625,10 @@
 		display: flex;
 		gap: 0.75rem;
 		overflow-x: auto;
-		align-items: flex-start;
+		/* A barra horizontal fecha a página: o quadro ocupa a altura restante da
+		   tela e colunas longas rolam por dentro — a barra fica sempre à mão. */
+		align-items: stretch;
+		min-height: max(24rem, calc(100vh - 10.5rem));
 		padding-bottom: 1rem;
 	}
 	.col {
@@ -634,6 +637,9 @@
 		border-radius: 10px;
 		padding: 0.5rem;
 		min-height: 6rem;
+		max-height: max(24rem, calc(100vh - 11rem));
+		overflow-y: auto;
+		scrollbar-width: thin;
 		display: flex;
 		flex-direction: column;
 		gap: 0.4rem;
@@ -650,10 +656,16 @@
 		outline: 2px solid var(--accent);
 	}
 	.colhead {
+		/* Cabeçalho full-bleed e preso ao topo da coluna: cobre os cartões ao rolar. */
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		background: var(--surface-2);
 		display: flex;
 		align-items: center;
 		gap: 0.35rem;
-		margin: 0.2rem 0.2rem 0.4rem;
+		margin: 0 -0.5rem 0.4rem;
+		padding: 0.7rem 0.7rem 0.2rem;
 		min-height: 1.7rem;
 	}
 	/* Coluna editável é arrastável para reordenar (fora dos cartões e controles). */
