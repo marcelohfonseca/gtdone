@@ -27,7 +27,9 @@ A interface é primariamente em português (inglês disponível nas preferência
 
 **Casa dos seus dados**
 
+- No primeiro acesso, escolha entre **itens de exemplo** (o dia a dia de um profissional em uma grande empresa) ou começar do zero.
 - Exportação e importação JSON completas nas Preferências.
+- **Apagar todos os dados** nas Preferências › Dados: volta o app ao estado inicial, com alerta de backup e cópia de segurança automática antes.
 - Backups automáticos do SQLite ao iniciar e a cada 24 h, com verificação de integridade e retenção configurável.
 - **PWA instalável** no celular (via VPN), com captura sempre à mão.
 - Atalhos de teclado em todo o app; tema, densidade e formato de datas configuráveis.

@@ -474,5 +474,17 @@ export const EN_UI: Record<string, string> = {
 	'Desativar oculta a lista do menu lateral; os itens e quadros existentes são mantidos.':
 		'Turning off hides the list from the sidebar menu; existing items and boards are kept.',
 	Dados: 'Data',
-	Integrações: 'Integrations'
+	Integrações: 'Integrations',
+
+	// Apagar todos os dados (Preferências › Dados)
+	'Apagar todos os dados': 'Delete all data',
+	'Alerta: faça backup antes de prosseguir — baixe a exportação acima ou copie o arquivo do banco. Não há como desfazer.':
+		'Warning: make a backup before proceeding — download the export above or copy the database file. This cannot be undone.',
+	'Entendo que itens, projetos, áreas, tags, contatos, objetivos, quadros, capas e preferências serão apagados. A conta de acesso e as integrações de email são mantidas.':
+		'I understand that items, projects, areas, tags, contacts, goals, boards, covers and preferences will be deleted. The login account and email integrations are kept.',
+	'Apagar TODOS os dados do app e voltar ao estado inicial? Não há como desfazer.':
+		'Delete ALL app data and return to the initial state? This cannot be undone.',
+	'Apagar tudo e recomeçar': 'Delete everything and start over',
+	'Um backup automático é criado no servidor antes da exclusão, e o app volta a oferecer os itens de exemplo.':
+		'An automatic backup is created on the server before deletion, and the app offers the sample items again.'
 };

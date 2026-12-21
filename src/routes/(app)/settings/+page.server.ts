@@ -1,4 +1,4 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { GtdError } from '#lib/gtd/core.ts';
 import {
 	digestStatus,
@@ -12,7 +12,8 @@ import {
 	setAllowedSenders
 } from '#lib/gtd/integrations.ts';
 import { getSetting, setSetting } from '#lib/gtd/organize.ts';
-import { importData, parseExport } from '#lib/gtd/portability.ts';
+import { clearData, importData, parseExport } from '#lib/gtd/portability.ts';
+import { markOnboardingPending } from '#lib/gtd/sample-data.ts';
 import { savePreferences } from '#lib/gtd/preferences.ts';
 import { backupDatabase } from '#lib/db/backup.ts';
 import { getBackupDir } from '#lib/server/backup-scheduler.ts';
@@ -91,6 +92,22 @@ export const actions: Actions = {
 			backupDatabase(db, { backupDir: getBackupDir() });
 			importData(db, payload);
 			return { message: 'Dados importados. Um backup do estado anterior foi criado.' };
+		}),
+	// Apagar todos os dados: backup de segurança primeiro (nada é apagado se ele
+	// falhar), banco volta ao estado default e a oferta de itens de exemplo
+	// reaparece — o mesmo ponto de partida de uma conta nova.
+	resetData: (ev) =>
+		guarded(ev, 'reset', (fd) => {
+			if (fd.get('confirm') !== 'yes') throw new GtdError('confirme a exclusão de todos os dados');
+			const db = getDb();
+			try {
+				backupDatabase(db, { backupDir: getBackupDir() });
+			} catch (e) {
+				throw new GtdError(`falha ao criar o backup de segurança; nada foi apagado: ${e instanceof Error ? e.message : 'erro'}`, 500);
+			}
+			clearData(db);
+			markOnboardingPending(db);
+			throw redirect(303, '/welcome');
 		}),
 	genToken: (ev) => guarded(ev, 'email', () => ({ token: generateInboundToken(getDb()) })),
 	revokeToken: (ev) => guarded(ev, 'email', () => revokeInboundToken(getDb())),

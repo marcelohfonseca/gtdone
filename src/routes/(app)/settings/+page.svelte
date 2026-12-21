@@ -146,6 +146,28 @@
 				{#if form?.section === 'prefs' && form.error}<p class="error">{t.msg(form.error)}</p>{/if}
 				{#if form?.section === 'prefs' && form.ok}<p class="ok">{t('Salvo.')}</p>{/if}
 			</section>
+
+			<section>
+				<h3>{t('Apagar todos os dados')}</h3>
+				<p class="error">
+					{t('Alerta: faça backup antes de prosseguir — baixe a exportação acima ou copie o arquivo do banco. Não há como desfazer.')}
+				</p>
+				<form method="POST" action="?/resetData" use:enhance={() => ({ update }) => update({ reset: false })}>
+					<label class="check">
+						<input type="checkbox" name="confirm" value="yes" />
+						{t('Entendo que itens, projetos, áreas, tags, contatos, objetivos, quadros, capas e preferências serão apagados. A conta de acesso e as integrações de email são mantidas.')}
+					</label>
+					<button
+						type="submit"
+						class="danger"
+						onclick={(e) => { if (!confirm(t('Apagar TODOS os dados do app e voltar ao estado inicial? Não há como desfazer.'))) e.preventDefault(); }}
+					>
+						{t('Apagar tudo e recomeçar')}
+					</button>
+					{#if form?.section === 'reset'}{#if form.error}<p class="error">{t.msg(form.error)}</p>{/if}{/if}
+				</form>
+				<small>{t('Um backup automático é criado no servidor antes da exclusão, e o app volta a oferecer os itens de exemplo.')}</small>
+			</section>
 		</div>
 	{:else if tab === 'integrations'}
 		<div class="data">
@@ -393,6 +415,14 @@
 		border: 1px solid var(--border);
 		border-radius: 0.4rem;
 		text-decoration: none;
+	}
+	.danger {
+		color: var(--danger);
+		border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border));
+		background: none;
+	}
+	.danger:hover {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
 	}
 	@media (max-width: 700px) {
 		.layout {
