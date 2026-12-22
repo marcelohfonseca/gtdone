@@ -293,6 +293,17 @@
 		shortcutErrorTimer = setTimeout(() => (shortcutError = ''), 4000);
 	}
 
+	// Duplicar não é idempotente: o auto-repeat do teclado segurando "d"
+	// dispararia N ações. Um voo por id até a resposta chegar.
+	const keyFlights = new Set<number>();
+	function postKeyOnce(name: string, id: number) {
+		if (keyFlights.has(id)) return;
+		keyFlights.add(id);
+		void postAction(name, { id })
+			.then(flashError)
+			.finally(() => keyFlights.delete(id));
+	}
+
 	// Atalhos sobre o item selecionado; devolve true quando a tecla foi tratada.
 	function itemKey(e: KeyboardEvent): boolean {
 		const key = e.key.toLowerCase();
@@ -318,11 +329,11 @@
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
 			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
 		} else if (key === 'c') void completeSelected(row);
-		else if (key === 'd') void postAction('duplicate', { id }).then(flashError);
+		else if (key === 'd') postKeyOnce('duplicate', id);
 		else if (e.key === '*') {
 			const starred = row.querySelector('.star.on') != null;
 			void postAction('star', { id, starred: starred ? 0 : 1 }).then(flashError);
-		} else if (e.key === 'Delete') void postAction('trash', { id }).then(flashError);
+		} else if (e.key === 'Delete') postKeyOnce('trash', id);
 		else return false;
 		e.preventDefault();
 		return true;

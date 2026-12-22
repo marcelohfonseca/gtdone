@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { GtdError } from './core.ts';
 import { isHue } from '../hues.ts';
+import { tx } from '../db/client.ts';
 
 export const NAMED_KINDS = ['areas', 'tags', 'contacts'] as const;
 export type NamedKind = (typeof NAMED_KINDS)[number];
@@ -79,8 +80,7 @@ export function convertNamed(db: DatabaseSync, from: 'tags' | 'contacts', id: nu
 	if (!row) throw new GtdError('cadastro não encontrado');
 	const name = String(row.name);
 	const now = Date.now();
-	db.exec('BEGIN;');
-	try {
+	return tx(db, () => {
 		let target = db.prepare(`SELECT id FROM ${TABLE[to]} WHERE lower(name) = lower(?)`).get(name)?.id;
 		if (target == null) {
 			target = db
@@ -99,12 +99,8 @@ export function convertNamed(db: DatabaseSync, from: 'tags' | 'contacts', id: nu
 			).run(targetId, id);
 		}
 		db.prepare(`DELETE FROM ${TABLE[from]} WHERE id = ?`).run(id);
-		db.exec('COMMIT;');
 		return targetId;
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 export function deleteNamed(db: DatabaseSync, kind: NamedKind, id: number): void {

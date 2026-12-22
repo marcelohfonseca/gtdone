@@ -174,19 +174,14 @@ export function alignProjectArea(db: DatabaseSync, id: number, areaId: number | 
 	if (areaId != null && !db.prepare('SELECT id FROM areas WHERE id = ?').get(areaId)) {
 		throw new GtdError('área inválida');
 	}
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		updateProject(db, id, { areaId }, today);
 		db.prepare(
 			`UPDATE items SET area_id = ?, updated_at = ?
 			 WHERE project_id = ? AND state NOT IN ('completed', 'trash')
 			 AND area_id IS NOT NULL AND (? IS NULL OR area_id != ?)`
 		).run(areaId, Date.now(), id, areaId, areaId);
-		db.exec('COMMIT;');
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 // Projetos ativos e, para cada um, as áreas de ações abertas que divergem da área do projeto.
@@ -287,8 +282,7 @@ export function listProjects(
 export function completeProject(db: DatabaseSync, id: number, withItems = false): void {
 	const now = Date.now();
 	getProject(db, id);
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		db.prepare("UPDATE projects SET state = 'completed', completed_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
 		if (withItems) {
 			db.prepare(
@@ -296,11 +290,7 @@ export function completeProject(db: DatabaseSync, id: number, withItems = false)
 				WHERE project_id = ? AND state NOT IN ('completed', 'trash')`
 			).run(now, now, id);
 		}
-		db.exec('COMMIT;');
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 // Ações encerradas junto com o projeto (mesmo carimbo) voltam com ele; as concluídas
@@ -309,8 +299,7 @@ export function reopenProject(db: DatabaseSync, id: number, today = startOfToday
 	const cur = getProject(db, id, today);
 	if (cur.state !== 'completed') return;
 	const stamp = cur.completedAt;
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		if (stamp != null) {
 			const rows = db
 				.prepare("SELECT id FROM items WHERE project_id = ? AND state = 'completed' AND completed_at = ?")
@@ -318,11 +307,7 @@ export function reopenProject(db: DatabaseSync, id: number, today = startOfToday
 			for (const r of rows) restoreItem(db, Number(r.id), today);
 		}
 		db.prepare("UPDATE projects SET state = 'active', completed_at = NULL, updated_at = ? WHERE id = ?").run(Date.now(), id);
-		db.exec('COMMIT;');
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 // Projeto na lixeira leva junto as ações abertas; o carimbo de tempo em completed_at/updated_at
@@ -331,36 +316,26 @@ export function trashProject(db: DatabaseSync, id: number): void {
 	const cur = getProject(db, id);
 	if (cur.state === 'trash') return;
 	const now = Date.now();
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		db.prepare(
 			`UPDATE items SET previous_state = state, state = 'trash', updated_at = ?
 			WHERE project_id = ? AND state NOT IN ('completed', 'trash')`
 		).run(now, id);
 		db.prepare("UPDATE projects SET state = 'trash', completed_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
-		db.exec('COMMIT;');
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 export function restoreProject(db: DatabaseSync, id: number, today: number): void {
 	const cur = getProject(db, id, today);
 	if (cur.state !== 'trash') return;
 	const stamp = cur.completedAt;
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		if (stamp != null) {
 			const rows = db.prepare("SELECT id FROM items WHERE project_id = ? AND state = 'trash' AND updated_at = ?").all(id, stamp);
 			for (const r of rows) restoreItem(db, Number(r.id), today);
 		}
 		db.prepare("UPDATE projects SET state = 'active', completed_at = NULL, updated_at = ? WHERE id = ?").run(Date.now(), id);
-		db.exec('COMMIT;');
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 // Ações abertas na lixeira do projeto são excluídas junto; as concluídas ficam
@@ -368,16 +343,11 @@ export function restoreProject(db: DatabaseSync, id: number, today: number): voi
 // o DELETE abaixo violaria a FK).
 export function deleteProjectPermanently(db: DatabaseSync, id: number): void {
 	if (getProject(db, id).state !== 'trash') throw new GtdError('só é possível excluir projetos da lixeira');
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		db.prepare("DELETE FROM items WHERE project_id = ? AND state = 'trash'").run(id);
 		db.prepare('UPDATE items SET project_id = NULL, updated_at = ? WHERE project_id = ?').run(Date.now(), id);
 		db.prepare('DELETE FROM projects WHERE id = ?').run(id);
-		db.exec('COMMIT;');
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 export function activateScheduledProjects(db: DatabaseSync, today: number): void {
@@ -391,8 +361,7 @@ export function activateScheduledProjects(db: DatabaseSync, today: number): void
 // e a ação sai da lista.
 export function projectFromItem(db: DatabaseSync, itemId: number, today: number): number {
 	const item = getItem(db, itemId);
-	db.exec('BEGIN;');
-	try {
+	return tx(db, () => {
 		const id = createProject(
 			db,
 			{
@@ -410,10 +379,6 @@ export function projectFromItem(db: DatabaseSync, itemId: number, today: number)
 			Date.now(),
 			itemId
 		);
-		db.exec('COMMIT;');
 		return id;
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }

@@ -3,7 +3,15 @@
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
 	import { dueInfo } from '#lib/format.ts';
-	import { BOARD_STATES, type BoardColumn, type BoardSort } from '#lib/gtd/kanban.ts';
+	import {
+		BOARD_SORTS,
+		BOARD_STATES,
+		BOARD_WIDTHS,
+		DEFAULT_BOARD_WIDTH,
+		type BoardColumn,
+		type BoardSort,
+		type BoardWidth
+	} from '#lib/gtd/kanban.ts';
 	import { somedayClearNotice } from '#lib/gtd/core.ts';
 	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import type { Item } from '#lib/gtd/items.ts';
@@ -60,23 +68,22 @@
 		['area', 'Área'],
 		['custom', 'Colunas personalizadas']
 	] as const;
-	const SORT_OPTIONS: [BoardSort, string][] = [
-		['manual', 'Manual'],
-		['title', 'Nome (A–Z)'],
-		['created-asc', 'Criação (antigas primeiro)'],
-		['created-desc', 'Criação (recentes primeiro)'],
-		['due', 'Vencimento (mais próximo primeiro)'],
-		['start', 'Início (mais próximo primeiro)'],
-		['focus', 'Foco'],
-		['focus-star', 'Foco (estrela apenas)'],
-		['focus-urgent', 'Foco (estrela e vencidos/vence hoje)']
-	];
-	const WIDTH_OPTIONS: [number, string][] = [
-		[12, 'Estreita'],
-		[16, 'Padrão'],
-		[20, 'Larga'],
-		[24, 'Muito larga']
-	];
+	// Critérios e larguras vêm de kanban.ts (a mesma fonte que valida no servidor);
+	// aqui só ficam os rótulos de UI.
+	const SORT_LABELS: Record<BoardSort, string> = {
+		manual: 'Manual',
+		title: 'Nome (A–Z)',
+		'created-asc': 'Criação (antigas primeiro)',
+		'created-desc': 'Criação (recentes primeiro)',
+		due: 'Vencimento (mais próximo primeiro)',
+		start: 'Início (mais próximo primeiro)',
+		focus: 'Foco',
+		'focus-star': 'Foco (estrela apenas)',
+		'focus-urgent': 'Foco (estrela e vencidos/vence hoje)'
+	};
+	const SORT_OPTIONS: [BoardSort, string][] = BOARD_SORTS.map((s) => [s, SORT_LABELS[s]]);
+	const WIDTH_LABELS: Record<BoardWidth, string> = { 12: 'Estreita', 16: 'Padrão', 20: 'Larga', 24: 'Muito larga' };
+	const WIDTH_OPTIONS: [number, string][] = BOARD_WIDTHS.map((w) => [w, WIDTH_LABELS[w]]);
 	const freeStates = $derived(BOARD_STATES.filter((s) => !columns.some((c) => c.key === s)));
 	const canAddColumn = $derived(board.groupBy === 'custom' || freeStates.length > 0);
 
@@ -302,7 +309,7 @@
 					<label>
 						{t('Largura da coluna')}
 						<select name="columnWidth">
-							{#each WIDTH_OPTIONS as [v, l] (v)}<option value={v} selected={(board.columnWidth ?? 16) === v}>{t(l)} ({v}rem)</option>{/each}
+							{#each WIDTH_OPTIONS as [v, l] (v)}<option value={v} selected={(board.columnWidth ?? DEFAULT_BOARD_WIDTH) === v}>{t(l)} ({v}rem)</option>{/each}
 						</select>
 					</label>
 					<p class="hint">{t('Trocar o agrupamento recria as colunas.')}</p>
@@ -340,7 +347,7 @@
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<div class="board" role="list" style:--col-w="{board.columnWidth ?? 16}rem">
+<div class="board" role="list" style:--col-w="{board.columnWidth ?? DEFAULT_BOARD_WIDTH}rem">
 	{#each columns as col, i (col.key)}
 		{@const wipOver = col.maxItems != null && col.items.length >= col.maxItems}
 		<section

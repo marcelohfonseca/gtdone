@@ -13,6 +13,7 @@ import {
 	STATE_LISTS
 } from './core.ts';
 import { ensureTagIds, parseTagNames, assertSomedayCategory } from './organize.ts';
+import { tx } from '../db/client.ts';
 
 export type ViewFilter = {
 	area: number | 'none' | null;
@@ -228,20 +229,10 @@ function setTags(db: DatabaseSync, itemId: number, tags: unknown) {
 	}
 }
 
-// Transação nest-safe (reuso em projects/goals/kanban/actions): dentro de outra
-// transação apenas executa; fora, embrulha com rollback antes do rethrow.
-export function tx<T>(db: DatabaseSync, fn: () => T): T {
-	if (db.isTransaction) return fn();
-	db.exec('BEGIN;');
-	try {
-		const r = fn();
-		db.exec('COMMIT;');
-		return r;
-	} catch (e) {
-		db.exec('ROLLBACK;');
-		throw e;
-	}
-}
+// Transação nest-safe: dentro de outra transação apenas executa; fora, embrulha
+// com rollback antes do rethrow. Vive em db/client.ts (sem dependências de domínio,
+// então auth/organize importam sem criar ciclos) e é re-exportada daqui.
+export { tx } from '../db/client.ts';
 
 export function captureItem(
 	db: DatabaseSync,
