@@ -8,7 +8,16 @@ const p = (s: string, o = {}) => parseQuickAdd(s, { today, ...o });
 describe('parseQuickAdd: marcadores', () => {
 	it('extrai área, contextos e urgência', () => {
 		const r = p('Ligar para o João $Trabalho #telefone #"em casa" @Ana !alta');
-		expect(r).toMatchObject({ title: 'Ligar para o João', area: 'Trabalho', contacts: ['Ana'], contexts: ['telefone', 'em casa'], urgency: 'high' });
+		// Só o primeiro # sai do título: os contextos além do primeiro não são
+		// consumidos e ficam visíveis para o usuário tratar.
+		expect(r).toMatchObject({ title: 'Ligar para o João #"em casa"', area: 'Trabalho', contacts: ['Ana'], contexts: ['telefone', 'em casa'], urgency: 'high' });
+	});
+	it('mantém no título os @/# além do primeiro de cada tipo', () => {
+		const r = p('Ligar @Ana @Bruno #casa #tel');
+		expect(r.title).toBe('Ligar @Bruno #tel');
+		// O que a action consome de fato: contacts[0] e contexts.slice(0, 1).
+		expect(r.contacts[0]).toBe('Ana');
+		expect(r.contexts.slice(0, 1)).toEqual(['casa']);
 	});
 	it('!nome vira área quando existe; senão tenta urgência', () => {
 		const areas = ['Trabalho'];
@@ -88,6 +97,18 @@ describe('parseQuickAdd: datas', () => {
 		const r = p('Pagar 31/02/2026');
 		expect(r.dueAt).toBeNull();
 	});
+	it('data inválida não vira outra data por recasamento de fragmento', () => {
+		// "29/02" casa a regra d/m e falha (2026/2027 não são bissextos); sem o
+		// bloqueio, a regra "dia N" recasava o fragmento "dia 29" e criava 29/jan.
+		const r = p('Pagar dia 29/02');
+		expect(r.dueAt).toBeNull();
+		expect(r.title).toBe('Pagar dia 29/02');
+	});
+	it('trecho inválido bloqueado não impede data válida adiante', () => {
+		const r = p('Pagar dia 29/02 e dia 15');
+		expect(r.dueAt).toBe(d(2026, 11, 15));
+		expect(r.title).toBe('Pagar dia 29/02 e');
+	});
 });
 
 describe('parseQuickAdd: recorrência', () => {
@@ -107,5 +128,14 @@ describe('parseQuickAdd: recorrência', () => {
 		const r = p('Pay rent every month 05/12');
 		expect(r.recurrence).toEqual({ unit: 'monthly', every: 1 });
 		expect(r.dueAt).toBe(d(2026, 12, 5));
+	});
+	it('a cada N além do teto do domínio (365) fica no título, sem abortar', () => {
+		// parseRecurrence rejeita every > 365; o parser não pode produzir regra
+		// que o domínio descarta — capturar sem recorrência, texto preservado.
+		const r = p('Pagar aluguel a cada 400 semanas');
+		expect(r.recurrence).toBeNull();
+		expect(r.dueAt).toBeNull();
+		expect(r.title).toBe('Pagar aluguel a cada 400 semanas');
+		expect(p('x a cada 365 dias').recurrence).toEqual({ unit: 'daily', every: 365 });
 	});
 });

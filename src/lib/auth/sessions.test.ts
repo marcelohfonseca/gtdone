@@ -2,9 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { openDatabase, closeDatabase, type Database } from '../db/client.ts';
 import { createSession, getSession, deleteSession, deleteExpiredSessions } from './sessions.ts';
 import { setupAccount, authenticate, hasAccount } from './account.ts';
+
+const sha256hex = (v: string) => createHash('sha256').update(v).digest('hex');
 
 function freshDb(): Database {
 	return openDatabase(join(mkdtempSync(join(tmpdir(), 'gtdone-auth-')), 'test.db'));
@@ -31,6 +34,24 @@ describe('sessões', () => {
 		try {
 			expect(getSession(db, 'nao-existe')).toBeNull();
 			expect(getSession(db, '')).toBeNull();
+		} finally {
+			closeDatabase(db);
+		}
+	});
+
+	it('guarda só o sha256 do token, nunca o token em claro', () => {
+		const db = freshDb();
+		try {
+			const account = setupAccount(db, 'eu@exemplo.com', 'senha1111');
+			if (!account.ok) return;
+			const token = createSession(db, account.userId);
+			const rows = db.prepare('SELECT id FROM sessions').all() as { id: string }[];
+			expect(rows.length).toBeGreaterThan(0);
+			expect(rows.some((r) => r.id === token)).toBe(false);
+			// o id guardado é exatamente o sha256 do token
+			expect(rows).toContainEqual({ id: sha256hex(token) });
+			// o token em claro continua válido na API
+			expect(getSession(db, token)?.user_id).toBe(account.userId);
 		} finally {
 			closeDatabase(db);
 		}

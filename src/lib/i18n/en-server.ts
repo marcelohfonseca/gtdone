@@ -86,7 +86,12 @@ export const EN_SERVER: Record<string, string> = {
 	'categoria inválida': 'invalid category',
 	'falha ao enviar:': 'failed to send:',
 	'erro inesperado': 'unexpected error',
+	'a data de início não pode ser depois do prazo': 'the start date cannot be after the due date',
+	'título muito longo (máximo de 500 caracteres)': 'title too long (500 characters max)',
+	'notas longas demais (máximo de 20 mil caracteres)': 'notes too long (20,000 characters max)',
 	erro: 'error',
+	'Sem conexão com o servidor.': 'No connection to the server.',
+	'Resposta inesperada do servidor.': 'Unexpected response from the server.',
 	'já existem dados; os itens de exemplo só podem ser criados em um banco vazio':
 		'there is existing data; sample items can only be created in an empty database',
 	'confirme a exclusão de todos os dados': 'confirm the deletion of all data',

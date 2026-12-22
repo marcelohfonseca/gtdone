@@ -7,6 +7,29 @@ import type { RequestHandler } from './$types';
 
 const MAX_BODY = 256 * 1024;
 
+// Lê o body com teto real: recusa sem materializar o resto do stream — o
+// content-length cobre remetentes normais, o corte na leitura cobre chunked.
+async function readBody(request: Request): Promise<string | null> {
+	const declared = Number(request.headers.get('content-length') ?? '0');
+	if (declared > MAX_BODY) return null;
+	if (!request.body) return '';
+	const reader = request.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	for (;;) {
+		const { done, value } = await reader.read();
+		if (done) break;
+		if (!value) continue;
+		total += value.byteLength;
+		if (total > MAX_BODY) {
+			await reader.cancel().catch(() => {});
+			return null;
+		}
+		chunks.push(value instanceof Uint8Array ? value : Buffer.from(String(value)));
+	}
+	return Buffer.concat(chunks).toString('utf8');
+}
+
 const pick = (o: Record<string, unknown>, ...keys: string[]) => keys.map((k) => o[k]).find((v) => v != null);
 
 // Aceita só JSON (isento do CSRF de formulários) nos formatos de Postmark e genérico {from, subject, text}.
@@ -30,8 +53,8 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
 	if (!(request.headers.get('content-type') ?? '').includes('application/json')) {
 		return json({ error: 'envie application/json' }, { status: 415 });
 	}
-	const raw = await request.text();
-	if (raw.length > MAX_BODY) return json({ error: 'mensagem grande demais' }, { status: 413 });
+	const raw = await readBody(request);
+	if (raw == null) return json({ error: 'mensagem grande demais' }, { status: 413 });
 	let body: Record<string, unknown>;
 	try {
 		body = JSON.parse(raw);

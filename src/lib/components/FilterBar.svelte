@@ -5,6 +5,7 @@
 	import { goto } from '$app/navigation';
 	import { TIME_FILTER_OPTIONS, ENERGY_LABEL } from '#lib/format.ts';
 	import { useT } from '#lib/prefs-context.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 
 	type Named = { id: number; name: string };
 	let {
@@ -115,7 +116,7 @@
 	{@const current = params.get(key) ?? ''}
 	<div class="field inline">
 		<span class="lbl" id="{panelId}-{key}">{label}</span>
-		<div class="seg" role="radiogroup" aria-labelledby="{panelId}-{key}">
+		<div class="seg" role="radiogroup" aria-labelledby="{panelId}-{key}" tabindex="-1" onkeydown={onMenuKeydown}>
 			{#each options as [value, text] (value)}
 				<button
 					type="button"

@@ -64,6 +64,28 @@ describe('rota /api/inbound-email', () => {
 		expect(res.status).toBe(413);
 	});
 
+	it('corpo acima de 256 KB sem content-length (chunked): 413 sem ler o resto', async () => {
+		const chunk = 'x'.repeat(64 * 1024);
+		const enc = new TextEncoder();
+		const stream = new ReadableStream({
+			start(c) {
+				for (let i = 0; i < 6; i++) c.enqueue(enc.encode(chunk)); // 384 KB > teto
+				c.close();
+			}
+		});
+		const res = await POST({
+			request: new Request('http://localhost/api/inbound-email', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+				body: stream,
+				// @ts-expect-error duplex é exigido pelo undici para body em stream
+				duplex: 'half'
+			}),
+			getClientAddress: () => IP
+		} as never);
+		expect(res.status).toBe(413);
+	});
+
 	it('remetente fora da allow-list: 403', async () => {
 		const res = await post(JSON.stringify({ from: 'intruso@x.com', subject: 'oi', text: '' }), {}, token);
 		expect(res.status).toBe(403);

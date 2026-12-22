@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword } from './password.ts';
+import { tx } from '#lib/gtd/items.ts';
 
 // Token de uso único enviado por email; o banco guarda só o sha256 (nunca o token em claro).
 export const DEFAULT_RESET_TTL_MS = 60 * 60 * 1000; // 1 hora
@@ -27,19 +28,14 @@ export function createPasswordReset(
 	}
 	const token = randomBytes(32).toString('base64url');
 	const now = Date.now();
-	db.exec('BEGIN;');
-	try {
+	return tx<CreateResetResult>(db, () => {
 		// Um único token ativo por usuário: pedir de novo invalida o anterior.
 		db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(Number(row.id));
 		db.prepare(
 			'INSERT INTO password_resets (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)'
 		).run(Number(row.id), sha256(token), now + ttlMs, now);
-		db.exec('COMMIT;');
 		return { ok: true, token, email: row.email };
-	} catch (err) {
-		db.exec('ROLLBACK;');
-		throw err;
-	}
+	});
 }
 
 type ResetRow = { id: number; user_id: number; expires_at: number };
@@ -70,8 +66,7 @@ export function consumePasswordReset(
 	if (!row || Number(row.expires_at) <= Date.now()) {
 		return { ok: false, reason: 'link inválido ou expirado' };
 	}
-	db.exec('BEGIN;');
-	try {
+	return tx<ConsumeResetResult>(db, () => {
 		db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(Number(row.user_id));
 		db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
 			hashPassword(newPassword),
@@ -80,12 +75,8 @@ export function consumePasswordReset(
 		);
 		// Redefinir a senha encerra as sessões em todos os dispositivos.
 		db.prepare('DELETE FROM sessions WHERE user_id = ?').run(Number(row.user_id));
-		db.exec('COMMIT;');
 		return { ok: true };
-	} catch (err) {
-		db.exec('ROLLBACK;');
-		throw err;
-	}
+	});
 }
 
 export function deleteExpiredPasswordResets(db: DatabaseSync): number {

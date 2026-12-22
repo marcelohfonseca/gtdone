@@ -89,6 +89,12 @@
 		align-items: center;
 		gap: 0.6rem;
 	}
+	/* Checkbox de concluir do cabeçalho (item e projeto usam a mesma marcação visual). */
+	.editor :global(.check) {
+		flex: none;
+		margin: 0;
+		cursor: pointer;
+	}
 	.editor :global(.titlein) {
 		flex: 1;
 		min-width: 0;

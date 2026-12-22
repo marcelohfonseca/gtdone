@@ -263,13 +263,17 @@ export const appActions = {
 	}),
 	edit: act((db, fd, _ev, today) => {
 		const input = readItemInput(fd);
-		if (has(fd, 'tags')) {
-			const split = resolveTagField(db, fd.get('tags'));
-			input.areaId = split.areaId;
-			input.contactId = split.contactId;
-			input.tags = split.tags;
-		}
-		updateItem(db, reqId(fd), input, today);
+		// Cadastros criados pelas tags (resolveTagField) e a edição compartilham a
+		// transação, como em capture: falha no update não deixa área/tag órfã.
+		tx(db, () => {
+			if (has(fd, 'tags')) {
+				const split = resolveTagField(db, fd.get('tags'));
+				input.areaId = split.areaId;
+				input.contactId = split.contactId;
+				input.tags = split.tags;
+			}
+			updateItem(db, reqId(fd), input, today);
+		});
 	}),
 	move: act((db, fd, ev, today) => {
 		// A mudança de lista e a área herdada ("Inbox e áreas") são atômicas.
@@ -353,24 +357,27 @@ export const appActions = {
 		if (fd.get('trash') === '1') return trashProject(db, id);
 		if (fd.get('restore') === '1') return restoreProject(db, id, today);
 		if (fd.get('purge') === '1') return deleteProjectPermanently(db, id);
-		const split = has(fd, 'tags') ? resolveTagField(db, fd.get('tags'), false) : null;
-		updateProject(
-			db,
-			id,
-			{
-				name: fd.get('name'),
-				desiredOutcome: fd.get('desiredOutcome'),
-				notes: fd.get('notes'),
-				state: fd.get('state'),
-				areaId: split ? split.areaId : optId(fd, 'areaId'),
-				startsAt: parseDateInput(fd.get('startsAt')),
-				dueAt: parseDateInput(fd.get('dueAt')),
-				tags: split ? split.tags : fd.get('tags'),
-				executionMode: fd.get('executionMode'),
-				somedayCategoryId: has(fd, 'somedayCategoryId') ? optId(fd, 'somedayCategoryId') : undefined
-			},
-			today
-		);
+		// resolveTagField cria áreas/contextos: mesma transação do update (como capture).
+		tx(db, () => {
+			const split = has(fd, 'tags') ? resolveTagField(db, fd.get('tags'), false) : null;
+			updateProject(
+				db,
+				id,
+				{
+					name: fd.get('name'),
+					desiredOutcome: fd.get('desiredOutcome'),
+					notes: fd.get('notes'),
+					state: fd.get('state'),
+					areaId: split ? split.areaId : optId(fd, 'areaId'),
+					startsAt: parseDateInput(fd.get('startsAt')),
+					dueAt: parseDateInput(fd.get('dueAt')),
+					tags: split ? split.tags : fd.get('tags'),
+					executionMode: fd.get('executionMode'),
+					somedayCategoryId: has(fd, 'somedayCategoryId') ? optId(fd, 'somedayCategoryId') : undefined
+				},
+				today
+			);
+		});
 	}),
 	moveProject: act((db, fd, _ev, today) => updateProject(db, reqId(fd), { state: fd.get('state') }, today)),
 	coverUpload: async (ev: RequestEvent) => {
@@ -391,12 +398,16 @@ export const appActions = {
 		let id: number;
 		try {
 			const fd = await ev.request.formData();
-			id = createGoal(getDb(), {
-				name: fd.get('name'),
-				description: fd.get('description'),
-				dueAt: parseDateInput(fd.get('dueAt')),
-				areaId: fd.has('tags') ? goalArea(getDb(), fd.get('tags')) : null
-			});
+			const db = getDb();
+			// goalArea cria áreas: mesma transação da criação (como capture/edit).
+			id = tx(db, () =>
+				createGoal(db, {
+					name: fd.get('name'),
+					description: fd.get('description'),
+					dueAt: parseDateInput(fd.get('dueAt')),
+					areaId: fd.has('tags') ? goalArea(db, fd.get('tags')) : null
+				})
+			);
 		} catch (e) {
 			if (e instanceof GtdError) return fail(e.status, { error: e.message });
 			throw e;
@@ -404,13 +415,16 @@ export const appActions = {
 		redirect(303, `/goals/${id}`);
 	},
 	updateGoal: act((db, fd) => {
-		const input: Parameters<typeof updateGoal>[2] = {};
-		if (has(fd, 'name')) input.name = fd.get('name');
-		if (has(fd, 'description')) input.description = fd.get('description');
-		if (has(fd, 'dueAt')) input.dueAt = parseDateInput(fd.get('dueAt'));
-		if (has(fd, 'tags')) input.areaId = goalArea(db, fd.get('tags'));
-		if (has(fd, 'status')) input.status = fd.get('status');
-		updateGoal(db, reqId(fd), input);
+		// A área lida das tags (goalArea cria áreas) e o update são atômicos.
+		tx(db, () => {
+			const input: Parameters<typeof updateGoal>[2] = {};
+			if (has(fd, 'name')) input.name = fd.get('name');
+			if (has(fd, 'description')) input.description = fd.get('description');
+			if (has(fd, 'dueAt')) input.dueAt = parseDateInput(fd.get('dueAt'));
+			if (has(fd, 'tags')) input.areaId = goalArea(db, fd.get('tags'));
+			if (has(fd, 'status')) input.status = fd.get('status');
+			updateGoal(db, reqId(fd), input);
+		});
 	}),
 	deleteGoal: act((db, fd) => deleteGoal(db, reqId(fd))),
 	goalLink: act((db, fd) => {
@@ -469,21 +483,25 @@ export const appActions = {
 		const boardId = reqId(fd, 'boardId');
 		const column = String(fd.get('column') ?? '');
 		const itemId = reqId(fd, 'itemId');
-		moveCard(db, boardId, itemId, column, today);
-		// Ordem manual da coluna de destino (ids na nova sequência), quando enviado.
-		const order = String(fd.get('order') ?? '')
-			.split(',')
-			.filter(Boolean)
-			.map(Number);
-		if (order.length >= 2) {
-			// resolveState pode desviar o item (ex.: início futuro vira Agendadas):
-			// ele sai da sequência e o restante da ordem segue valendo.
-			const at = order.indexOf(itemId);
-			if (at >= 0 && effectiveColumn(db, getBoard(db, boardId), getItem(db, itemId)) !== column) {
-				order.splice(at, 1);
+		// Movimentação e reordenação são atômicas: se a ordem for inválida, o
+		// cartão não fica meio movido com um erro na tela.
+		tx(db, () => {
+			moveCard(db, boardId, itemId, column, today);
+			// Ordem manual da coluna de destino (ids na nova sequência), quando enviado.
+			const order = String(fd.get('order') ?? '')
+				.split(',')
+				.filter(Boolean)
+				.map(Number);
+			if (order.length >= 2) {
+				// resolveState pode desviar o item (ex.: início futuro vira Agendadas):
+				// ele sai da sequência e o restante da ordem segue valendo.
+				const at = order.indexOf(itemId);
+				if (at >= 0 && effectiveColumn(db, getBoard(db, boardId), getItem(db, itemId)) !== column) {
+					order.splice(at, 1);
+				}
+				if (order.length >= 2) reorderBoardColumn(db, boardId, column, order);
 			}
-			if (order.length >= 2) reorderBoardColumn(db, boardId, column, order);
-		}
+		});
 	}),
 	deleteForever: act((db, fd) => deleteItemPermanently(db, reqId(fd))),
 	emptyTrash: act((db) => {

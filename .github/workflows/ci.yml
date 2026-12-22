@@ -1,4 +1,5 @@
-# CI: mesma porta de qualidade do AGENTS.md — svelte-check e a suíte Vitest verdes.
+# CI: mesma porta de qualidade do AGENTS.md — svelte-check, a suíte Vitest e o build verdes
+# (o build de produção é o que o Dockerfile e o deploy consomem).
 # Node 24 é obrigatório por causa de node:sqlite.
 name: CI
 on:
@@ -18,3 +19,4 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: npm run build
