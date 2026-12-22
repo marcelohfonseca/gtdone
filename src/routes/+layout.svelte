@@ -28,6 +28,11 @@
 		/* Texto sobre fundos de destaque: o verde base (claro) pede texto escuro (WCAG ≥ 4.5). */
 		--on-accent: #15171c;
 		--star: #e8b400;
+		/* Âmbar de aviso (fundo de indicador, ex.: projeto sem próxima ação) e o
+		   texto legível sobre ele (o vermelho claro do escuro também pede texto escuro). */
+		--warn: #c08a2b;
+		--on-warn: #15171c;
+		--on-danger: #15171c;
 		--row-pad: 0.45rem;
 		--row-font: 0.98rem;
 		--row-gap: 0.55rem;
@@ -52,6 +57,10 @@
 		/* A matiz verde do tema claro é o verde base (mais escuro), não a do escuro. */
 		--hue-green: #1b7f5c;
 		--on-hue-green: #fff;
+		/* Tema claro escurece o âmbar de aviso (fundo sobre branco) como faz com o verde. */
+		--warn: #a06a17;
+		--on-warn: #fff;
+		--on-danger: #fff;
 	}
 	@media (prefers-color-scheme: light) {
 		:global(:root:not([data-theme])),
@@ -68,6 +77,9 @@
 			--on-accent: #fff;
 			--hue-green: #1b7f5c;
 			--on-hue-green: #fff;
+			--warn: #a06a17;
+			--on-warn: #fff;
+			--on-danger: #fff;
 		}
 	}
 	/* Matizes nomeadas (áreas/contextos/pessoas e destaque): cada tema traduz o nome no seu tom.
@@ -108,7 +120,9 @@
 	   Catppuccin © Catppuccin (MIT, github.com/catppuccin/catppuccin);
 	   Dracula © Dracula Theme (MIT, github.com/dracula/dracula-theme);
 	   Tokyo Night © Enkia/folke (MIT, github.com/enkia/tokyo-night-vscode-theme).
-	   Matizes pastel levam a tinta da própria paleta; tons escuros levam branco. */
+	   Matizes pastel levam a tinta da própria paleta; tons escuros levam branco.
+	   --warn segue o amarelo da paleta (âmbar escurecido nas claras, ex.: Latte);
+	   --on-warn/--on-danger levam a base da paleta nas escuras, branco nas claras. */
 	:global(:root[data-theme='catppuccin-latte']) {
 		--bg: #e6e9ef;
 		--surface: #eff1f5;
@@ -120,6 +134,11 @@
 		--star: #df8e1d;
 		--accent-base: #40a02f;
 		--on-accent: #1c1f26;
+		/* Paleta clara: o amarelo oficial (#df8e1d) é claro demais como fundo do
+		   indicador sobre a superfice da paleta — o âmbar escurecido assume. */
+		--warn: #c07a10;
+		--on-warn: #1c1f26;
+		--on-danger: #eff1f5;
 		--hue-green: #40a02f; --on-hue-green: #1c1f26;
 		--hue-blue: #1e66f5; --on-hue-blue: #fff;
 		--hue-purple: #8839ef; --on-hue-purple: #fff;
@@ -141,6 +160,9 @@
 		--star: #e5c890;
 		--accent-base: #a6d189;
 		--on-accent: #303446;
+		--warn: #e5c890;
+		--on-warn: #303446;
+		--on-danger: #303446;
 		--hue-green: #a6d189; --on-hue-green: #303446;
 		--hue-blue: #8caaee; --on-hue-blue: #303446;
 		--hue-purple: #ca9ee6; --on-hue-purple: #303446;
@@ -162,6 +184,9 @@
 		--star: #eed49f;
 		--accent-base: #a6da95;
 		--on-accent: #24273a;
+		--warn: #eed49f;
+		--on-warn: #24273a;
+		--on-danger: #24273a;
 		--hue-green: #a6da95; --on-hue-green: #24273a;
 		--hue-blue: #8aadf4; --on-hue-blue: #24273a;
 		--hue-purple: #c6a0f6; --on-hue-purple: #24273a;
@@ -183,6 +208,9 @@
 		--star: #f9e2af;
 		--accent-base: #a6e3a1;
 		--on-accent: #1e1e2e;
+		--warn: #f9e2af;
+		--on-warn: #1e1e2e;
+		--on-danger: #1e1e2e;
 		--hue-green: #a6e3a1; --on-hue-green: #1e1e2e;
 		--hue-blue: #89b4fa; --on-hue-blue: #1e1e2e;
 		--hue-purple: #cba6f7; --on-hue-purple: #1e1e2e;
@@ -204,6 +232,11 @@
 		--star: #f1fa8c;
 		--accent-base: #50fa7b;
 		--on-accent: #282a36;
+		/* O amarelo oficial (#f1fa8c) é pálido demais como fundo de indicador:
+		   âmbar de destaque mais encorpado, texto na base da paleta. */
+		--warn: #e6c890;
+		--on-warn: #282a36;
+		--on-danger: #282a36;
 		--hue-green: #50fa7b; --on-hue-green: #282a36;
 		--hue-blue: #6272a4; --on-hue-blue: #fff;
 		--hue-purple: #bd93f9; --on-hue-purple: #282a36;
@@ -225,6 +258,9 @@
 		--star: #e0af68;
 		--accent-base: #9ece6a;
 		--on-accent: #1a1b26;
+		--warn: #e0af68;
+		--on-warn: #1a1b26;
+		--on-danger: #1a1b26;
 		--hue-green: #9ece6a; --on-hue-green: #1a1b26;
 		--hue-blue: #7aa2f7; --on-hue-blue: #1a1b26;
 		--hue-purple: #9d7cd8; --on-hue-purple: #1a1b26;
@@ -246,6 +282,9 @@
 		--star: #e0af68;
 		--accent-base: #9ece6a;
 		--on-accent: #24283b;
+		--warn: #e0af68;
+		--on-warn: #24283b;
+		--on-danger: #24283b;
 		--hue-green: #9ece6a; --on-hue-green: #24283b;
 		--hue-blue: #7aa2f7; --on-hue-blue: #24283b;
 		--hue-purple: #8468b5; --on-hue-purple: #fff;
@@ -267,6 +306,9 @@
 		--star: #8c6c3e;
 		--accent-base: #587539;
 		--on-accent: #fff;
+		--warn: #8c6c3e;
+		--on-warn: #fff;
+		--on-danger: #fff;
 		--hue-green: #587539; --on-hue-green: #fff;
 		--hue-blue: #2a73ce; --on-hue-blue: #fff;
 		--hue-purple: #9251e7; --on-hue-purple: #fff;

@@ -32,7 +32,9 @@ type Ctx = { today: number; dateOrder: 'dmy' | 'mdy' };
 type Unit = 'd' | 'w' | 'm' | 'y';
 
 const DAY = 86_400_000;
-const START = String.raw`(?<![\p{L}\p{N}_])`;
+// Não casa no meio de palavra/número, nem dentro de token de marcador que sobrou
+// no título ("#sexta" não é a data "sexta"; "R$10/03" não é 10 de março).
+const START = String.raw`(?<![\p{L}\p{N}_@#$!"])`;
 const END = String.raw`(?![\p{L}\p{N}_])`;
 
 const norm = (s: string) =>
@@ -143,9 +145,16 @@ const RECURRENCE_RULES: Rule[] = [
 		run: (m, c) => ({ recurrence: { unit: 'weekly', every: 1 }, date: nextWeekday(c.today, wdIndex(m[1]), false) })
 	},
 	{
-		// "a cada 2 semanas", "every 3 days"
+		// "a cada 2 semanas", "every 3 days". O domínio rejeita every > 365
+		// (parseRecurrence): acima do teto a regra falha e o texto fica no título
+		// (como as datas inválidas) em vez de abortar a captura inteira.
 		re: rxLead(String.raw`(?:a\s+cada|every)\s+(\d{1,3})\s*(${UNIT_RE})`),
-		run: (m) => (Number(m[1]) < 1 ? null : { recurrence: { unit: RECUR_UNIT[unitOf(m[2])], every: Number(m[1]) } })
+		run: (m) => {
+			const every = Number(m[1]);
+			return every >= 1 && every <= 365
+				? { recurrence: { unit: RECUR_UNIT[unitOf(m[2])], every } }
+				: null;
+		}
 	},
 	{
 		re: rxLead(String.raw`(?:todos\s+os\s+dias|todo\s+dia|diariamente|every\s*day|daily)`),
@@ -273,11 +282,26 @@ const DATE_RULES: Rule[] = [
 	}
 ];
 
+// Um trecho que casou textualmente mas falhou na conversão (ex.: "29/02" em ano
+// não bissexto) fica marcado: as regras seguintes não podem recasar um fragmento
+// dele ("dia 29") e fabricar outra data — o texto permanece no título. A regra
+// atual segue procurando casamentos fora dos trechos marcados.
 function firstMatch(text: string, rules: Rule[], c: Ctx) {
+	const blocked: Array<[number, number]> = [];
+	const overlaps = (start: number, end: number) => blocked.some(([s, e]) => start < e && s < end);
 	for (const rule of rules) {
-		const m = rule.re.exec(text);
-		const out = m && rule.run(m, c);
-		if (m && out) return { index: m.index, length: m[0].length, raw: m[0], ...out };
+		// Clone com flag global: percorre os casamentos sem deixar estado no
+		// regexp original (as regras são constantes de módulo, reutilizadas).
+		const re = new RegExp(rule.re.source, rule.re.flags.includes('g') ? rule.re.flags : `${rule.re.flags}g`);
+		for (let m = re.exec(text); m != null; m = re.exec(text)) {
+			if (!m[0].length) break; // casamento vazio (defensivo): evita laço infinito
+			const start = m.index;
+			const end = start + m[0].length;
+			if (overlaps(start, end)) continue;
+			const out = rule.run(m, c);
+			if (out) return { index: start, length: m[0].length, raw: m[0], ...out };
+			blocked.push([start, end]);
+		}
 	}
 	return null;
 }
@@ -318,13 +342,18 @@ export function parseQuickAdd(input: string, options: QuickAddOptions): QuickAdd
 		break;
 	}
 
-	// @pessoa e #contexto: vários permitidos, sem repetição
+	// @pessoa e #contexto: o resultado pode trazer vários (sem repetição), mas só o
+	// primeiro de cada tipo é consumido de fato (a action usa contacts[0] e
+	// contexts.slice(0, 1)) — os tokens não usados permanecem no título.
 	const collect = (sigil: string, kind: 'contact' | 'context') => {
 		const found: string[] = [];
 		const re = new RegExp(String.raw`${SIGIL}${sigil}(?:"([^"]+)"|(\p{L}[\p{L}\p{N}_-]*))`, 'gu');
-		for (const m of [...text.matchAll(re)].reverse()) {
+		let consumed = false;
+		for (const m of [...text.matchAll(re)]) {
 			const name = (m[1] ?? m[2]).trim();
-			if (!found.some((c) => c.toLowerCase() === name.toLowerCase())) found.unshift(name);
+			if (!found.some((c) => c.toLowerCase() === name.toLowerCase())) found.push(name);
+			if (consumed) continue;
+			consumed = true;
 			tokens.push({ kind, raw: m[0] });
 			cut(m.index, m[0].length);
 		}

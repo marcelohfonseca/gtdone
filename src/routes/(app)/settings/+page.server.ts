@@ -12,6 +12,7 @@ import {
 	setAllowedSenders
 } from '#lib/gtd/integrations.ts';
 import { getSetting, setSetting } from '#lib/gtd/organize.ts';
+import { tx } from '#lib/gtd/items.ts';
 import { clearData, importData, parseExport } from '#lib/gtd/portability.ts';
 import { canSeedSampleData, markOnboardingPending, seedSampleData } from '#lib/gtd/sample-data.ts';
 import { savePreferences } from '#lib/gtd/preferences.ts';
@@ -63,21 +64,22 @@ export const actions: Actions = {
 				if (k !== 'retentionDays' && k !== 'trashRetentionDays') values[k] = v;
 			});
 			const db = getDb();
-			if (fd.has('retentionDays')) {
-				const days = Number(fd.get('retentionDays'));
+			// Valida tudo antes de gravar qualquer coisa: falha numa preferência
+			// não deixa retenção aplicada pela metade (tudo-ou-nada, como savePreferences).
+			const readDays = (key: string) => {
+				const days = Number(fd.get(key));
 				if (!Number.isInteger(days) || days < 0 || days > 3650) {
 					throw new GtdError('informe um número de dias entre 0 e 3650');
 				}
-				setSetting(db, 'logbook.retentionDays', String(days));
-			}
-			if (fd.has('trashRetentionDays')) {
-				const days = Number(fd.get('trashRetentionDays'));
-				if (!Number.isInteger(days) || days < 0 || days > 3650) {
-					throw new GtdError('informe um número de dias entre 0 e 3650');
-				}
-				setSetting(db, 'trash.retentionDays', String(days));
-			}
-			savePreferences(db, values);
+				return days;
+			};
+			const logbookDays = fd.has('retentionDays') ? readDays('retentionDays') : null;
+			const trashDays = fd.has('trashRetentionDays') ? readDays('trashRetentionDays') : null;
+			tx(db, () => {
+				if (logbookDays != null) setSetting(db, 'logbook.retentionDays', String(logbookDays));
+				if (trashDays != null) setSetting(db, 'trash.retentionDays', String(trashDays));
+				savePreferences(db, values);
+			});
 		}),
 	validateImport: (ev) =>
 		guarded(ev, 'import', async (fd) => {

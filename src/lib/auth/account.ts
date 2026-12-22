@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { hashPassword, verifyPassword } from './password.ts';
 import { createSession } from './sessions.ts';
+import { tx } from '#lib/gtd/items.ts';
 
 export type AccountResult =
 	| { ok: true; userId: number; token: string }
@@ -21,21 +22,17 @@ export function setupAccount(db: DatabaseSync, email: string, password: string):
 	}
 	if (hasAccount(db)) {
 		return { ok: false, reason: 'conta já existe' };
-	}	const now = Date.now();
+	}
+	const now = Date.now();
 	const hash = hashPassword(password);
-	db.exec('BEGIN;');
-	try {
+	return tx<AccountResult>(db, () => {
 		const result = db
 			.prepare('INSERT INTO users (email, password_hash, created_at, updated_at) VALUES (?, ?, ?, ?)')
 			.run(email.toLowerCase().trim(), hash, now, now);
 		const userId = Number(result.lastInsertRowid);
 		const token = createSession(db, userId);
-		db.exec('COMMIT;');
 		return { ok: true, userId, token };
-	} catch (err) {
-		db.exec('ROLLBACK;');
-		throw err;
-	}
+	});
 }
 
 export function authenticate(db: DatabaseSync, email: string, password: string): AccountResult {

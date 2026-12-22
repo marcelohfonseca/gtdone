@@ -1,6 +1,7 @@
 <script lang="ts">
 	import DateField from './DateField.svelte';
 	import { postAction } from '#lib/client/actions.ts';
+	import { startOfTodayUtc, toDateInput } from '#lib/gtd/core.ts';
 
 	import type { Mode } from '#lib/modes.ts';
 	import { useT } from '#lib/prefs-context.ts';
@@ -70,7 +71,8 @@
 			{:else if mode.kind === 'goal'}
 				<input bind:value={extra} placeholder={t('Descrição (opcional)')} />
 			{:else if mode.state === 'scheduled'}
-				<DateField bind:value={extra} required picker label={t('Data de início')} />
+				<!-- "Hoje" é o dia local (ms de meia-noite UTC), não o instante atual. -->
+				<DateField bind:value={extra} required picker label={t('Data de início')} min={toDateInput(startOfTodayUtc())} />
 			{/if}
 			{#if error}<p class="error">{t.msg(error)}</p>{/if}
 			<div class="actions">

@@ -1,5 +1,6 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { currentVersion } from '../db/migrations.ts';
+import { tx } from './items.ts';
 import { GtdError, parseRecurrence } from './core.ts';
 
 export const EXPORT_FORMAT = 'gtdone-export';
@@ -152,14 +153,16 @@ function validate(db: DatabaseSync, payload: unknown): Record<string, Row[]> {
 
 export type ImportSummary = Record<string, number>;
 
+// Sinal interno do dry-run de importData: interrompe a transação (o tx desfaz tudo) sem virar erro.
+class DryRunAbort extends Error {}
+
 // "Apagar todos os dados" (Preferências › Dados): esvazia em uma transação tudo
 // o que uma exportação cobre — itens, projetos, áreas, tags, contatos, objetivos,
 // quadros, capas e preferências. Conta/sessões, controle de migração e segredos
 // de integração (`integration.*`) ficam de fora, como no import.
 export function clearData(db: DatabaseSync): void {
 	const order = dataTables(db);
-	db.exec('BEGIN;');
-	try {
+	tx(db, () => {
 		for (const t of [...order].reverse()) {
 			if (t === 'settings') {
 				db.exec(`DELETE FROM settings WHERE key NOT LIKE '${PRIVATE_SETTINGS_PREFIX}%'`);
@@ -168,41 +171,43 @@ export function clearData(db: DatabaseSync): void {
 		if (db.prepare('PRAGMA foreign_key_check').all().length > 0) {
 			throw new GtdError('não foi possível apagar os dados: referências inconsistentes');
 		}
-		db.exec('COMMIT;');
-	} catch (e) {
-		if (db.isTransaction) db.exec('ROLLBACK;');
-		throw e;
-	}
+	});
 }
 
 // Substitui os dados de GTD em uma única transação; qualquer falha desfaz tudo.
 export function importData(db: DatabaseSync, payload: unknown, opts: { dryRun?: boolean } = {}): ImportSummary {
 	const tables = validate(db, payload);
 	const order = dataTables(db);
-	db.exec('BEGIN;');
 	try {
-		for (const t of [...order].reverse()) {
-			if (t === 'settings') {
-				db.exec(`DELETE FROM settings WHERE key NOT LIKE '${PRIVATE_SETTINGS_PREFIX}%'`);
-			} else db.exec(`DELETE FROM ${quote(t)}`);
-		}
-		for (const t of order) {
-			for (const row of tables[t]) {
-				const keys = Object.keys(row);
-				if (keys.length === 0) continue;
-				db.prepare(
-					`INSERT INTO ${quote(t)} (${keys.map(quote).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`
-				).run(...keys.map((k) => row[k] as SQLInputValue));
+		tx(db, () => {
+			for (const t of [...order].reverse()) {
+				if (t === 'settings') {
+					db.exec(`DELETE FROM settings WHERE key NOT LIKE '${PRIVATE_SETTINGS_PREFIX}%'`);
+				} else db.exec(`DELETE FROM ${quote(t)}`);
 			}
-		}
-		if (db.prepare('PRAGMA foreign_key_check').all().length > 0) {
-			throw new GtdError('arquivo inconsistente: há referências para registros inexistentes');
-		}
-		db.exec(opts.dryRun ? 'ROLLBACK;' : 'COMMIT;');
+			for (const t of order) {
+				for (const row of tables[t]) {
+					const keys = Object.keys(row);
+					if (keys.length === 0) continue;
+					db.prepare(
+						`INSERT INTO ${quote(t)} (${keys.map(quote).join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`
+					).run(...keys.map((k) => row[k] as SQLInputValue));
+				}
+			}
+			if (db.prepare('PRAGMA foreign_key_check').all().length > 0) {
+				throw new GtdError('arquivo inconsistente: há referências para registros inexistentes');
+			}
+			// Dry-run: aborta a transação para o tx desfazer tudo, sem virar erro.
+			if (opts.dryRun) throw new DryRunAbort();
+		});
 	} catch (e) {
-		if (db.isTransaction) db.exec('ROLLBACK;');
-		if (e instanceof GtdError) throw e;
-		throw new GtdError(`arquivo rejeitado: ${e instanceof Error ? e.message : 'erro desconhecido'}`);
+		if (e instanceof DryRunAbort) {
+			// nada a fazer: o tx já desfez as escritas
+		} else if (e instanceof GtdError) {
+			throw e;
+		} else {
+			throw new GtdError(`arquivo rejeitado: ${e instanceof Error ? e.message : 'erro desconhecido'}`);
+		}
 	}
 	return Object.fromEntries(order.map((t) => [t, tables[t].length]));
 }

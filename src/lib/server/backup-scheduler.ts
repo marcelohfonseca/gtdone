@@ -6,6 +6,13 @@ import { getDatabasePath } from '#lib/server/db.ts';
 
 export const BACKUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
+// Só a mensagem do erro, como o handleError em hooks.server.ts: nada sensível.
+const logBackupFailure = (error: unknown): void => {
+	log('error', 'backup.failed', {
+		message: error instanceof Error ? error.message : 'erro desconhecido'
+	});
+};
+
 export type BackupSchedulerOptions = {
 	db: Database;
 	backupDir: string;
@@ -20,7 +27,7 @@ export function startBackupScheduler(options: BackupSchedulerOptions): () => voi
 			const r = backupDatabase(options.db, { backupDir: options.backupDir, keep: options.keep });
 			log('info', 'backup.ok', { file: r.path, removed: r.removed.length });
 		} catch (error) {
-			(options.onError ?? console.error)('[GTDone] Falha ao criar backup do SQLite:', error);
+			(options.onError ?? logBackupFailure)(error);
 		}
 	};
 
@@ -45,6 +52,6 @@ export function ensureBackupScheduler(db: Database): void {
 		db,
 		backupDir: getBackupDir(),
 		keep: Number.isFinite(keep) ? Math.max(1, keep) : 7,
-		onError: (error) => console.error('[GTDone] Falha ao criar backup do SQLite:', error)
+		onError: logBackupFailure
 	});
 }

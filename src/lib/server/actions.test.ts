@@ -123,6 +123,66 @@ describe('filtros de área e listas', () => {
 	});
 });
 
+describe('transações das actions: cadastros não ficam órfãos', () => {
+	it('edit que falha (item na lixeira) não deixa a área da tag criada', async () => {
+		const db = getDb();
+		await appActions.capture(fakeEv({ title: 'edit tx lixeira' }, {}));
+		const item = listItems(db, 'inbox').find((i) => i.title === 'edit tx lixeira')!;
+		await appActions.trash(fakeEv({ id: item.id }, {}));
+		const res = (await appActions.edit(fakeEv({ id: item.id, tags: '!Área edit-órfã' }, {}))) as {
+			status?: number;
+			data?: { error?: string };
+		};
+		expect(res.data?.error).toBeTruthy();
+		expect(listNamed(db, 'areas').find((a) => a.name === 'Área edit-órfã')).toBeUndefined();
+	});
+
+	it('updateProject que falha (estado inválido) não deixa a área da tag criada', async () => {
+		const db = getDb();
+		let pid = 0;
+		try {
+			await appActions.createProject(fakeEv({ name: 'Projeto tx' }, {}));
+		} catch (e) {
+			pid = Number((e as { location?: string }).location?.split('/').pop());
+		}
+		expect(pid).toBeGreaterThan(0);
+		const res = (await appActions.updateProject(
+			fakeEv({ id: pid, name: 'Projeto tx', tags: '!Área proj-órfã', state: 'nope' }, {})
+		)) as {
+			status?: number;
+			data?: { error?: string };
+		};
+		expect(res.data?.error).toBeTruthy();
+		expect(listNamed(db, 'areas').find((a) => a.name === 'Área proj-órfã')).toBeUndefined();
+	});
+
+	it('createGoal que falha (nome vazio) não deixa a área da tag criada', async () => {
+		const db = getDb();
+		const res = (await appActions.createGoal(fakeEv({ name: '', tags: '!Área objetivo-órfã' }, {}))) as {
+			status?: number;
+			data?: { error?: string };
+		};
+		expect(res.data?.error).toBeTruthy();
+		expect(listNamed(db, 'areas').find((a) => a.name === 'Área objetivo-órfã')).toBeUndefined();
+	});
+
+	it('boardMove com ordem inválida não deixa o cartão meio movido', async () => {
+		const db = getDb();
+		const today = startOfTodayUtc();
+		const b = createBoard(db, { name: 'Quadro tx' });
+		const item = captureItem(db, { title: 'item board tx', state: 'later' }, today);
+		const res = (await appActions.boardMove(
+			fakeEv({ boardId: b, itemId: item, column: 'next', order: `999999,${item}` }, {})
+		)) as {
+			status?: number;
+			data?: { error?: string };
+		};
+		expect(res.data?.error).toBeTruthy();
+		// moveCard teve sucesso, mas a reordenação falhou: a transação desfaz o movimento.
+		expect(getItem(db, item).state).toBe('later');
+	});
+});
+
 describe('actions de projeto e área', () => {
 	it('updateProject completa com as ações quando pedido e reabre', async () => {
 		const db = getDb();

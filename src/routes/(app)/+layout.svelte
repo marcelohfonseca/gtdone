@@ -14,6 +14,7 @@
 	import { providePrefs } from '#lib/prefs-context.ts';
 	import { tintCss } from '#lib/hues.ts';
 	import { GO_KEYS, SHORTCUTS } from '#lib/shortcuts.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import { SIDEBAR_COLLAPSED, SIDEBAR_COOKIE } from '#lib/sidebar.ts';
 	import ManageTags from '#lib/components/ManageTags.svelte';
 	import { tick } from 'svelte';
@@ -43,6 +44,11 @@
 	let scheduleItemId = $state<number | null>(null);
 	let scheduleDate = $state('');
 	let scheduleError = $state('');
+	// Diálogos nativos de "Gerenciar tags" e "Atalhos": sempre montados, o estado
+	// booleano comanda showModal/close (o nativo dá focus trap, Esc e devolução
+	// de foco ao gatilho de graça, como o diálogo de agendamento).
+	let manageTagsDialog: HTMLDialogElement | undefined = $state();
+	let helpDialog: HTMLDialogElement | undefined = $state();
 	// Menus do cabeçalho ("Novo item", seletor de área): tolerância de tempo ao tirar o
 	// cursor — atravessar o espaçamento entre o botão e a caixa não fecha; só fecha se o
 	// cursor não voltar em ~350ms (só mouse; reentrar cancela).
@@ -104,6 +110,31 @@
 		};
 		window.addEventListener(CELEBRATE_EVENT, handler);
 		return () => window.removeEventListener(CELEBRATE_EVENT, handler);
+	});
+
+	// Estado → diálogo nativo: o booleano comanda showModal/close; o onclose
+	// zera o estado (Esc incluído) e este efeito só confirma o estado do DOM.
+	// Guard de .open: showModal num diálogo já aberto lança InvalidStateError.
+	$effect(() => {
+		if (manageTags) {
+			if (!manageTagsDialog?.open) manageTagsDialog?.showModal();
+		} else manageTagsDialog?.close();
+	});
+	$effect(() => {
+		if (help) {
+			if (!helpDialog?.open) helpDialog?.showModal();
+		} else helpDialog?.close();
+	});
+
+	// "Agendar…" do menu da linha (ItemRow): abre o mesmo diálogo nativo do
+	// arraste para Agendadas — evento na window, como o gtdone:focus-tags.
+	$effect(() => {
+		const handler = (ev: Event) => {
+			const detail = (ev as CustomEvent<{ id: number }>).detail;
+			if (detail) openScheduleDialog(detail.id);
+		};
+		window.addEventListener('gtdone:schedule', handler);
+		return () => window.removeEventListener('gtdone:schedule', handler);
 	});
 
 	$effect(() => {
@@ -247,7 +278,30 @@
 	async function completeSelected(row: HTMLElement) {
 		const was = row.classList.contains('done');
 		const err = await postAction('complete', { id: selectedId });
+		flashError(err);
 		if (!err && !was) celebrate('item');
+	}
+
+	// Erros das actions disparadas por atalho (c, d, *, Delete) ou arraste:
+	// aviso curto no rodapé, sem sujar a linha — a lista nem sempre tem onde mostrar.
+	let shortcutError = $state('');
+	let shortcutErrorTimer: ReturnType<typeof setTimeout> | undefined;
+	function flashError(err: string | null) {
+		if (!err) return;
+		shortcutError = err;
+		clearTimeout(shortcutErrorTimer);
+		shortcutErrorTimer = setTimeout(() => (shortcutError = ''), 4000);
+	}
+
+	// Duplicar não é idempotente: o auto-repeat do teclado segurando "d"
+	// dispararia N ações. Um voo por id até a resposta chegar.
+	const keyFlights = new Set<number>();
+	function postKeyOnce(name: string, id: number) {
+		if (keyFlights.has(id)) return;
+		keyFlights.add(id);
+		void postAction(name, { id })
+			.then(flashError)
+			.finally(() => keyFlights.delete(id));
 	}
 
 	// Atalhos sobre o item selecionado; devolve true quando a tecla foi tratada.
@@ -275,11 +329,11 @@
 			if (!opened) row.querySelector<HTMLElement>('.title')?.click();
 			void tick().then(() => window.dispatchEvent(new CustomEvent('gtdone:focus-tags')));
 		} else if (key === 'c') void completeSelected(row);
-		else if (key === 'd') void postAction('duplicate', { id });
+		else if (key === 'd') postKeyOnce('duplicate', id);
 		else if (e.key === '*') {
 			const starred = row.querySelector('.star.on') != null;
-			void postAction('star', { id, starred: starred ? 0 : 1 });
-		} else if (e.key === 'Delete') void postAction('trash', { id });
+			void postAction('star', { id, starred: starred ? 0 : 1 }).then(flashError);
+		} else if (e.key === 'Delete') postKeyOnce('trash', id);
 		else return false;
 		e.preventDefault();
 		return true;
@@ -642,7 +696,7 @@
 					<Icon name="chevron-down" size={14} />
 				</button>
 				{#if areaMenu}
-					<div class="menu" role="menu">
+					<div class="menu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 						<span class="menu-title">{t('Filtrar por área…')}</span>
 						<button role="menuitem" class:on={data.filter.area == null} onclick={() => pickArea('')}>
 							<span>{t('Todas as áreas')}</span>
@@ -668,9 +722,9 @@
 				onpointerenter={newMenuClose.cancel}
 				onpointerleave={(e) => { if (e.pointerType === 'mouse') newMenuClose.arm(); }}
 			>
-				<button class="primary newitem" onclick={() => { newMenuClose.cancel(); newMenu = !newMenu; }}><Icon name="plus" size={15} /> {t('Novo item')} <Icon name="chevron-down" size={14} /></button>
+				<button class="primary newitem" aria-haspopup="menu" aria-expanded={newMenu} onclick={() => { newMenuClose.cancel(); newMenu = !newMenu; }}><Icon name="plus" size={15} /> {t('Novo item')} <Icon name="chevron-down" size={14} /></button>
 				{#if newMenu}
-					<div class="menu" role="menu">
+					<div class="menu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 						<span class="menu-title">{t('Criar novo…')}</span>
 						{#each MODES as m (m.key)}
 							<button role="menuitem" onclick={() => { mode = m; newMenu = false; }}>
@@ -682,7 +736,7 @@
 			</div>
 			<form class="search" onsubmit={search}>
 				<Icon name="search" size={15} />
-				<input bind:this={searchInput} name="q" type="search" placeholder={t('Buscar') + ' ( / )'} value={page.url.searchParams.get('q') ?? ''} />
+				<input bind:this={searchInput} name="q" type="search" aria-label={t('Buscar')} placeholder={t('Buscar') + ' ( / )'} value={page.url.searchParams.get('q') ?? ''} />
 			</form>
 			<!-- Mesma tolerância dos outros menus do cabeçalho: só mouse, reentrar cancela. -->
 			<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -693,7 +747,7 @@
 			>
 				<button class="ghost" aria-label={t('Configurações')} aria-haspopup="menu" aria-expanded={settingsMenu} onclick={() => { settingsMenuClose.cancel(); settingsMenu = !settingsMenu; }}><Icon name="gear" size={16} /></button>
 				{#if settingsMenu}
-					<div class="menu" role="menu">
+					<div class="menu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
 						<span class="menu-title">{t('Configurações')}</span>
 						<button role="menuitem" onclick={() => { manageTags = true; settingsMenu = false; }}>
 							<span class="opt"><Icon name="tag" size={15} />{t('Gerenciar tags…')}</span>
@@ -751,29 +805,37 @@
 	</form>
 </dialog>
 
-{#if manageTags}
-	<div class="overlay" role="presentation" onclick={() => (manageTags = false)}>
-		<div class="help manage" role="dialog" aria-label={t('Gerenciar tags…')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); manageTags = false; } }}>
-			<h3>{t('Gerenciar tags…')}</h3>
-			<ManageTags areas={data.areas} contacts={data.contacts} tags={data.tags} onclose={() => (manageTags = false)} />
-		</div>
-	</div>
-{/if}
+<!-- Sempre montados (showModal exige o elemento no DOM): o estado booleano
+     acima comanda abrir/fechar; o dialog nativo dá trap, Esc e foco de volta. -->
+<dialog
+	bind:this={manageTagsDialog}
+	class="help manage"
+	aria-label={t('Gerenciar tags…')}
+	onclose={() => (manageTags = false)}
+>
+	<h3>{t('Gerenciar tags…')}</h3>
+	<ManageTags areas={data.areas} contacts={data.contacts} tags={data.tags} onclose={() => (manageTags = false)} />
+</dialog>
 
-{#if help}
-	<div class="overlay" role="presentation" onclick={() => (help = false)}>
-		<div class="help" role="dialog" aria-label={t('Atalhos de teclado')} tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
-			<h3>{t('Atalhos de teclado')}</h3>
-			<table>
-				<tbody>
-					{#each SHORTCUTS as s (s.keys)}
-						<tr><td><kbd>{s.keys}</kbd></td><td>{t(s.label)}</td></tr>
-					{/each}
-				</tbody>
-			</table>
-			<button class="ghost" onclick={() => (help = false)}>{t('Fechar')}</button>
-		</div>
-	</div>
+<dialog
+	bind:this={helpDialog}
+	class="help"
+	aria-label={t('Atalhos de teclado')}
+	onclose={() => (help = false)}
+>
+	<h3>{t('Atalhos de teclado')}</h3>
+	<table>
+		<tbody>
+			{#each SHORTCUTS as s (s.keys)}
+				<tr><td><kbd>{s.keys}</kbd></td><td>{t(s.label)}</td></tr>
+			{/each}
+		</tbody>
+	</table>
+	<button class="ghost" onclick={() => (help = false)}>{t('Fechar')}</button>
+</dialog>
+
+{#if shortcutError}
+	<div class="shortcut-error" role="status">{translateMessage(data.prefs.lang, shortcutError)}</div>
 {/if}
 
 <style>
@@ -781,22 +843,35 @@
 		outline: 2px solid var(--accent);
 		outline-offset: -2px;
 	}
-	.overlay {
+	.shortcut-error {
 		position: fixed;
-		inset: 0;
-		background: rgb(0 0 0 / 0.5);
-		display: grid;
-		place-items: center;
-		z-index: 60;
+		left: 50%;
+		transform: translateX(-50%);
+		bottom: 1.25rem;
+		background: var(--surface);
+		color: var(--danger);
+		border: 1px solid var(--danger);
+		border-radius: 10px;
+		padding: 0.5rem 0.9rem;
+		font-size: 0.9rem;
+		max-width: min(90vw, 30rem);
+		z-index: 70;
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
 	}
+	/* Diálogos nativos: fechados ficam display:none (padrão do UA); abertos vão
+	   para a top layer centrados. O ::backdrop replica o scrim antigo. */
 	.help {
 		background: var(--surface);
+		color: var(--text);
 		border: 1px solid var(--border);
 		border-radius: 0.6rem;
 		padding: 1rem 1.25rem;
 		max-width: 38rem;
 		max-height: 85vh;
 		overflow: auto;
+	}
+	.help::backdrop {
+		background: rgb(0 0 0 / 0.5);
 	}
 	.manage {
 		width: min(30rem, 92vw);
@@ -1063,7 +1138,7 @@
 		height: 0.4rem;
 		flex: none;
 		border-radius: 50%;
-		background: #c08a2b;
+		background: var(--warn);
 	}
 	.count {
 		font-size: 0.8rem;
@@ -1071,7 +1146,7 @@
 	}
 	.count.late {
 		background: var(--danger);
-		color: #fff;
+		color: var(--on-danger);
 		border-radius: 1rem;
 		padding: 0 0.4rem;
 	}
@@ -1447,7 +1522,7 @@
 		aside.collapsed .count.late {
 			background: var(--danger);
 			border-color: transparent;
-			color: #fff;
+			color: var(--on-danger);
 		}
 		aside.collapsed .count.late ~ .count {
 			display: none;

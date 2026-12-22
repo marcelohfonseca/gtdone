@@ -9,6 +9,7 @@
 	import type { Item } from '#lib/gtd/items.ts';
 	import type { Project } from '#lib/gtd/projects.ts';
 	import { daysUntilPurge } from '#lib/date-buckets.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import RapidEntry from '#lib/components/RapidEntry.svelte';
 	import type { PageProps } from './$types';
 
@@ -133,7 +134,7 @@
 {/if}
 
 {#if data.list === 'focus'}
-	<div class="grouping" role="tablist" aria-label={t('O que exibir')}>
+	<div class="grouping" role="tablist" aria-label={t('O que exibir')} tabindex="-1" onkeydown={onMenuKeydown}>
 		{#each FOCUS_MODES as [view, label] (view)}
 			<a
 				role="tab"
@@ -148,7 +149,7 @@
 {/if}
 
 {#if data.list === 'next' || data.list === 'later' || data.list === 'someday'}
-	<div class="grouping" role="tablist" aria-label={t('Agrupar por')}>
+	<div class="grouping" role="tablist" aria-label={t('Agrupar por')} tabindex="-1" onkeydown={onMenuKeydown}>
 		{#each (data.list === 'someday' ? SOMEDAY_GROUPINGS : GROUPINGS) as [group, label] (group)}
 			<a
 				role="tab"

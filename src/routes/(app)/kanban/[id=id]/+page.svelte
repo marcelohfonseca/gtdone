@@ -3,8 +3,17 @@
 	import { goto } from '$app/navigation';
 	import { postAction } from '#lib/client/actions.ts';
 	import { dueInfo } from '#lib/format.ts';
-	import { BOARD_STATES, type BoardColumn, type BoardSort } from '#lib/gtd/kanban.ts';
+	import {
+		BOARD_SORTS,
+		BOARD_STATES,
+		BOARD_WIDTHS,
+		DEFAULT_BOARD_WIDTH,
+		type BoardColumn,
+		type BoardSort,
+		type BoardWidth
+	} from '#lib/gtd/kanban.ts';
 	import { somedayClearNotice } from '#lib/gtd/core.ts';
+	import { onMenuKeydown } from '#lib/ui/menu-keys.ts';
 	import type { Item } from '#lib/gtd/items.ts';
 	import { usePrefs, useT } from '#lib/prefs-context.ts';
 	import type { PageProps } from './$types';
@@ -59,23 +68,22 @@
 		['area', 'Área'],
 		['custom', 'Colunas personalizadas']
 	] as const;
-	const SORT_OPTIONS: [BoardSort, string][] = [
-		['manual', 'Manual'],
-		['title', 'Nome (A–Z)'],
-		['created-asc', 'Criação (antigas primeiro)'],
-		['created-desc', 'Criação (recentes primeiro)'],
-		['due', 'Vencimento (mais próximo primeiro)'],
-		['start', 'Início (mais próximo primeiro)'],
-		['focus', 'Foco'],
-		['focus-star', 'Foco (estrela apenas)'],
-		['focus-urgent', 'Foco (estrela e vencidos/vence hoje)']
-	];
-	const WIDTH_OPTIONS: [number, string][] = [
-		[12, 'Estreita'],
-		[16, 'Padrão'],
-		[20, 'Larga'],
-		[24, 'Muito larga']
-	];
+	// Critérios e larguras vêm de kanban.ts (a mesma fonte que valida no servidor);
+	// aqui só ficam os rótulos de UI.
+	const SORT_LABELS: Record<BoardSort, string> = {
+		manual: 'Manual',
+		title: 'Nome (A–Z)',
+		'created-asc': 'Criação (antigas primeiro)',
+		'created-desc': 'Criação (recentes primeiro)',
+		due: 'Vencimento (mais próximo primeiro)',
+		start: 'Início (mais próximo primeiro)',
+		focus: 'Foco',
+		'focus-star': 'Foco (estrela apenas)',
+		'focus-urgent': 'Foco (estrela e vencidos/vence hoje)'
+	};
+	const SORT_OPTIONS: [BoardSort, string][] = BOARD_SORTS.map((s) => [s, SORT_LABELS[s]]);
+	const WIDTH_LABELS: Record<BoardWidth, string> = { 12: 'Estreita', 16: 'Padrão', 20: 'Larga', 24: 'Muito larga' };
+	const WIDTH_OPTIONS: [number, string][] = BOARD_WIDTHS.map((w) => [w, WIDTH_LABELS[w]]);
 	const freeStates = $derived(BOARD_STATES.filter((s) => !columns.some((c) => c.key === s)));
 	const canAddColumn = $derived(board.groupBy === 'custom' || freeStates.length > 0);
 
@@ -84,12 +92,29 @@
 		return !error;
 	}
 
-	// Cartões mudam de coluna apenas por arraste — a forma natural de um quadro.
-	// Algum dia é sem compromisso atual: confirma o zeramento de datas/repetição.
+	// Cartões mudam de coluna por arraste; o menu é o fallback de touch/teclado
+	// (HTML5 DnD não existe no celular). Algum dia é sem compromisso atual:
+	// confirma o zeramento de datas/repetição.
 	function somedayOk(it: Item, col: BoardColumn): boolean {
 		if (board.groupBy !== 'state' || col.key !== 'someday' || it.state === 'someday') return true;
 		const notice = somedayClearNotice(it.dueAt, it.startsAt, it.recurrence);
 		return !notice || confirm(t(notice));
+	}
+
+	// Menu "Mover para coluna…" do cartão: mesma action do arraste, fim da coluna.
+	let cardMenu = $state<number | null>(null);
+
+	function moveToColumn(it: Item, col: BoardColumn) {
+		cardMenu = null;
+		if (!somedayOk(it, col)) return;
+		void run('boardMove', { boardId: board.id, itemId: it.id, column: col.key, order: '' });
+	}
+
+	// Setas do cabeçalho: reordenar coluna sem arraste (touch/teclado).
+	function moveColumn(col: BoardColumn, index: number, delta: number) {
+		const target = index + delta;
+		if (target < 0 || target >= columns.length) return;
+		void run('boardColumn', { op: 'move', boardId: board.id, columnId: col.id!, index: target });
 	}
 
 	// Soltura de cartão: `target` nulo = vazio da coluna. Em coluna manual o
@@ -148,6 +173,11 @@
 	}
 
 	function onwindowkeydown(e: KeyboardEvent) {
+		if (cardMenu != null && e.key === 'Escape') {
+			e.preventDefault();
+			cardMenu = null;
+			return;
+		}
 		if (sortMenu && e.key === 'Escape') {
 			e.preventDefault();
 			const el = sortMenu.trigger;
@@ -163,6 +193,8 @@
 
 	function onwindowpointerdown(e: PointerEvent) {
 		const target = e.target as HTMLElement;
+		// O gatilho .cardmenu-btn cuida do próprio toggle; fora dele e do menu, fecha.
+		if (cardMenu != null && !target.closest('.cardmenu, .cardmenu-btn')) cardMenu = null;
 		// O gatilho .sortbtn cuida do próprio toggle; fora dele e do menu, fecha.
 		if (sortMenu && !target.closest('.sortmenu, .sortbtn')) sortMenu = null;
 		if (settings && cfgRoot && !cfgRoot.contains(e.target as Node)) closeSettings();
@@ -277,7 +309,7 @@
 					<label>
 						{t('Largura da coluna')}
 						<select name="columnWidth">
-							{#each WIDTH_OPTIONS as [v, l] (v)}<option value={v} selected={(board.columnWidth ?? 16) === v}>{t(l)} ({v}rem)</option>{/each}
+							{#each WIDTH_OPTIONS as [v, l] (v)}<option value={v} selected={(board.columnWidth ?? DEFAULT_BOARD_WIDTH) === v}>{t(l)} ({v}rem)</option>{/each}
 						</select>
 					</label>
 					<p class="hint">{t('Trocar o agrupamento recria as colunas.')}</p>
@@ -315,7 +347,7 @@
 </div>
 {#if error}<p class="error">{t.msg(error)}</p>{/if}
 
-<div class="board" role="list" style:--col-w="{board.columnWidth ?? 16}rem">
+<div class="board" role="list" style:--col-w="{board.columnWidth ?? DEFAULT_BOARD_WIDTH}rem">
 	{#each columns as col, i (col.key)}
 		{@const wipOver = col.maxItems != null && col.items.length >= col.maxItems}
 		<section
@@ -372,6 +404,8 @@
 					<h3>{col.name}</h3>
 					{#if col.editable}
 						<div class="coltools">
+							<button type="button" class="tool" aria-label={t('Mover coluna para a esquerda')} disabled={i === 0} onclick={() => moveColumn(col, i, -1)}><Icon name="arrow-left" size={14} /></button>
+							<button type="button" class="tool" aria-label={t('Mover coluna para a direita')} disabled={i === columns.length - 1} onclick={() => moveColumn(col, i, 1)}><Icon name="arrow-right" size={14} /></button>
 							<button type="button" class="tool" aria-label={t('Remover coluna')} onclick={() => column('remove', col.id!)}><Icon name="close" size={14} /></button>
 							<button type="button" class="tool" aria-label={t('Renomear coluna')} onclick={() => startRename(col.id!, col.name)}><Icon name="edit" size={14} /></button>
 						</div>
@@ -428,6 +462,30 @@
 							{#each item.tags as tg (tg)}<span class="chip">#{tg}</span>{/each}
 						</span>
 					{/if}
+					{#if columns.length > 1}
+						<div class="cardtools">
+							<button
+								type="button"
+								class="tool cardmenu-btn"
+								aria-label={t('Mais ações')}
+								aria-haspopup="menu"
+								aria-expanded={cardMenu === item.id}
+								onclick={(e) => {
+									e.stopPropagation();
+									cardMenu = cardMenu === item.id ? null : item.id;
+								}}
+							><Icon name="chevron-down" size={13} /></button>
+							{#if cardMenu === item.id}
+								<div class="cardmenu" role="menu" tabindex="-1" onkeydown={onMenuKeydown}>
+									{#each columns.filter((c) => c.key !== col.key) as target (target.key)}
+										<button role="menuitem" onclick={() => moveToColumn(item, target)}>
+											{t('Mover para {column}', { column: target.name })}
+										</button>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/if}
 				</article>
 			{/each}
 		</section>
@@ -468,6 +526,8 @@
 		aria-label={t('Ordenar')}
 		style:left="{m.x}px"
 		style:top="{m.y}px"
+		tabindex="-1"
+		onkeydown={onMenuKeydown}
 	>
 		<span class="menu-title">{t('Ordenar')}</span>
 		{#each SORT_OPTIONS as [value, label] (value)}
@@ -790,6 +850,7 @@
 	}
 
 	.card {
+		position: relative;
 		background: var(--surface);
 		border: 1px solid var(--border);
 		/* Linhas e cartões compartilham 10px: a faixa curva igual nos dois. */
@@ -801,6 +862,54 @@
 		gap: 0.3rem;
 		user-select: none;
 		-webkit-user-select: none;
+	}
+	/* Menu "Mover para coluna…" do cartão: sempre visível em touch, hover no resto. */
+	.cardtools {
+		position: absolute;
+		top: 0.2rem;
+		right: 0.2rem;
+		display: flex;
+	}
+	.cardtools .tool {
+		opacity: 0;
+		transition: opacity 0.12s ease;
+	}
+	.card:hover .cardtools .tool,
+	.card:focus-within .cardtools .tool {
+		opacity: 1;
+	}
+	@media (hover: none) {
+		.cardtools .tool {
+			opacity: 1;
+		}
+	}
+	.cardmenu {
+		position: absolute;
+		top: 1.9rem;
+		right: 0.2rem;
+		z-index: 30;
+		min-width: 14rem;
+		max-height: 60vh;
+		overflow: auto;
+		display: flex;
+		flex-direction: column;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 10px;
+		padding: 0.3rem;
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+	}
+	.cardmenu button {
+		text-align: left;
+		background: none;
+		border: 0;
+		border-radius: 6px;
+		padding: 0.4rem 0.55rem;
+		color: var(--text);
+		cursor: pointer;
+	}
+	.cardmenu button:hover {
+		background: var(--bg);
 	}
 	.card:hover {
 		border-color: color-mix(in srgb, var(--muted) 55%, var(--border));

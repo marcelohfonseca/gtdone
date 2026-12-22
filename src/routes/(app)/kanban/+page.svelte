@@ -89,6 +89,7 @@
 	async function removeSelected() {
 		if (!selected.length) return;
 		if (!confirm(t('Excluir {n} quadro(s)? As ações não são apagadas.', { n: selected.length }))) return;
+		const n = selected.length;
 		for (const id of selected) {
 			const err = await postAction('deleteBoard', { id });
 			if (err) {
@@ -96,6 +97,10 @@
 				return;
 			}
 		}
+		// Mesmo mecanismo da cópia: sucesso em lote não é silencioso.
+		copied = t('{n} quadro(s) excluído(s)', { n });
+		clearTimeout(copyTimer);
+		copyTimer = setTimeout(() => (copied = ''), 3000);
 		selected = [];
 		selecting = false;
 	}

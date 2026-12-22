@@ -5,6 +5,7 @@ import {
 	captureItem,
 	completeItem,
 	countItems,
+	countList,
 	getItem,
 	listItems,
 	moveItem,
@@ -458,6 +459,92 @@ describe('projetos e encerramento', () => {
 		expect(() => bulkApply(db, [], 'complete', TODAY)).toThrow(GtdError);
 		bulkApply(db, [a, b], 'complete', TODAY);
 		expect(listItems(db, 'logbook')).toHaveLength(2);
+	});
+});
+
+describe('validações de datas e limites', () => {
+	it('rejeita início depois do prazo em captura e edição, exceto em Aguardando', () => {
+		const db = memDb();
+		expect(() =>
+			captureItem(db, { title: 'x', state: 'next', startsAt: TODAY + 2 * DAY, dueAt: TODAY + DAY }, TODAY)
+		).toThrow('a data de início não pode ser depois do prazo');
+		// Em Aguardando a data de início é o follow-up ("acompanhar em"): pode
+		// vir depois de um prazo.
+		const w = captureItem(
+			db,
+			{ title: 'w', state: 'waiting', startsAt: TODAY + 2 * DAY, dueAt: TODAY + DAY },
+			TODAY
+		);
+		expect(getItem(db, w)).toMatchObject({ state: 'waiting', startsAt: TODAY + 2 * DAY, dueAt: TODAY + DAY });
+		// Editar um item aguardando (mantendo o estado) não valida as datas.
+		updateItem(db, w, { title: 'w2' }, TODAY);
+		expect(getItem(db, w).title).toBe('w2');
+		// Saindo de Aguardando, a mesma combinação volta a ser rejeitada.
+		expect(() => updateItem(db, w, { state: 'next' }, TODAY)).toThrow('a data de início');
+		const id = captureItem(db, { title: 'a', state: 'next' }, TODAY);
+		expect(() => updateItem(db, id, { startsAt: TODAY + DAY, dueAt: TODAY }, TODAY)).toThrow('a data de início');
+		// Início igual ao prazo é aceito.
+		updateItem(db, id, { startsAt: TODAY, dueAt: TODAY }, TODAY);
+		expect(getItem(db, id)).toMatchObject({ startsAt: TODAY, dueAt: TODAY });
+	});
+
+	it('rejeita início depois do prazo em projetos (criação e edição)', () => {
+		const db = memDb();
+		expect(() =>
+			createProject(db, { name: 'P', startsAt: TODAY + 2 * DAY, dueAt: TODAY + DAY }, TODAY)
+		).toThrow('a data de início não pode ser depois do prazo');
+		const p = createProject(db, { name: 'P', startsAt: TODAY, dueAt: TODAY + DAY }, TODAY);
+		expect(() =>
+			updateProject(db, p, { startsAt: TODAY + 2 * DAY, dueAt: TODAY + DAY }, TODAY)
+		).toThrow('a data de início');
+	});
+
+	it('limita título (500) e notas (20 mil) dos itens', () => {
+		const db = memDb();
+		expect(() => captureItem(db, { title: 'x'.repeat(501) }, TODAY)).toThrow('título muito longo');
+		// No limite exato passa.
+		expect(getItem(db, captureItem(db, { title: 'x'.repeat(500) }, TODAY)).title).toHaveLength(500);
+		const id = captureItem(db, { title: 'ok', notes: 'n'.repeat(20_000) }, TODAY);
+		expect(getItem(db, id).notes).toHaveLength(20_000);
+		expect(() => updateItem(db, id, { notes: 'n'.repeat(20_001) }, TODAY)).toThrow('notas longas demais');
+		expect(() => updateItem(db, id, { title: 'x'.repeat(501) }, TODAY)).toThrow('título muito longo');
+	});
+
+	it('limita nomes de áreas, tags e pessoas a 200 caracteres', () => {
+		const db = memDb();
+		expect(() => createNamed(db, 'areas', 'a'.repeat(201))).toThrow('nome muito longo');
+		expect(() => createNamed(db, 'tags', 't'.repeat(201))).toThrow('nome muito longo');
+		const c = createNamed(db, 'contacts', 'c'.repeat(200));
+		expect(() => renameNamed(db, 'contacts', c, 'c'.repeat(201))).toThrow('nome muito longo');
+	});
+
+	it('countList conta exatamente o que listItems carrega', () => {
+		const db = memDb();
+		const area = createNamed(db, 'areas', 'Casa');
+		const p = createProject(db, { name: 'P', areaId: area }, TODAY);
+		captureItem(db, { title: 'a', state: 'next', projectId: p, tags: 'x' }, TODAY);
+		captureItem(db, { title: 'vencida', state: 'next', starred: true, dueAt: TODAY - DAY }, TODAY);
+		captureItem(db, { title: 'espera', state: 'waiting', startsAt: TODAY - DAY }, TODAY);
+		captureItem(db, { title: 'depois', state: 'later', dueAt: TODAY + 5 * DAY }, TODAY);
+		captureItem(db, { title: 'agendada', state: 'scheduled', startsAt: TODAY + DAY }, TODAY);
+		captureItem(db, { title: 'entrada' }, TODAY);
+		captureItem(db, { title: 'ref', kind: 'reference', state: 'next' }, TODAY);
+		const base = { area: null, tagId: null } as const;
+		for (const list of ['inbox', 'next', 'later', 'waiting', 'scheduled', 'someday', 'focus', 'logbook', 'trash'] as const) {
+			expect(countList(db, list, base, TODAY)).toBe(listItems(db, list, base, TODAY).length);
+		}
+		// Com filtros: área herdada do projeto e prazo vencido.
+		const areaFilter = { area, tagId: null } as const;
+		expect(countList(db, 'next', areaFilter, TODAY)).toBe(listItems(db, 'next', areaFilter, TODAY).length);
+		const overdue = { ...base, due: 'overdue' as const };
+		expect(countList(db, 'next', overdue, TODAY)).toBe(listItems(db, 'next', overdue, TODAY).length);
+		expect(countList(db, 'focus', overdue, TODAY)).toBe(listItems(db, 'focus', overdue, TODAY).length);
+		// E os contadores do layout continuam coerentes com as listas (overdue =
+		// itens do Foco com prazo vencido, a mesma conta que o filtro em JS fazia).
+		const focusItems = listItems(db, 'focus', base, TODAY);
+		const counts = countItems(db, base, TODAY);
+		expect(counts.focus).toBe(focusItems.length);
+		expect(counts.overdue).toBe(focusItems.filter((i) => i.dueAt != null && i.dueAt < TODAY).length);
 	});
 });
 

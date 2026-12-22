@@ -434,7 +434,7 @@
 	}
 	.chip.warn {
 		background: var(--danger);
-		color: #fff;
+		color: var(--on-danger);
 	}
 	/* Aviso de área divergente: chips + seletor de alinhamento na mesma fileira. */
 	.area-fix {
